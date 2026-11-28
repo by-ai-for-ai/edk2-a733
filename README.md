@@ -76,7 +76,7 @@ GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
 | USB-A left bottom (EHCI0) | ⚠️  | PHY up + registered (UTMI_STAT=0x08, PORTSC=0x3000); jack physical wiring TBD |
 | USB-A left top (xHCI 3.0) | ❌  | DWC3 wrapper alive but xHCI MMIO dead — needs Cadence Combo PHY init at `0x06C00000` |
 | **PCIe / NVMe (under Linux)** | ✅ | **the booted kernel brings up the Cadence Combo PHY @`0x06C00000` → PCIe → NVMe (`nvme0n1`); v0.4 roots Ubuntu on it.** In *EDK2 itself* `SunxiPcieDxe` is still disabled (DBI @`0x06000000` hang) — EDK2-side NVMe is future work |
-| Variable runtime        | ❌    | no SPI NOR variable backend yet (see `## SPI NOR` notes)       |
+| **Persistent UEFI variables (SPI-NOR)** | ✅ | **`SunxiNorFvbDxe` → FTW → `VariableRuntimeDxe`; survives warm reboot AND full power loss (`BOOTCOUNT` probe), reclaim verified. Boot-time persistence: OS-time writes are designed to return `EFI_WRITE_PROTECTED` (verification under Linux = Stage D)** — see [§ SPI-NOR & persistent variables](#spi-nor--persistent-variables) |
 | ACPI                    | ❌    | no DSDT generator yet                                          |
 | Stock-kernel A733 drivers | 🚧  | mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
 
@@ -189,6 +189,45 @@ is therefore headless (UART + ssh). A proper GOP→`efifb`/`simplefb`
 hand-off for an on-panel console is future polish.
 
 ---
+
+## SPI-NOR & persistent variables
+
+**v0.5 (2026-11-28): UEFI variables persist on the A733's own SPI-NOR** —
+the first UEFI implementation we know of for this SoC. Written and debugged by Claude Opus 5.5; Claude Fable 5
+planned the variable-store architecture; a human operated the power supply,
+cables and serial adapters.
+
+**The bug that blocked SPI for months.** The A733 uses a new GPIO register
+frame ("NCAT3", see upstream `pinctrl-sunxi.c`): ports are `0x80` apart and
+start at `0x80`, so **Port C is `0x02000180`**. The old driver wrote its pin
+mux to `0x02000040` — which on the A733 is `PIO_POW_MOD_SEL`, the I/O
+*voltage* register — and the "matches Linux" check read that same wrong
+register on both sides. U-Boot leaves Port C fully disabled, so the flash was
+never connected. Correct mux (from Linux `pinmux-pins` + the U-Boot A733 table):
+`PC2` MOSI, `PC3` CS0, `PC4` MISO, `PC12` CLK = function 5; `PC15` WP# and
+`PC16` HOLD# as inputs with pull-ups (no external pull-ups on the board).
+
+```
+SunxiSpi: [try 0] SPI-NOR JEDEC ID = 20 41 18      (XMC XM25QU128C, 16 MB, 1.8 V)
+NOR SR1=40 SR2=02 SR3=60                            (Winbond layout, QE=SR2.1, no protection)
+NORFVB: header valid, no format
+NORFVB: FVB installed (Success), flash F00000-F81FFF, shadow 412C0000, PERSISTENT
+BOOTCOUNT 3 (SetVariable Success)                   <- after a full power loss
+NORFVB: erase lba 66 x64 / lba 0 x64 / lba 66 x64   <- reclaim through FTW
+CHURN verify last value: Success
+```
+
+| Item | Value |
+|---|---|
+| Flash map | `0x000000-0x190000` vendor boot-chain backup (never touched); `0xF00000-0xF82000` variable store (256 KB) + FTW working (8 KB) + FTW spare (256 KB) |
+| Write guard | erase/program refused outside `[0xF00000,0xF82000)` and the `0xFFF000` test sector |
+| Shadow | `0x412C0000`, `EfiRuntimeServicesData` (`OrangePiMemoryInitPeiLib` splits the FD HOB) |
+| Limits | `PcdMaxVariableSize 0x2000`, `PcdMaxAuthVariableSize 0x2800` |
+| Runtime | boot-time persistence: after `ExitBootServices` no SPI MMIO is touched (Linux's `spi-sunxi` owns SPI0); reads come from the shadow, writes return `EFI_WRITE_PROTECTED` (not yet exercised under Linux — Stage D) |
+| Safety | refuses to write if BP/CMP/WPS bits are set; any flash failure falls back to RAM-only ("DEGRADED") so boot never stalls |
+
+Verified with whole-flash diffs from Linux against the factory dump: each
+stage changed only the bytes it was meant to.
 
 ## Boot chain
 
@@ -548,7 +587,9 @@ grafted at `b03a21a`; this repo only contains the platform overlay.
 - [ ] **xHCI (left-top USB-A, USB 3.0)** — Cadence Combo PHY at
       `0x06C00000`/`0x06C06000` + DWC3 controller stack
 - [ ] **Ethernet** — apply the same CCU + PHY pattern from `SunxiUsbDxe`
-- [ ] **Real `Variable` runtime services** backed by SPI NOR
+- [x] **Persistent `Variable` services** backed by SPI NOR (boot-time; v0.5)
+- [ ] **Stage D**: Linux booted *through* EDK2 reads variables via efivarfs; OS writes fail cleanly
+- [ ] **Runtime (OS-time) variable writes** — needs SPI0 shared with / handed back from Linux
 - [ ] **Replace BSP `BL33` slot in SPI with EDK2 directly**
       (eliminates U-Boot from the chain)
 - [ ] **ACPI table generator** for the A733 (so generic distros boot)

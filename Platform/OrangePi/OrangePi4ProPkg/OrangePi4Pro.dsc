@@ -248,6 +248,10 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase|0x41302000
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
+  # Per-variable limits (EDK2 default 1 KB is too small for shim MOK lists /
+  # Secure Boot key databases). Same values as ArmVirtQemu.dsc.
+  gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
   # FALSE = real NV store on SPI-NOR via SunxiNorFvbDxe (boot-time persistence).
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|FALSE
 

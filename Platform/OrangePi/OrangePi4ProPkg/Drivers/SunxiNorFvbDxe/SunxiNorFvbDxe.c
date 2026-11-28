@@ -1128,7 +1128,9 @@ FvbEraseBlocks (
 
   VA_START (Args, This);
   for (Start = VA_ARG (Args, EFI_LBA); Start != EFI_LBA_LIST_TERMINATOR; Start = VA_ARG (Args, EFI_LBA)) {
-    for (Count = VA_ARG (Args, UINTN); Count > 0; Count--, Start++) {
+    Count = VA_ARG (Args, UINTN);
+    DEBUG ((DEBUG_ERROR, "NORFVB: erase lba %u x%u\n", (UINT32)Start, (UINT32)Count));
+    for ( ; Count > 0; Count--, Start++) {
       Status = FvbEraseOne (Start);
       if (EFI_ERROR (Status)) {
         VA_END (Args);

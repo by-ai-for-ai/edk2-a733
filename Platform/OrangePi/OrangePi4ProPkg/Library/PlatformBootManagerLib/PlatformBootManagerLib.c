@@ -91,6 +91,11 @@ STATIC PLATFORM_USB_KEYBOARD  mUsbKeyboard = {
 // that must go up by one on every boot. "BOOTCOUNT 1" every time means the
 // store is RAM-only (EmuNvMode or SunxiNorFvbDxe degraded).
 //
+#define A733_CHURN_TEST   0   // 1 = reclaim/FTW stress (80 x 4000-byte overwrites); passed 2026-11-28
+#if A733_CHURN_TEST
+STATIC VOID ChurnTest (VOID);
+#endif
+
 STATIC EFI_GUID  mA733ProbeGuid = {
   0x6f3a7c21, 0x9b1e, 0x4d5a, { 0x8e, 0x2f, 0x41, 0x07, 0x33, 0xa7, 0x33, 0x01 }
 };
@@ -119,7 +124,90 @@ BootCounterTick (
                   &Count
                   );
   DEBUG ((DEBUG_ERROR, "BOOTCOUNT %u (SetVariable %r)\n", Count, Status));
+#if A733_CHURN_TEST
+  ChurnTest ();
+#endif
 }
+
+//
+// Reclaim / FTW stress for the SPI-NOR store (temporary test build): 80
+// overwrites of a 4000-byte NV variable = ~320 KB into a 256 KB store, which
+// forces at least one variable reclaim through FaultTolerantWriteDxe.
+//
+#if A733_CHURN_TEST
+#define CHURN_WRITES      80
+#define CHURN_SIZE        4000
+
+STATIC
+VOID
+ShowNvSpace (
+  IN CONST CHAR8  *When
+  )
+{
+  UINT64  Max;
+  UINT64  Remaining;
+  UINT64  MaxVar;
+
+  if (!EFI_ERROR (gRT->QueryVariableInfo (
+                         EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                         &Max, &Remaining, &MaxVar)))
+  {
+    DEBUG ((DEBUG_ERROR, "NVSPACE %a: max %lu remaining %lu maxvar %lu\n", When, Max, Remaining, MaxVar));
+  }
+}
+
+STATIC
+VOID
+ChurnTest (
+  VOID
+  )
+{
+  UINT8       *Buf;
+  UINTN       I;
+  UINTN       N;
+  UINTN       Size;
+  EFI_STATUS  Status;
+
+  Buf = AllocatePool (CHURN_SIZE);
+  if (Buf == NULL) {
+    return;
+  }
+  ShowNvSpace ("before churn");
+  for (N = 0; N < CHURN_WRITES; N++) {
+    for (I = 0; I < CHURN_SIZE; I++) {
+      Buf[I] = (UINT8)(I + N);
+    }
+    Status = gRT->SetVariable (L"A733Churn", &mA733ProbeGuid,
+                               EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
+                               CHURN_SIZE, Buf);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "CHURN write %u FAILED: %r\n", (UINT32)N, Status));
+      ShowNvSpace ("at failure");
+      FreePool (Buf);
+      return;
+    }
+    if ((N % 10) == 9) {
+      DEBUG ((DEBUG_ERROR, "CHURN %u writes ok\n", (UINT32)(N + 1)));
+      ShowNvSpace ("progress");
+    }
+  }
+  // Verify the last value survived every reclaim.
+  SetMem (Buf, CHURN_SIZE, 0);
+  Size   = CHURN_SIZE;
+  Status = gRT->GetVariable (L"A733Churn", &mA733ProbeGuid, NULL, &Size, Buf);
+  for (I = 0; !EFI_ERROR (Status) && (I < CHURN_SIZE); I++) {
+    if (Buf[I] != (UINT8)(I + CHURN_WRITES - 1)) {
+      Status = EFI_CRC_ERROR;
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "CHURN verify last value: %r\n", Status));
+  // Leave the store clean.
+  Status = gRT->SetVariable (L"A733Churn", &mA733ProbeGuid, 0, 0, NULL);
+  DEBUG ((DEBUG_ERROR, "CHURN delete: %r\n", Status));
+  ShowNvSpace ("after churn");
+  FreePool (Buf);
+}
+#endif // A733_CHURN_TEST
 
 VOID
 EFIAPI
