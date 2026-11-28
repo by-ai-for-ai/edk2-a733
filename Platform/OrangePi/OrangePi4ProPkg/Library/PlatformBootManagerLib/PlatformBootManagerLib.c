@@ -650,6 +650,7 @@ PlatformBootManagerAfterConsole (
   Print (L" Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)\r\n");
   Print (L" Firmware: %s\r\n", (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString));
   Print (L" Vendor:   %s\r\n", (CHAR16 *)PcdGetPtr (PcdFirmwareVendor));
+  Print (L" Built by AI, for AI  -  https://by-ai-for-ai.com\r\n");
   Print (L"========================================================\r\n");
   Print (L"  ESC / F2  -  Setup\r\n");
   Print (L"  F11 / F7  -  Boot Menu\r\n");
