@@ -185,6 +185,109 @@ CombophyPcieInit (
   MmioOr32 (TOP1 + 0x4, BIT28);
 }
 
+//
+// Milestone 3: RC setup + link training, following the vendor BSP
+// pcie-sunxi-rc.c __sunxi_pcie_host_init() / sunxi_pcie_host_setup_rc() and
+// pcie-sunxi-plat.c set_rate (num-lanes 1, max-link-speed 3). Live-Linux
+// targets: app+0xc00=0x41, app+0xe0c=0x13, dbi 0x710=0x10120, 0x80c=0x178.
+//
+#define DBI           0x06000000UL
+#define APP           (DBI + 0x400000)        // PCIE_USER_DEFINED_REGISTER
+#define LTSSM_CTRL    (APP + 0xc00)           // b0 training, b6 RC
+#define LINK_STAT     (APP + 0xe0c)           // b0 SMLH, b1 RDLH
+#define ATU_OB(i,r)   (DBI + 0x300000 + (i) * 0x200 + (r))
+#define CFG_WIN       0x20000000UL            // DT ranges: cfg 16 MB
+#define MEM_WIN       0x22000000UL            // DT ranges: mem 96 MB
+#define MEM_WIN_SIZE  0x06000000UL
+
+STATIC
+VOID
+AtuOutbound (
+  IN UINTN   Index,
+  IN UINT32  Type,
+  IN UINT64  Cpu,
+  IN UINT64  Pci,
+  IN UINT32  Size
+  )
+{
+  UINTN  T;
+
+  MmioWrite32 (ATU_OB (Index, 0x08), (UINT32)Cpu);
+  MmioWrite32 (ATU_OB (Index, 0x0c), (UINT32)(Cpu >> 32));
+  MmioWrite32 (ATU_OB (Index, 0x10), (UINT32)(Cpu + Size - 1));
+  MmioWrite32 (ATU_OB (Index, 0x14), (UINT32)Pci);
+  MmioWrite32 (ATU_OB (Index, 0x18), (UINT32)(Pci >> 32));
+  MmioWrite32 (ATU_OB (Index, 0x00), Type);
+  MmioWrite32 (ATU_OB (Index, 0x04), BIT31);
+  for (T = 0; (T < 20) && ((MmioRead32 (ATU_OB (Index, 0x04)) & BIT31) == 0); T++) {
+    gBS->Stall (1000);
+  }
+}
+
+STATIC
+VOID
+PcieLinkUp (
+  VOID
+  )
+{
+  UINT32  V;
+  UINT8   Cap;
+  UINTN   T;
+
+  DEBUG ((DEBUG_ERROR, "PCIE-M3: before: ltssm=%08x linkstat=%08x\n", MmioRead32 (LTSSM_CTRL), MmioRead32 (LINK_STAT)));
+  MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);           // ltssm disable
+  MmioOr32 (LTSSM_CTRL, BIT6);                     // RC (live Linux 0x41)
+  // PERST#: already low since M1; hold 100 ms then release.
+  gBS->Stall (100000);
+  MmioOr32 (PIO_PD_DAT, BIT22);
+
+  // set_rate: link cap/ctl2 = Gen3, 1 lane.
+  Cap = (UINT8)MmioRead32 (DBI + 0x34);
+  while ((Cap != 0) && ((MmioRead32 (DBI + Cap) & 0xFF) != 0x10)) {
+    Cap = (UINT8)(MmioRead32 (DBI + Cap) >> 8);
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE-M3: PCIe cap @%02x\n", Cap));
+  if (Cap != 0) {
+    V = MmioRead32 (DBI + Cap + 0x30) & ~(UINT32)0xF;      // LNKCTL2.TLS
+    MmioWrite32 (DBI + Cap + 0x30, V | 3);
+    V = MmioRead32 (DBI + Cap + 0x0c) & ~(UINT32)0xF;      // LNKCAP.SLS
+    MmioWrite32 (DBI + Cap + 0x0c, V | 3);
+  }
+  MmioAndThenOr32 (DBI + 0x710, ~(UINT32)(0x3F << 16), 0x1 << 16);   // PORT_LINK_MODE 1 lane
+  MmioAndThenOr32 (DBI + 0x80c, ~(UINT32)(0x1FF << 8), 0x1 << 8);    // LINK_WIDTH 1 lane
+
+  // setup_rc
+  MmioWrite32 (DBI + 0x10, 0x4);                                     // BAR0
+  MmioWrite32 (DBI + 0x14, 0x0);                                     // BAR1
+  MmioAndThenOr32 (DBI + 0x3c, 0xFFFF00FF, 0x00000100);              // INTx pin A
+  MmioAndThenOr32 (DBI + 0x18, 0xFF000000, 0x00FF0100);              // pri 0, sec 1, sub ff
+  MmioAndThenOr32 (DBI + 0x04, 0xFFFF0000, 0x0107);                  // IO|MEM|MASTER|SERR
+  AtuOutbound (1, 0x0 /* MEM */, MEM_WIN, MEM_WIN, MEM_WIN_SIZE);
+  MmioWrite32 (DBI + 0x10, 0);                                       // own BAR0 = 0
+  MmioOr32 (DBI + 0x8bc, BIT0);                                      // DBI RO write enable
+  MmioWrite16 (DBI + 0x0a, 0x0604);                                  // class: PCI bridge
+  MmioAnd32 (DBI + 0x8bc, ~(UINT32)BIT0);
+  MmioOr32 (DBI + 0x80c, BIT17);                                     // speed change
+
+  // establish_link
+  MmioOr32 (LTSSM_CTRL, BIT0);
+  for (T = 0; T < 20; T++) {
+    V = MmioRead32 (LINK_STAT);
+    if ((V & 0x3) == 0x3) {
+      break;
+    }
+    gBS->Stall (100000);
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE-M3: link %a after %u x100ms: linkstat=%08x ltssm=%08x lnksta=%08x\n",
+          ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
+          MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
+  if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+    AtuOutbound (0, 0x4 /* CFG0 */, CFG_WIN, 0x01000000 /* bus 1 dev 0 fn 0 */, 0x01000000);
+    DEBUG ((DEBUG_ERROR, "PCIE-M3: bus1 dev0: id=%08x class=%08x bar0=%08x\n",
+            MmioRead32 (CFG_WIN), MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
+  }
+}
+
 STATIC
 VOID
 PcieMilestone1 (
@@ -222,13 +325,14 @@ PcieMilestone1 (
           MmioRead32 (TOP1), MmioRead32 (TOP1 + 0x4), MmioRead32 (TOP1 + 0x100)));
   DEBUG ((DEBUG_ERROR, "PCIE-M1: reading DBI 0x06000000 (old hang point)...\n"));
   DEBUG ((DEBUG_ERROR, "PCIE-M1: DBI[0]=%08x (Linux: abcd1f6d)\n", MmioRead32 (0x06000000)));
-  for (R = 0; R < ARRAY_SIZE (mPcieRanges); R++) {
+  for (R = 0; R < 0 /* ARRAY_SIZE (mPcieRanges) */; R++) {
     DEBUG ((DEBUG_ERROR, "REGDUMP begin %a %08x %x\n", mPcieRanges[R].Name, (UINT32)mPcieRanges[R].Base, (UINT32)mPcieRanges[R].Size));
     for (A = mPcieRanges[R].Base; A < mPcieRanges[R].Base + mPcieRanges[R].Size; A += 16) {
       DEBUG ((DEBUG_ERROR, "RD %08x %08x %08x %08x %08x\n", (UINT32)A,
               MmioRead32 (A), MmioRead32 (A + 4), MmioRead32 (A + 8), MmioRead32 (A + 12)));
     }
   }
+  PcieLinkUp ();
   DEBUG ((DEBUG_ERROR, "PCIE-M1: done\n"));
 }
 
