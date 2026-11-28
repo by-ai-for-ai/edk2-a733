@@ -21,6 +21,7 @@
 #include <Protocol/SerialIo.h>
 #include <Protocol/BlockIo.h>
 #include <Protocol/SimpleFileSystem.h>
+#include <Protocol/SimpleTextInEx.h>
 #include <Guid/FileInfo.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/LoadedImage.h>
@@ -355,6 +356,55 @@ UsbWriteProbe (
 }
 #endif
 
+//
+// Keyboard probe (temporary test build): lists every SimpleTextInputEx
+// provider with its device path (shows which USB controller the keyboard is
+// on) and logs keystrokes for 15 s.
+//
+#define A733_KEY_TEST  0   // 1 = list input devices + log keys for 60 s (passed 2026-11-28 via EHCI1 hub)
+#if A733_KEY_TEST
+STATIC
+VOID
+KeyboardProbe (
+  VOID
+  )
+{
+  EFI_HANDLE                *Handles;
+  UINTN                     Count;
+  UINTN                     I;
+  UINTN                     T;
+  UINTN                     Keys;
+  EFI_DEVICE_PATH_PROTOCOL  *Dp;
+  CHAR16                    *Txt;
+  EFI_INPUT_KEY             Key;
+
+  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleTextInputExProtocolGuid, NULL, &Count, &Handles))) {
+    for (I = 0; I < Count; I++) {
+      if (!EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiDevicePathProtocolGuid, (VOID **)&Dp))) {
+        Txt = ConvertDevicePathToText (Dp, TRUE, TRUE);
+        DEBUG ((DEBUG_ERROR, "KEYTEST: input %u: %s\n", (UINT32)I, Txt != NULL ? Txt : L"?"));
+        if (Txt != NULL) {
+          FreePool (Txt);
+        }
+      }
+    }
+    FreePool (Handles);
+  }
+  DEBUG ((DEBUG_ERROR, "KEYTEST: press keys now (60 s)\n"));
+  Print (L"\r\nKEYTEST: press keys on the USB keyboard now (60 s)...\r\n");
+  Keys = 0;
+  for (T = 0; T < 6000; T++) {
+    while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+      Keys++;
+      DEBUG ((DEBUG_ERROR, "KEYTEST: key scan=%04x char=%04x '%c'\n", Key.ScanCode, Key.UnicodeChar,
+              ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F)) ? Key.UnicodeChar : L'.'));
+    }
+    gBS->Stall (10000);
+  }
+  DEBUG ((DEBUG_ERROR, "KEYTEST: done, %u keys\n", (UINT32)Keys));
+}
+#endif
+
 VOID
 EFIAPI
 PlatformBootManagerBeforeConsole (
@@ -613,6 +663,9 @@ PlatformBootManagerAfterConsole (
   //
   EfiBootManagerConnectAll ();
   ListBlockDevices ();
+#if A733_KEY_TEST
+  KeyboardProbe ();
+#endif
 #if A733_USB_WRITE_TEST
   UsbWriteProbe ();
 #endif
