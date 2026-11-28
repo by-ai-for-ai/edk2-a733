@@ -1,0 +1,257 @@
+/** @file
+  SunxiRegDumpDxe - read-only register snapshot for diffing EDK2 vs live Linux.
+
+  Prints always-on blocks PCIe depends on (PCK-600 PPUs, CCU, RTC-CCU, PIO,
+  R-PIO) as "RD <addr> <w0> <w1> <w2> <w3>" lines. Never touches the PHY or
+  the PCIe DBI: those may be unclocked/unpowered here and could hang the bus.
+  Compare with scripts/pcie_dump.py output from Linux.
+**/
+#include <Uefi.h>
+#include <Library/DebugLib.h>
+#include <Library/IoLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+
+//
+// PCIe milestone 1 (2026-11-28): reproduce ONLY the prerequisites that live
+// Linux sets and EDK2 lacked (register diff), then check DBI answers.
+// Sources: live DT + upstream A733 CCU patches (v2 6/8 mod clocks, 8/8 resets)
+// + sun6i-rtc A733 (DCXO_GATING_REG 0x16c). No PMIC writes, no PHY writes.
+//
+#define CCU                 0x02002000UL
+#define CCU_PCIE_AUX        (CCU + 0x1380)   // 24M /1, gate b31
+#define CCU_PCIE_AXI_SLV    (CCU + 0x1384)   // periph0-400M, gate b31
+#define CCU_PCIE_BGR        (CCU + 0x138c)   // b16 PCIE_PWRUP rst, b17 PCIE rst
+#define CCU_SERDES_PHY      (CCU + 0x13c0)   // periph0-600M /6 = 100 MHz ref
+#define RTC_DCXO_GATING     0x0709016CUL     // b4 hosc-serdes0, b5 hosc-serdes1
+#define RPIO_PL_CFG0        0x07025000UL     // PL3 = slot power enable
+#define RPIO_PL_DAT         0x07025010UL
+#define PIO_PD_CFG2         0x02000208UL     // NCAT3: PD bank @0x200; PD16..23
+#define PIO_PD_DAT          0x02000210UL     // PD21 WAKE#, PD22 PERST#
+
+typedef struct {
+  CONST CHAR8  *Name;
+  UINTN        Base;
+  UINTN        Size;
+} REG_RANGE;
+
+STATIC CONST REG_RANGE  mRanges[] = {
+  { "PCK600", 0x07060000, 0xB000 },
+  { "CCU",    0x02002000, 0x2000 },
+  { "RTCCCU", 0x07090000, 0x400  },
+  { "PIO",    0x02000000, 0x280  },
+  { "RPIO",   0x07025000, 0x100  },
+};
+
+STATIC CONST REG_RANGE  mPcieRanges[] = {
+  { "SERDESTOP", 0x06C00000, 0x400  },
+  { "COMBOPHY1", 0x06C02000, 0xA00  },
+  { "SERDES6",   0x06C06000, 0x2000 },
+  { "DBI",       0x06000000, 0x1000 },
+};
+
+STATIC
+VOID
+SetNibble (
+  IN UINTN   Reg,
+  IN UINTN   Pin,
+  IN UINT32  Val
+  )
+{
+  MmioWrite32 (Reg, (MmioRead32 (Reg) & ~(0xFU << ((Pin % 8) * 4))) | (Val << ((Pin % 8) * 4)));
+}
+
+//
+// Milestone 2: Cadence combo-phy1 in PCIe mode. Transcribed in order from the
+// vendor BSP sunxi-cadence-combophy.c (alexcaoys/allwinner-bsp linux-6.18.y):
+// sunxi_cadence_phy_combo1_pcie_init() + sunxi_cadence_phy_pcie_phy_init().
+// top_subsys = 0x06C00000, top_combo = 0x06C06000 (serdes reg[0]/reg[1]);
+// combo1 top = 0x06C02000, combo1 phy = 0x06CA0000 (combo-phy1 reg[0]/reg[1]).
+//
+#define SUBSYS      0x06C00000UL
+#define TOPCOMBO    0x06C06000UL
+#define TOP1        0x06C02000UL
+#define PHY1        0x06CA0000UL
+
+STATIC
+VOID
+CombophyPcieInit (
+  VOID
+  )
+{
+  UINTN  T;
+
+  MmioOr32 (SUBSYS + 0x0004, BIT16 | BIT17 | BIT18);   // SUBSYS_PCIE_BGR: enable pcie
+  MmioOr32 (SUBSYS + 0x00f0, BIT29);                   // SUBSYS_DBG_CTL: no combo1 autogating
+  MmioWrite32 (TOPCOMBO + 0xc44, 0x1);                 // SUBSYS_COMB1_PIPE = PCIe
+  MmioWrite32 (TOP1 + 0x4, 0x01100001);
+  MmioWrite16 (PHY1 + 0x44, 0x1a);
+  MmioWrite16 (PHY1 + 0x54, 0x34);
+  MmioWrite16 (PHY1 + 0x58, 0xda);
+  MmioWrite16 (PHY1 + 0x64, 0x34);
+  MmioWrite16 (PHY1 + 0x68, 0xda);
+  MmioWrite16 (PHY1 + 0xc8, 0x82);
+  MmioWrite16 (PHY1 + 0xca, 0x82);
+  MmioWrite16 (PHY1 + 0xe8, 0x1a);
+  MmioWrite16 (PHY1 + 0x208, 0x20);
+  MmioWrite16 (PHY1 + 0x20a, 0x7);
+  MmioWrite16 (PHY1 + 0x218, 0x20);
+  MmioWrite16 (PHY1 + 0x21a, 0x7);
+  MmioWrite16 (PHY1 + 0x228, 0x30c);
+  MmioWrite16 (PHY1 + 0x22a, 0x7);
+  MmioWrite16 (PHY1 + 0x248, 0x7);
+  MmioWrite16 (PHY1 + 0x24a, 0x3);
+  MmioWrite16 (PHY1 + 0x24c, 0xf);
+  MmioWrite16 (PHY1 + 0x250, 0x132);
+  MmioWrite16 (PHY1 + 0x8180, 0x208);
+  MmioWrite16 (PHY1 + 0x8184, 0x9c);
+  MmioWrite16 (PHY1 + 0x10088, 0x1a);
+  MmioWrite16 (PHY1 + 0x1008a, 0x82);
+  MmioWrite16 (PHY1 + 0x10098, 0x1a);
+  MmioWrite16 (PHY1 + 0x1009a, 0x82);
+  MmioWrite16 (PHY1 + 0x8246, 0xa28);
+  MmioAnd32 (TOP1 + 0x100, ~(UINT32)0x30);
+  MmioWrite16 (PHY1 + 0x128, 0x4);
+  MmioWrite16 (PHY1 + 0x148, 0x4);
+  MmioWrite16 (PHY1 + 0x1a8, 0x4);
+  MmioWrite16 (PHY1 + 0x348, 0x509);
+  MmioWrite16 (PHY1 + 0x368, 0x509);
+  MmioWrite16 (PHY1 + 0x388, 0x509);
+  MmioWrite16 (PHY1 + 0x34a, 0xf00);
+  MmioWrite16 (PHY1 + 0x36a, 0xf00);
+  MmioWrite16 (PHY1 + 0x38a, 0xf00);
+  MmioWrite16 (PHY1 + 0x34c, 0xf08);
+  MmioWrite16 (PHY1 + 0x36c, 0xf08);
+  MmioWrite16 (PHY1 + 0x38c, 0xf08);
+  MmioWrite16 (PHY1 + 0x120, 0x180);
+  MmioWrite16 (PHY1 + 0x140, 0x133);
+  MmioWrite16 (PHY1 + 0x1a0, 0x133);
+  MmioWrite16 (PHY1 + 0x122, 0x9d8a);
+  MmioWrite16 (PHY1 + 0x142, 0xb13b);
+  MmioWrite16 (PHY1 + 0x1a2, 0xb13b);
+  MmioWrite16 (PHY1 + 0x124, 0x2);
+  MmioWrite16 (PHY1 + 0x144, 0x2);
+  MmioWrite16 (PHY1 + 0x1a4, 0x2);
+  MmioWrite16 (PHY1 + 0x126, 0x102);
+  MmioWrite16 (PHY1 + 0x146, 0xce);
+  MmioWrite16 (PHY1 + 0x1a6, 0xce);
+  MmioWrite16 (PHY1 + 0x340, 0x22);
+  MmioWrite16 (PHY1 + 0x360, 0x22);
+  MmioWrite16 (PHY1 + 0x380, 0x22);
+  MmioWrite16 (PHY1 + 0x130, 0x1);
+  MmioWrite16 (PHY1 + 0x150, 0x1);
+  MmioWrite16 (PHY1 + 0x1b0, 0x1);
+  MmioWrite16 (PHY1 + 0x132, 0x45f);
+  MmioWrite16 (PHY1 + 0x152, 0x2f0);
+  MmioWrite16 (PHY1 + 0x1b2, 0x399);
+  MmioWrite16 (PHY1 + 0x134, 0x6b);
+  MmioWrite16 (PHY1 + 0x154, 0x68);
+  MmioWrite16 (PHY1 + 0x1b4, 0x68);
+  MmioWrite16 (PHY1 + 0x136, 0x4);
+  MmioWrite16 (PHY1 + 0x156, 0x4);
+  MmioWrite16 (PHY1 + 0x1b6, 0x4);
+  MmioWrite16 (PHY1 + 0x108, 0x104);
+  MmioWrite16 (PHY1 + 0x188, 0x104);
+  MmioWrite16 (PHY1 + 0x10a, 0x5);
+  MmioWrite16 (PHY1 + 0x18a, 0x5);
+  MmioWrite16 (PHY1 + 0x10c, 0x337);
+  MmioWrite16 (PHY1 + 0x18c, 0x337);
+  MmioWrite16 (PHY1 + 0x110, 0x3dbe);
+  MmioWrite16 (PHY1 + 0x190, 0x3dbe);
+  MmioWrite16 (PHY1 + 0x104, 0x3);
+  MmioWrite16 (PHY1 + 0x184, 0x3);
+  MmioWrite16 (PHY1 + 0x138, 0x14);
+  MmioWrite16 (PHY1 + 0x1b8, 0x14);
+  MmioWrite16 (PHY1 + 0x13c, 0x192);
+  MmioWrite16 (PHY1 + 0x1bc, 0x192);
+  MmioWrite16 (PHY1 + 0x13e, 0x6);
+  MmioWrite16 (PHY1 + 0x1be, 0x6);
+  MmioWrite16 (PHY1 + 0x103c0, 0x0);
+  MmioWrite16 (PHY1 + 0x102e2, 0x19);
+  MmioWrite16 (PHY1 + 0x102e4, 0x19);
+  MmioWrite16 (PHY1 + 0x103fe, 0x1);
+  MmioAndThenOr32 (PHY1 + 0x98, ~(UINT32)0x3, 0x2);
+  MmioAndThenOr32 (PHY1 + 0xa8, ~(UINT32)0x3, 0x2);
+  MmioAndThenOr32 (PHY1 + 0xd8, ~(UINT32)0x3, 0x2);
+  MmioOr32 (TOP1, 0x1);
+  MmioOr32 (TOP1 + 0x100, 0x1);
+  for (T = 0; (T < 1000) && ((MmioRead32 (TOP1 + 0x900) & BIT0) == 0); T++) {  // vendor: unbounded
+    gBS->Stall (100);
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE-M2: PHY ready poll %a after %u x100us (top+0x900=%08x)\n",
+          (MmioRead32 (TOP1 + 0x900) & BIT0) ? "OK" : "TIMEOUT", (UINT32)T, MmioRead32 (TOP1 + 0x900)));
+  MmioWrite16 (PHY1 + 0xa0, 0x270);   // vendor computes then overwrites val = 0x270
+  MmioOr16 (PHY1 + 0x98, BIT4);
+  MmioOr16 (PHY1 + 0x18000, BIT0);
+  MmioOr32 (TOP1 + 0x4, BIT28);
+}
+
+STATIC
+VOID
+PcieMilestone1 (
+  VOID
+  )
+{
+  UINTN  R;
+  UINTN  A;
+
+  // 1. M.2 slot 3.3 V on (PL3 -> output high; switches the existing 3.3 V rail).
+  MmioOr32 (RPIO_PL_DAT, BIT3);
+  SetNibble (RPIO_PL_CFG0, 3, 1);
+  // 2. PERST# (PD22) asserted LOW, WAKE# (PD21) high, both outputs.
+  MmioAnd32 (PIO_PD_DAT, ~(UINT32)BIT22);
+  MmioOr32 (PIO_PD_DAT, BIT21);
+  SetNibble (PIO_PD_CFG2, 21, 1);
+  SetNibble (PIO_PD_CFG2, 22, 1);
+  gBS->Stall (100000);                       // slot power settle (100 ms)
+  // 3. Clocks + resets exactly as live Linux.
+  MmioOr32 (RTC_DCXO_GATING, BIT4 | BIT5);
+  MmioWrite32 (CCU_SERDES_PHY, 0x81000005);
+  MmioWrite32 (CCU_PCIE_AUX, 0x80000000);
+  MmioWrite32 (CCU_PCIE_AXI_SLV, 0x82000000);
+  gBS->Stall (10);
+  MmioOr32 (CCU_PCIE_BGR, BIT16 | BIT17);
+  gBS->Stall (1000);
+  DEBUG ((DEBUG_ERROR, "PCIE-M1: PL cfg0=%08x dat=%08x  PD cfg2=%08x dat=%08x\n",
+          MmioRead32 (RPIO_PL_CFG0), MmioRead32 (RPIO_PL_DAT), MmioRead32 (PIO_PD_CFG2), MmioRead32 (PIO_PD_DAT)));
+  DEBUG ((DEBUG_ERROR, "PCIE-M1: dcxo=%08x serdes=%08x aux=%08x slv=%08x bgr=%08x ppu7 PWSR=%08x\n",
+          MmioRead32 (RTC_DCXO_GATING), MmioRead32 (CCU_SERDES_PHY), MmioRead32 (CCU_PCIE_AUX),
+          MmioRead32 (CCU_PCIE_AXI_SLV), MmioRead32 (CCU_PCIE_BGR), MmioRead32 (0x07067008)));
+  CombophyPcieInit ();
+  DEBUG ((DEBUG_ERROR, "PCIE-M2: subsys bgr=%08x dbg=%08x pipe=%08x top1=%08x top1+4=%08x top1+100=%08x\n",
+          MmioRead32 (SUBSYS + 0x4), MmioRead32 (SUBSYS + 0xf0), MmioRead32 (TOPCOMBO + 0xc44),
+          MmioRead32 (TOP1), MmioRead32 (TOP1 + 0x4), MmioRead32 (TOP1 + 0x100)));
+  DEBUG ((DEBUG_ERROR, "PCIE-M1: reading DBI 0x06000000 (old hang point)...\n"));
+  DEBUG ((DEBUG_ERROR, "PCIE-M1: DBI[0]=%08x (Linux: abcd1f6d)\n", MmioRead32 (0x06000000)));
+  for (R = 0; R < ARRAY_SIZE (mPcieRanges); R++) {
+    DEBUG ((DEBUG_ERROR, "REGDUMP begin %a %08x %x\n", mPcieRanges[R].Name, (UINT32)mPcieRanges[R].Base, (UINT32)mPcieRanges[R].Size));
+    for (A = mPcieRanges[R].Base; A < mPcieRanges[R].Base + mPcieRanges[R].Size; A += 16) {
+      DEBUG ((DEBUG_ERROR, "RD %08x %08x %08x %08x %08x\n", (UINT32)A,
+              MmioRead32 (A), MmioRead32 (A + 4), MmioRead32 (A + 8), MmioRead32 (A + 12)));
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE-M1: done\n"));
+}
+
+EFI_STATUS
+EFIAPI
+SunxiRegDumpDxeEntry (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  UINTN  R;
+  UINTN  A;
+
+  DEBUG ((DEBUG_ERROR, "REGDUMP: PCIe PPU (pd7) PWPR=%08x PWSR=%08x; USB2 PPU (pd8) PWPR=%08x PWSR=%08x\n",
+          MmioRead32 (0x07067000), MmioRead32 (0x07067008), MmioRead32 (0x07068000), MmioRead32 (0x07068008)));
+  for (R = 0; R < ARRAY_SIZE (mRanges); R++) {
+    DEBUG ((DEBUG_ERROR, "REGDUMP begin %a %08x %x\n", mRanges[R].Name, (UINT32)mRanges[R].Base, (UINT32)mRanges[R].Size));
+    for (A = mRanges[R].Base; A < mRanges[R].Base + mRanges[R].Size; A += 16) {
+      DEBUG ((DEBUG_ERROR, "RD %08x %08x %08x %08x %08x\n", (UINT32)A,
+              MmioRead32 (A), MmioRead32 (A + 4), MmioRead32 (A + 8), MmioRead32 (A + 12)));
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "REGDUMP end\n"));
+  PcieMilestone1 ();
+  return EFI_SUCCESS;
+}

@@ -1,0 +1,22 @@
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = SunxiRegDumpDxe
+  FILE_GUID      = bab15d8f-a5aa-4732-805e-481ca40998e5
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = SunxiRegDumpDxeEntry
+
+[Sources]
+  SunxiRegDumpDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  DebugLib
+  IoLib
+  UefiBootServicesTableLib
+
+[Depex]
+  TRUE

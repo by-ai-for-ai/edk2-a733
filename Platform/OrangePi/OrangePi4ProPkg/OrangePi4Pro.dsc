@@ -375,6 +375,7 @@
   #
   # SPI-NOR backed FVB for persistent UEFI variables (replaces the SunxiSpiDxe probe)
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
+  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiRegDumpDxe/SunxiRegDumpDxe.inf
   MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 
   #
