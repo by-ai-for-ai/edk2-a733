@@ -174,6 +174,44 @@
 
 STATIC UINTN  mSpiBase = SUNXI_SPI0_BASE;
 
+// Per-burst register trace; turned off after the ID probe so bulk reads
+// (blank checks, shadow loads) do not flood the 115200 UART.
+STATIC BOOLEAN  mSpiVerbose = TRUE;
+
+//
+// Write guard (Fable plan 2026-11-28). The vendor boot-chain backup lives in
+// 0x000000-0x190000; only these windows may EVER be erased or programmed:
+//   [0xF00000, 0xF82000)  variable store + FTW working + FTW spare
+//   [0xFFF000, 0x1000000) stage-A test sector
+// Checked at the lowest erase/program level; anything else is refused.
+//
+#define NOR_GUARD_FLOOR       0x800000
+#define NOR_NV_START          0xF00000
+#define NOR_NV_END            0xF82000
+#define NOR_TEST_START        0xFFF000
+#define NOR_TEST_END          0x1000000
+STATIC_ASSERT (NOR_NV_START >= NOR_GUARD_FLOOR, "NV window below guard floor");
+STATIC_ASSERT (NOR_TEST_START >= NOR_GUARD_FLOOR, "test sector below guard floor");
+
+STATIC
+EFI_STATUS
+NorGuard (
+  IN UINT32  Addr,
+  IN UINT32  Len
+  )
+{
+  UINT64  End = (UINT64)Addr + Len;
+
+  if ((Len != 0) &&
+      (((Addr >= NOR_NV_START) && (End <= NOR_NV_END)) ||
+       ((Addr >= NOR_TEST_START) && (End <= NOR_TEST_END))))
+  {
+    return EFI_SUCCESS;
+  }
+  DEBUG ((DEBUG_ERROR, "NORGUARD REFUSED %06x+%x\n", Addr, Len));
+  return EFI_ACCESS_DENIED;
+}
+
 STATIC
 UINT32
 SpiRd (
@@ -397,7 +435,7 @@ SpiRunBurst (
   UINTN   Timeout;
   UINT32  V;
 
-  DEBUG ((DEBUG_ERROR,
+  if (mSpiVerbose) DEBUG ((DEBUG_ERROR,
     "SunxiSpi:  %a pre-XCH TC=0x%08x MBC=0x%x MTC=0x%x BCC=0x%x FIFO_STA=0x%08x\n",
     Tag, SpiRd (SPI_TC_REG), SpiRd (SPI_MBC_REG), SpiRd (SPI_MTC_REG),
     SpiRd (SPI_BCC_REG), SpiRd (SPI_FIFO_STA_REG)));
@@ -412,7 +450,7 @@ SpiRunBurst (
     }
   }
 
-  DEBUG ((DEBUG_ERROR,
+  if (mSpiVerbose) DEBUG ((DEBUG_ERROR,
     "SunxiSpi:  %a post-XCH (to=%u) TC=0x%08x FIFO_STA=0x%08x INT_STA=0x%08x\n",
     Tag, (UINT32)Timeout, SpiRd (SPI_TC_REG), SpiRd (SPI_FIFO_STA_REG),
     SpiRd (SPI_INT_STA_REG)));
@@ -650,6 +688,300 @@ NorDump (
   DEBUG ((DEBUG_ERROR, "NORDUMP %06x sum=%08x\n", Addr, Sum));
 }
 
+/**
+  Stage A0 of the NV-variable plan: READ-ONLY checks before any flash write.
+**/
+STATIC
+UINT8
+NorRdReg (
+  IN UINT8  Cmd
+  )
+{
+  UINT8  V = 0xA5;
+
+  SpiXfer (&Cmd, 1, &V, 1);
+  return V;
+}
+
+STATIC
+BOOLEAN
+NorBlank (
+  IN UINT32  Addr,
+  IN UINT32  Len
+  )
+{
+  UINT8   Buf[64];
+  UINT32  Off;
+  UINTN   I;
+
+  for (Off = 0; Off < Len; Off += sizeof (Buf)) {
+    if (EFI_ERROR (NorRead (Addr + Off, Buf, sizeof (Buf)))) {
+      DEBUG ((DEBUG_ERROR, "NOR blank-check %06x read error\n", Addr + Off));
+      return FALSE;
+    }
+    for (I = 0; I < sizeof (Buf); I++) {
+      if (Buf[I] != 0xFF) {
+        DEBUG ((DEBUG_ERROR, "NOR blank-check %06x+%x NOT BLANK at %06x (=%02x)\n",
+                Addr, Len, Addr + Off + (UINT32)I, Buf[I]));
+        return FALSE;
+      }
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "NOR blank-check %06x+%x OK\n", Addr, Len));
+  return TRUE;
+}
+
+STATIC
+VOID
+NorStageA0 (
+  VOID
+  )
+{
+  UINT8  Tx[64];
+  UINT8  Rx[4];
+
+  DEBUG ((DEBUG_ERROR, "NOR SR1=%02x SR2=%02x SR3=%02x\n",
+          NorRdReg (0x05), NorRdReg (0x35), NorRdReg (0x15)));
+
+  // SFDP: 0x5A + 24-bit address 0 + 1 dummy byte -> "SFDP" signature.
+  ZeroMem (Tx, sizeof (Tx));
+  Tx[0] = NOR_CMD_SFDP;
+  SetMem (Rx, sizeof (Rx), 0xA5);
+  SpiXfer (Tx, 5, Rx, 4);
+  DEBUG ((DEBUG_ERROR, "NOR SFDP=%02x %02x %02x %02x (expect 53 46 44 50)\n",
+          Rx[0], Rx[1], Rx[2], Rx[3]));
+
+  // 64-byte TX burst: READ @0 + 60 padding bytes; the 4 bytes that follow
+  // are flash[0x3C..0x3F] = 09 00 00 00 (from the Linux backup).
+  SetMem (Tx, sizeof (Tx), 0x00);
+  Tx[0] = 0x03;
+  SetMem (Rx, sizeof (Rx), 0xA5);
+  SpiXfer (Tx, 64, Rx, 4);
+  DEBUG ((DEBUG_ERROR, "NOR TX64 %a (%02x %02x %02x %02x, expect 09 00 00 00)\n",
+          ((Rx[0] == 0x09) && (Rx[1] == 0) && (Rx[2] == 0) && (Rx[3] == 0)) ? "ok" : "MISMATCH",
+          Rx[0], Rx[1], Rx[2], Rx[3]));
+
+  NorBlank (NOR_NV_START, NOR_NV_END - NOR_NV_START);
+  NorBlank (NOR_TEST_START, NOR_TEST_END - NOR_TEST_START);
+
+  // Guard self-test: three must be refused, two allowed.
+  NorGuard (0x000000, 0x1000);
+  NorGuard (0x7FF000, 0x1000);
+  NorGuard (0xEFF000, 0x2000);
+  DEBUG ((DEBUG_ERROR, "NORGUARD allow F00000=%r FFF000=%r\n",
+          NorGuard (NOR_NV_START, 0x1000), NorGuard (NOR_TEST_START, 0x1000)));
+  DEBUG ((DEBUG_ERROR, "NOR stage A0 done\n"));
+}
+
+//
+// ---- Erase / program primitives (all writes pass NorGuard first) ----------
+//
+#define NOR_SR1_WIP  BIT0
+#define NOR_SR1_WEL  BIT1
+
+STATIC
+EFI_STATUS
+NorWaitIdle (
+  IN  UINTN  TimeoutUs,
+  OUT UINTN  *ElapsedUs OPTIONAL
+  )
+{
+  UINTN  T;
+
+  for (T = 0; T <= TimeoutUs; T += 10) {
+    if ((NorRdReg (NOR_CMD_RDSR) & NOR_SR1_WIP) == 0) {
+      if (ElapsedUs != NULL) {
+        *ElapsedUs = T;
+      }
+      return EFI_SUCCESS;
+    }
+    gBS->Stall (10);
+  }
+  DEBUG ((DEBUG_ERROR, "NOR WIP timeout after %u us\n", (UINT32)TimeoutUs));
+  return EFI_TIMEOUT;
+}
+
+STATIC
+EFI_STATUS
+NorWriteEnable (
+  VOID
+  )
+{
+  UINT8  Sr;
+
+  NorCmd1 (0x06);                      // WREN
+  Sr = NorRdReg (NOR_CMD_RDSR);
+  if ((Sr & NOR_SR1_WEL) == 0) {
+    DEBUG ((DEBUG_ERROR, "NOR WREN failed, SR1=%02x\n", Sr));
+    return EFI_DEVICE_ERROR;
+  }
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+NorErase4k (
+  IN UINT32  Addr
+  )
+{
+  UINT8       Cmd[4];
+  UINTN       Us;
+  EFI_STATUS  Status;
+
+  if ((Addr & 0xFFF) != 0) {
+    return EFI_INVALID_PARAMETER;
+  }
+  Status = NorGuard (Addr, 0x1000);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  Status = NorWriteEnable ();
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  Cmd[0] = 0x20;                       // SE 4K
+  Cmd[1] = (UINT8)(Addr >> 16);
+  Cmd[2] = (UINT8)(Addr >> 8);
+  Cmd[3] = (UINT8)Addr;
+  SpiXfer (Cmd, 4, NULL, 0);
+  Status = NorWaitIdle (1000000, &Us);  // datasheet max is well under 1 s
+  DEBUG ((DEBUG_ERROR, "NOR ERASE %06x %r in %u us\n", Addr, Status, (UINT32)Us));
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+NorProgram (
+  IN UINT32       Addr,
+  IN CONST UINT8  *Data,
+  IN UINTN        Len
+  )
+{
+  UINT8       Tx[64];
+  UINTN       Chunk;
+  UINTN       PageLeft;
+  EFI_STATUS  Status;
+
+  Status = NorGuard (Addr, (UINT32)Len);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  while (Len > 0) {
+    PageLeft = 0x100 - (Addr & 0xFF);  // never cross a 256-byte page
+    Chunk    = MIN (MIN (Len, (UINTN)60), PageLeft);
+    Status   = NorWriteEnable ();
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+    Tx[0] = 0x02;                      // PP
+    Tx[1] = (UINT8)(Addr >> 16);
+    Tx[2] = (UINT8)(Addr >> 8);
+    Tx[3] = (UINT8)Addr;
+    CopyMem (&Tx[4], Data, Chunk);
+    SpiXfer (Tx, 4 + Chunk, NULL, 0);
+    Status = NorWaitIdle (100000, NULL);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+    Addr += (UINT32)Chunk;
+    Data += Chunk;
+    Len  -= Chunk;
+  }
+  return EFI_SUCCESS;
+}
+
+/**
+  Stage 0 proof: the memory-map entry covering the NV shadow window.
+**/
+STATIC
+VOID
+ShowNvShadowMemType (
+  VOID
+  )
+{
+  EFI_MEMORY_DESCRIPTOR  *Map;
+  EFI_MEMORY_DESCRIPTOR  *D;
+  UINTN                  Size;
+  UINTN                  Key;
+  UINTN                  DescSize;
+  UINT32                 DescVer;
+  UINTN                  Off;
+  EFI_PHYSICAL_ADDRESS   Want;
+
+  Want = FixedPcdGet64 (PcdFlashNvStorageVariableBase64);
+  Size = 0;
+  Map  = NULL;
+  if (gBS->GetMemoryMap (&Size, Map, &Key, &DescSize, &DescVer) != EFI_BUFFER_TOO_SMALL) {
+    return;
+  }
+  Size += 4 * DescSize;
+  if (EFI_ERROR (gBS->AllocatePool (EfiBootServicesData, Size, (VOID **)&Map))) {
+    return;
+  }
+  if (!EFI_ERROR (gBS->GetMemoryMap (&Size, Map, &Key, &DescSize, &DescVer))) {
+    for (Off = 0; Off < Size; Off += DescSize) {
+      D = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Off);
+      if ((Want >= D->PhysicalStart) && (Want < D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages))) {
+        DEBUG ((DEBUG_ERROR, "MEMMAP NV shadow %lx: type %u (%a) %lx-%lx attr %lx\n",
+                Want, D->Type, (D->Type == EfiRuntimeServicesData) ? "RT_Data OK" : "NOT RUNTIME",
+                D->PhysicalStart, D->PhysicalStart + EFI_PAGES_TO_SIZE (D->NumberOfPages) - 1,
+                D->Attribute));
+      }
+    }
+  }
+  gBS->FreePool (Map);
+}
+
+/**
+  Stage A1: erase + program + verify the guarded test sector, and prove the
+  data survives a power-cycle. Boot with the sector blank -> write pattern.
+  Boot with the pattern present -> report it, then erase back to blank.
+**/
+STATIC
+VOID
+NorStageA1 (
+  VOID
+  )
+{
+  STATIC CONST CHAR8  Magic[8] = { 'A', '7', '3', '3', 'N', 'V', 'T', '1' };
+  UINT8               Pat[256];
+  UINT8               Got[256];
+  UINTN               I;
+
+  CopyMem (Pat, Magic, sizeof (Magic));
+  for (I = sizeof (Magic); I < sizeof (Pat); I++) {
+    Pat[I] = (UINT8)(I ^ 0x5A);
+  }
+
+  NorRead (NOR_TEST_START, Got, sizeof (Got));
+  if (CompareMem (Got, Pat, sizeof (Pat)) == 0) {
+    DEBUG ((DEBUG_ERROR, "NOR A1: PATTERN STILL PRESENT after power-cycle\n"));
+    if (!EFI_ERROR (NorErase4k (NOR_TEST_START)) && NorBlank (NOR_TEST_START, 0x1000)) {
+      DEBUG ((DEBUG_ERROR, "NOR A1: test sector erased back to blank\n"));
+    }
+    return;
+  }
+
+  if (EFI_ERROR (NorErase4k (NOR_TEST_START)) || !NorBlank (NOR_TEST_START, 0x1000)) {
+    DEBUG ((DEBUG_ERROR, "NOR A1: ERASE FAILED\n"));
+    return;
+  }
+  if (EFI_ERROR (NorProgram (NOR_TEST_START, Pat, sizeof (Pat)))) {
+    DEBUG ((DEBUG_ERROR, "NOR A1: PROGRAM FAILED\n"));
+    return;
+  }
+  SetMem (Got, sizeof (Got), 0);
+  NorRead (NOR_TEST_START, Got, sizeof (Got));
+  for (I = 0; I < sizeof (Pat); I++) {
+    if (Got[I] != Pat[I]) {
+      DEBUG ((DEBUG_ERROR, "NOR A1: VERIFY MISMATCH at +%x (%02x != %02x)\n",
+              (UINT32)I, Got[I], Pat[I]));
+      return;
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "NOR A1: PROG+VERIFY OK (256 B at %06x)\n", NOR_TEST_START));
+}
+
 EFI_STATUS
 EFIAPI
 SunxiSpiDxeEntry (
@@ -723,6 +1055,10 @@ SunxiSpiDxeEntry (
     // Data-path check: compare these with Linux /dev/mtd0 at the same offsets.
     NorDump (0x000000);
     NorDump (0x100000);
+    mSpiVerbose = FALSE;
+    NorStageA0 ();
+    ShowNvShadowMemType ();
+    NorStageA1 ();
   }
 
   // Read-only milestone: we do NOT install a protocol or touch flash yet.

@@ -38,3 +38,6 @@
 
 [Depex]
   TRUE
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64
