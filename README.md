@@ -76,7 +76,7 @@ GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
 | USB-A left bottom (EHCI0) | ⚠️  | PHY up + registered (UTMI_STAT=0x08, PORTSC=0x3000); jack physical wiring TBD |
 | USB-A left top (xHCI 3.0) | ❌  | DWC3 wrapper alive but xHCI MMIO dead — needs Cadence Combo PHY init at `0x06C00000` |
 | **PCIe / NVMe (under Linux)** | ✅ | **the booted kernel brings up the Cadence Combo PHY @`0x06C00000` → PCIe → NVMe (`nvme0n1`); v0.4 roots Ubuntu on it.** In *EDK2 itself* `SunxiPcieDxe` is still disabled (DBI @`0x06000000` hang) — EDK2-side NVMe is future work |
-| **Persistent UEFI variables (SPI-NOR)** | ✅ | **`SunxiNorFvbDxe` → FTW → `VariableRuntimeDxe`; survives warm reboot AND full power loss (`BOOTCOUNT` probe), reclaim verified. Boot-time persistence: OS-time writes are designed to return `EFI_WRITE_PROTECTED` (verification under Linux = Stage D)** — see [§ SPI-NOR & persistent variables](#spi-nor--persistent-variables) |
+| **Persistent UEFI variables (SPI-NOR)** | ✅ | **`SunxiNorFvbDxe` → FTW → `VariableRuntimeDxe`; survives warm reboot AND full power loss (`BOOTCOUNT` probe), reclaim verified. Boot-time persistence. Verified under Linux 6.12 booted through EDK2: efivarfs reads `A733BootCount` after `SetVirtualAddressMap`; an OS-time write fails and never reaches flash** — see [§ SPI-NOR & persistent variables](#spi-nor--persistent-variables) |
 | ACPI                    | ❌    | no DSDT generator yet                                          |
 | Stock-kernel A733 drivers | 🚧  | mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
 
@@ -223,11 +223,26 @@ CHURN verify last value: Success
 | Write guard | erase/program refused outside `[0xF00000,0xF82000)` and the `0xFFF000` test sector |
 | Shadow | `0x412C0000`, `EfiRuntimeServicesData` (`OrangePiMemoryInitPeiLib` splits the FD HOB) |
 | Limits | `PcdMaxVariableSize 0x2000`, `PcdMaxAuthVariableSize 0x2800` |
-| Runtime | boot-time persistence: after `ExitBootServices` no SPI MMIO is touched (Linux's `spi-sunxi` owns SPI0); reads come from the shadow, writes return `EFI_WRITE_PROTECTED` (not yet exercised under Linux — Stage D) |
+| Runtime | boot-time persistence: after `ExitBootServices` no SPI MMIO is touched (Linux's `spi-sunxi` owns SPI0); reads come from the shadow, writes return `EFI_WRITE_PROTECTED` — verified (Stage D, below) |
 | Safety | refuses to write if BP/CMP/WPS bits are set; any flash failure falls back to RAM-only ("DEGRADED") so boot never stalls |
 
 Verified with whole-flash diffs from Linux against the factory dump: each
 stage changed only the bytes it was meant to.
+
+**Stage D — Linux through EDK2 (stock Debian 6.12.117 arm64, USB stick):**
+`BootDebian` → EFI stub (`Using DTB from configuration table`, initrd via
+LoadFile2) → `Remapping and enabling EFI services` → busybox initramfs
+([`stage-d/init`](stage-d/init)):
+
+```
+STAGED: efivarfs mounted / variable count: 47
+STAGED: READ A733BootCount:  07 00 00 00 | 07 00 00 00   <- NV|BS|RT, value 7 (= BOOTCOUNT 7 this boot)
+STAGED: write exit status 1                              <- OS-time SetVariable refused
+```
+A flash scan from stock Linux afterwards finds `A733BootCount` but not the
+test variable. (efivarfs keeps an empty dentry after the failed create; it is
+not a firmware variable.) Runtime drivers use `DxeRuntimeDebugLibSerialPort` so
+no DEBUG output touches the UART's physical address from inside a runtime call.
 
 ## Boot chain
 
@@ -588,7 +603,7 @@ grafted at `b03a21a`; this repo only contains the platform overlay.
       `0x06C00000`/`0x06C06000` + DWC3 controller stack
 - [ ] **Ethernet** — apply the same CCU + PHY pattern from `SunxiUsbDxe`
 - [x] **Persistent `Variable` services** backed by SPI NOR (boot-time; v0.5)
-- [ ] **Stage D**: Linux booted *through* EDK2 reads variables via efivarfs; OS writes fail cleanly
+- [x] **Stage D**: Linux booted *through* EDK2 reads variables via efivarfs; OS writes fail cleanly
 - [ ] **Runtime (OS-time) variable writes** — needs SPI0 shared with / handed back from Linux
 - [ ] **Replace BSP `BL33` slot in SPI with EDK2 directly**
       (eliminates U-Boot from the chain)
