@@ -676,6 +676,200 @@ SunxiUsbPhyInit (
   DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: PHY init done\n"));
 }
 
+//
+// Cadence combo-phy0 in USB3 (PIPE) mode for the DWC3 xHCI @ 0x06A00000.
+// Order follows the vendor BSP combo0_usb_phy_init(); values from the live
+// Linux register dump + vendor register definitions (2026-11-28). Without
+// this the USB3 PIPE clock never runs and xHCI HCRESET hangs (build #43).
+//
+#include "Combo0UsbTables.h"
+
+#define CPHY_SUBSYS          0x06C00000UL       // serdes reg[0]
+#define CPHY_TOPCOMBO        0x06C06000UL       // serdes reg[1]
+#define CPHY0_TOP            0x06C01000UL       // combo-phy0 reg[0]
+#define CPHY0_PHY            0x06C80000UL       // combo-phy0 reg[1]
+#define SUBSYS_USB3P1_BGR    (CPHY_SUBSYS + 0x08)  // b17 ACLK, b16 HCLK, b4 USB2P0_PHY_RSTN
+#define C0_LINK_CTRL0        (CPHY0_TOP + 0x000)   // b12 TYPEC_CONN_DIR, b8 DP_LINK_RST_N, b4 PIPE_LINK_RST_N, b0 PHY_RESET_N
+#define C0_LINK_CTRL1        (CPHY0_TOP + 0x004)   // b24/b20 PLL1/PLL0 REFCLK_SEL, b0 REFCLK_DIG_SEL
+#define C0_LINK_CTRL2        (CPHY0_TOP + 0x008)   // b1 IDDQ_EN_SEL, b0 IDDQ_EN_SOFT
+#define C0_LINK_CTRL3        (CPHY0_TOP + 0x00C)   // b9:4 POWER_STATE_REQ, b0 PLLCLK_EN
+#define C0_LINK_STUS0        (CPHY0_TOP + 0x900)   // b0 PMA_CMN_READY
+#define TC_DP_RAWS_TXDW_CONV (CPHY_TOPCOMBO + 0x004) // b0 data en, b7:4 lane en, b11:8 lane rstn
+#define TC_PIPE_CLK_MAP      (CPHY_TOPCOMBO + 0x100)
+#define TC_PIPE_RXD_MAP      (CPHY_TOPCOMBO + 0x104)
+
+STATIC
+BOOLEAN
+WaitBit32 (
+  IN UINTN   Reg,
+  IN UINT32  Bit,
+  IN UINTN   Tries,
+  IN UINTN   UsEach
+  )
+{
+  while (Tries-- > 0) {
+    if ((MmioRead32 (Reg) & Bit) != 0) {
+      return TRUE;
+    }
+    MicroSecondDelay (UsEach);
+  }
+  return FALSE;
+}
+
+STATIC
+VOID
+Combo0UsbPhyInit (
+  VOID
+  )
+{
+  UINTN    I;
+  BOOLEAN  Ok;
+
+  // Subsystem USB3 bus clocks + USB2.0 PHY reset release (combo_usb[2]_clk_set).
+  MmioOr32 (SUBSYS_USB3P1_BGR, BIT17 | BIT16 | BIT4);
+  // SerDes reference: 100 MHz serdes-phy clock + DCXO hosc-serdes0 gate
+  // (same values SunxiPcieDxe sets; idempotent, driver order independent).
+  MmioWrite32 (0x02002000UL + 0x13c0, 0x81000005);
+  MmioOr32 (0x0709016CUL, BIT4 | BIT5);
+  // Power: leave IDDQ (combo0_usb_pwr_set(false)).
+  MmioAnd32 (C0_LINK_CTRL2, ~(UINT32)BIT1);
+  MmioAnd32 (C0_LINK_CTRL2, ~(UINT32)BIT0);
+  // Clocks: PMA refclk selects, PIPE clk/rxd mapped to PHY0 lane 0.
+  MmioOr32 (C0_LINK_CTRL1, BIT24 | BIT20 | BIT0);
+  MmioAndThenOr32 (TC_PIPE_CLK_MAP, ~(UINT32)0xF, 0x0);
+  MmioAndThenOr32 (TC_PIPE_RXD_MAP, ~(UINT32)0xF, 0x0);
+  // Parameter tables (USB3, normal orientation, SSC).
+  for (I = 0; I < ARRAY_SIZE (mCombo0UsbA); I++) {
+    MmioWrite16 (CPHY0_PHY + 2 * (UINTN)mCombo0UsbA[I].Reg, mCombo0UsbA[I].Val);
+  }
+  MmioAnd32 (C0_LINK_CTRL0, ~(UINT32)BIT12);          // normal orientation
+  for (I = 0; I < ARRAY_SIZE (mCombo0UsbB); I++) {
+    MmioWrite16 (CPHY0_PHY + 2 * (UINTN)mCombo0UsbB[I].Reg, mCombo0UsbB[I].Val);
+  }
+  // Reset sequence (combo0_usb_phy_reset(true)).
+  MmioAnd32 (C0_LINK_CTRL0, ~(UINT32)BIT0);
+  MicroSecondDelay (1000);
+  MmioOr32 (C0_LINK_CTRL0, BIT0);
+  MmioOr32 (TC_DP_RAWS_TXDW_CONV, BIT0 | (0xFU << 4) | (0xFU << 8));
+  WaitBit32 (C0_LINK_CTRL0, BIT0, 1000, 1);
+  MicroSecondDelay (1000);
+  MmioOr32 (C0_LINK_CTRL0, BIT4);                      // PIPE link reset release
+  MmioOr32 (C0_LINK_CTRL3, BIT0);                      // PLLCLK enable
+  WaitBit32 (C0_LINK_CTRL3, BIT0, 1000, 1);
+  MmioOr32 (C0_LINK_CTRL3, 1U << 4);                   // power state request = 1
+  MmioOr32 (C0_LINK_CTRL0, BIT8);                      // DP link reset release
+  if ((MmioRead32 (C0_LINK_STUS0) & BIT0) == 0) {
+    MicroSecondDelay (10000);
+    MmioAnd16 (CPHY0_PHY + 2 * 0xC008, (UINT16)~(0xFU << 8));
+    WaitBit32 (C0_LINK_STUS0, BIT0, 1000, 5);
+  }
+  Ok = (MmioRead32 (C0_LINK_STUS0) & BIT0) != 0;
+  DEBUG ((DEBUG_ERROR, "USB3: combo-phy0 %a: STUS0=%08x CTRL0=%08x CTRL3=%08x BGR=%08x\n",
+          Ok ? "PMA READY" : "NOT READY", MmioRead32 (C0_LINK_STUS0), MmioRead32 (C0_LINK_CTRL0),
+          MmioRead32 (C0_LINK_CTRL3), MmioRead32 (SUBSYS_USB3P1_BGR)));
+}
+
+#define DWC3_BASE          0x06A00000UL
+#define DWC3_GSBUSCFG0     (DWC3_BASE + 0xC100)   // live 0x00000001
+#define DWC3_GSBUSCFG1     (DWC3_BASE + 0xC104)   // live 0x00006f00
+#define DWC3_GCTL          (DWC3_BASE + 0xC110)   // live 0x30c11004 (PRTCAPDIR=host)
+#define DWC3_GUCTL1        (DWC3_BASE + 0xC11C)   // live 0x81001988
+#define DWC3_GSNPSID       (DWC3_BASE + 0xC120)   // 0x33313130
+#define DWC3_GUCTL         (DWC3_BASE + 0xC12C)   // live 0x0a456802
+#define DWC3_GUSB2PHYCFG   (DWC3_BASE + 0xC200)   // live 0x02102400
+#define DWC3_GUSB3PIPECTL  (DWC3_BASE + 0xC2C0)   // live 0x01001102
+#define DWC3_GFLADJ        (DWC3_BASE + 0xC630)   // live 0x0a87f020
+#define DWC3_LLUCTL        (DWC3_BASE + 0xD024)   // live 0x408b8080 (b30 INV_SYNC_HDR)
+
+STATIC
+VOID
+Dwc3ProgramGlobals (
+  VOID
+  )
+{
+  MmioWrite32 (DWC3_GSBUSCFG0, 0x00000001);   // undo the old misaddressed writes
+  MmioWrite32 (DWC3_GSBUSCFG1, 0x00006f00);
+  MmioWrite32 (DWC3_GUSB2PHYCFG, 0x02102400);
+  MmioWrite32 (DWC3_GUSB3PIPECTL, 0x01001102);
+  MmioWrite32 (DWC3_GCTL, 0x30c11004);
+  MmioWrite32 (DWC3_GUCTL, 0x0a456802);
+  MmioWrite32 (DWC3_GUCTL1, 0x81001988);
+  MmioWrite32 (DWC3_GFLADJ, 0x0a87f020);
+  MmioOr32 (DWC3_LLUCTL, BIT30);              // aw,inv-sync-hdr-quirk
+}
+
+STATIC
+VOID
+Dwc3ShowGlobals (
+  IN CONST CHAR8  *When
+  )
+{
+  DEBUG ((DEBUG_ERROR, "USB3: [%a] GCTL=%08x U2PHY=%08x U3PIPE=%08x GUCTL=%08x LLUCTL=%08x GSBUSCFG0=%08x\n",
+          When, MmioRead32 (DWC3_GCTL), MmioRead32 (DWC3_GUSB2PHYCFG), MmioRead32 (DWC3_GUSB3PIPECTL),
+          MmioRead32 (DWC3_GUCTL), MmioRead32 (DWC3_LLUCTL), MmioRead32 (DWC3_GSBUSCFG0)));
+}
+
+/**
+  DWC3 core reset (held across both PHY soft resets), host-mode globals, then a
+  bounded xHCI HCRST pre-flight so a broken setup is caught here instead of
+  inside XhciDxe. Returns TRUE only if the controller halts and resets cleanly.
+**/
+STATIC
+BOOLEAN
+Dwc3HostInit (
+  VOID
+  )
+{
+  UINT32  Cap;
+  UINTN   Op;
+  UINTN   T;
+
+  DEBUG ((DEBUG_ERROR, "USB3: GSNPSID=%08x (expect 3331xxxx)\n", MmioRead32 (DWC3_GSNPSID)));
+  if ((MmioRead32 (DWC3_GSNPSID) >> 16) != 0x3331) {
+    return FALSE;
+  }
+  MmioOr32 (DWC3_GCTL, BIT11);                       // CORESOFTRESET
+  MmioOr32 (DWC3_GUSB2PHYCFG, BIT31);                // PHYSOFTRST
+  MmioOr32 (DWC3_GUSB3PIPECTL, BIT31);
+  MicroSecondDelay (100000);
+  MmioAnd32 (DWC3_GUSB2PHYCFG, ~(UINT32)BIT31);
+  MmioAnd32 (DWC3_GUSB3PIPECTL, ~(UINT32)BIT31);
+  MicroSecondDelay (100000);
+  MmioAnd32 (DWC3_GCTL, ~(UINT32)BIT11);
+  MicroSecondDelay (1000);
+  Dwc3ProgramGlobals ();
+  Dwc3ShowGlobals ("after init");
+
+  // xHCI pre-flight: halt, HCRST, wait CNR clear (all bounded).
+  Cap = MmioRead32 (DWC3_BASE);
+  Op  = DWC3_BASE + (Cap & 0xFF);
+  DEBUG ((DEBUG_ERROR, "USB3: CAPLENGTH=%02x HCIVERSION=%04x HCSPARAMS1=%08x HCCPARAMS1=%08x\n",
+          Cap & 0xFF, Cap >> 16, MmioRead32 (DWC3_BASE + 4), MmioRead32 (DWC3_BASE + 0x10)));
+  MmioAnd32 (Op + 0x0, ~(UINT32)BIT0);               // USBCMD.RS = 0
+  for (T = 0; (T < 100) && ((MmioRead32 (Op + 0x4) & BIT0) == 0); T++) {
+    MicroSecondDelay (1000);                         // wait USBSTS.HCH
+  }
+  MmioOr32 (Op + 0x0, BIT1);                         // USBCMD.HCRST
+  MicroSecondDelay (2000);
+  for (T = 0; (T < 1000) && ((MmioRead32 (Op + 0x0) & BIT1) != 0); T++) {
+    MicroSecondDelay (1000);
+  }
+  for (T = 0; (T < 1000) && ((MmioRead32 (Op + 0x4) & BIT11) != 0); T++) {
+    MicroSecondDelay (1000);                         // USBSTS.CNR
+  }
+  DEBUG ((DEBUG_ERROR, "USB3: preflight HCRST %a: USBCMD=%08x USBSTS=%08x\n",
+          (((MmioRead32 (Op) & BIT1) == 0) && ((MmioRead32 (Op + 4) & BIT11) == 0)) ? "ok" : "TIMEOUT",
+          MmioRead32 (Op), MmioRead32 (Op + 4)));
+  Dwc3ShowGlobals ("after HCRST");
+  if (((MmioRead32 (DWC3_GCTL) >> 12) & 3) != 1) {
+    Dwc3ProgramGlobals ();                           // HCRST cleared the globals: restore
+    Dwc3ShowGlobals ("restored");
+  } else {
+    MmioOr32 (DWC3_LLUCTL, BIT30);
+  }
+  return ((MmioRead32 (Op) & BIT1) == 0) && ((MmioRead32 (Op + 4) & BIT11) == 0);
+}
+
 EFI_STATUS
 EFIAPI
 SunxiUsbDxeEntry (
@@ -702,10 +896,6 @@ SunxiUsbDxeEntry (
   // reading back. If write fails here too, the block is gated by
   // something U-Boot didn't enable. If write succeeds here but our
   // later writes fail, our CCU init disabled access.
-  MmioWrite32 (0x06B00000ULL + 0x10, 0xDEADBEEF);
-  DEBUG ((DEBUG_ERROR,
-    "  ENTRY PHY write-probe: wrote 0xDEADBEEF, read back 0x%08x\n",
-    MmioRead32 (0x06B00000ULL + 0x10)));
 
   //
   // Bring up clocks/resets/PHY before exposing the controllers, so
@@ -749,54 +939,26 @@ SunxiUsbDxeEntry (
   //
   // Probe-then-init-then-probe so we can see what the CCU init alone
   // gave us versus what the DWC3 reset/PRTCAP unlocks.
-  {
-    UINT32  Cap0, Cap1, GCtl;
-
-    Cap0 = MmioRead32 (0x06A00000);
-    DEBUG ((DEBUG_ERROR, "  xHCI2 pre-DWC3-init: +0x0000=0x%08x\n", Cap0));
-
-    // Assert PHY soft reset on both USB2 and USB3 PHY-cfg blocks.
-    MmioOr32  (0x06A00000 + 0xC200, BIT31);  // GUSB2PHYCFG0.PHYSOFTRST
-    MmioOr32  (0x06A00000 + 0xC2C0, BIT31);  // GUSB3PIPECTL0.PHYSOFTRST
-    MicroSecondDelay (200);
-    MmioAnd32 (0x06A00000 + 0xC200, ~(UINT32)BIT31);
-    MmioAnd32 (0x06A00000 + 0xC2C0, ~(UINT32)BIT31);
-    MicroSecondDelay (200);
-
-    // Toggle DWC3 core soft reset (GCTL bit 11).
-    GCtl = MmioRead32 (0x06A00000 + 0xC100);
-    DEBUG ((DEBUG_ERROR, "  DWC3 GCTL was 0x%08x\n", GCtl));
-    MmioOr32  (0x06A00000 + 0xC100, BIT11);
-    MicroSecondDelay (50);
-    MmioAnd32 (0x06A00000 + 0xC100, ~(UINT32)BIT11);
-    MicroSecondDelay (50);
-
-    // Set PRTCAPDIR = HOST (1) in GCTL[13:12]. Clear, then set bit 12.
-    GCtl = MmioRead32 (0x06A00000 + 0xC100);
-    GCtl &= ~(UINT32)(BIT12 | BIT13);
-    GCtl |=  BIT12;
-    MmioWrite32 (0x06A00000 + 0xC100, GCtl);
-    DEBUG ((DEBUG_ERROR, "  DWC3 GCTL now 0x%08x\n",
-      MmioRead32 (0x06A00000 + 0xC100)));
-
-    Cap1 = MmioRead32 (0x06A00000);
-    DEBUG ((DEBUG_ERROR, "  xHCI2 post-DWC3-init: +0x0000=0x%08x\n", Cap1));
+  //
+  // USB 3.0: combo-phy0 PIPE PHY, then the DWC3 core, then xHCI.
+  // DWC3 global offsets VERIFIED on live Linux 2026-11-28 (GSNPSID @0xC120 =
+  // 0x33313130, DWC3.1 1.30a). The previous code used 0xC100 as GCTL - that is
+  // GSBUSCFG0 (live 0x1); GCTL is 0xC110. Target values = live Linux.
+  //
+  Combo0UsbPhyInit ();
+  if ((MmioRead32 (0x06C01000UL + 0x900) & BIT0) != 0) {
+    if (Dwc3HostInit ()) {
+      Status = RegisterNonDiscoverableMmioDevice (
+                 NonDiscoverableDeviceTypeXhci,
+                 NonDiscoverableDeviceDmaTypeNonCoherent,
+                 NULL, NULL, 1,
+                 0x06A00000ULL, 0x00100000ULL
+                 );
+      DEBUG ((DEBUG_ERROR, "USB3: xHCI registered for XhciDxe: %r\n", Status));
+    }
+  } else {
+    DEBUG ((DEBUG_ERROR, "USB3: combo-phy0 not ready, xHCI not registered\n"));
   }
-
-  // Build #42: xHCI registered and DWC3 GCTL confirmed live (0x1→0x1001).
-  // Build #43: XhciDxe attaches and hangs on HCRESET — USB3 PIPE (Cadence
-  // combo0_usb PHY) is uninitialized so the USB3 port state-machine never
-  // halts. Suppress registration until Cadence PHY init is implemented.
-  // Keep the DWC3 CCU/serdes init above so the GCTL diag prints remain.
-#if 0
-  Status = RegisterNonDiscoverableMmioDevice (
-             NonDiscoverableDeviceTypeXhci,
-             NonDiscoverableDeviceDmaTypeNonCoherent,
-             NULL, NULL, 1,
-             0x06A00000ULL, 0x00100000ULL
-             );
-  DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: xHCI2 register: %r\n", Status));
-#endif
 
   // EHCI0 - left-bottom USB-A port. Build #31 fixed the
   // OTG-PHY-routing order (OTG+0x420 &= ~BIT0 now happens before the

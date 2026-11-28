@@ -249,6 +249,13 @@ ListBlockDevices (
             Nvme ? "NVMe " : "", BlkIo->Media->LogicalPartition ? "partition" : "DISK",
             BlkIo->Media->LastBlock + 1, BlkIo->Media->BlockSize,
             MultU64x32 (BlkIo->Media->LastBlock + 1, BlkIo->Media->BlockSize) >> 20));
+    if (!BlkIo->Media->LogicalPartition && !EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiDevicePathProtocolGuid, (VOID **)&Dp))) {
+      CHAR16  *Txt = ConvertDevicePathToText (Dp, TRUE, TRUE);
+      if (Txt != NULL) {
+        DEBUG ((DEBUG_ERROR, "BLKDEV %u path: %s\n", (UINT32)I, Txt));
+        FreePool (Txt);
+      }
+    }
   }
   FreePool (Handles);
   if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
