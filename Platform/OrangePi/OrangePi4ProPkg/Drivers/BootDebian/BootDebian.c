@@ -37,12 +37,14 @@
 #define KERNEL_FILE  L"\\Image"
 #define DTB_FILE     L"\\board.dtb"
 #define INITRD_FILE  L"\\initrd"
+#define CMDLINE_FILE L"\\cmdline.txt"
 
 //
 // Kernel command line. rootfs is on the SD (mmcblk1p1, UUID below); the kernel
 // mounts it after the stub hands off. panic=10 keeps a faulting boot self-
 // recovering (reboot -> boot.scr skip_edk2 -> BSP) while we shake out drivers.
 //
+STATIC CHAR16  *mCmdlineOverride = NULL;
 STATIC CHAR16  mCmdline[] =
   L"root=UUID=51bbd498-46f8-4cc2-8d08-d0f181a24362 rootwait rootfstype=ext4 "
   L"console=ttyS0,115200 earlycon=sunxi-uart,0x02500000 loglevel=7 panic=10";
@@ -301,6 +303,31 @@ BootDebianEntry (
   // 3. kernel -> LoadImage + cmdline + StartImage. (EndOfDxe is signaled by
   //    PlatformBootManagerLib, so loading from USB is permitted.)
   //
+  //
+  // Optional \cmdline.txt (ASCII, first line) overrides the built-in command
+  // line, e.g. for an initramfs-only test boot (rdinit=/init earlycon=...).
+  //
+  {
+    VOID   *Txt;
+    UINTN  TxtSize;
+    UINTN  I;
+
+    if (!EFI_ERROR (ReadFile (Root, CMDLINE_FILE, &Txt, &TxtSize)) && (TxtSize > 0)) {
+      mCmdlineOverride = AllocateZeroPool ((TxtSize + 1) * sizeof (CHAR16));
+      if (mCmdlineOverride != NULL) {
+        for (I = 0; I < TxtSize; I++) {
+          CHAR8  C = ((CHAR8 *)Txt)[I];
+          if ((C == '\r') || (C == '\n') || (C == '\0')) {
+            break;
+          }
+          mCmdlineOverride[I] = (CHAR16)(UINT8)C;
+        }
+        Print (L"BootDebian: using \\cmdline.txt\n");
+      }
+      FreePool (Txt);
+    }
+  }
+
   KernelDp = FileDevicePath (FsHandle, KERNEL_FILE);
   if (KernelDp == NULL) {
     Print (L"BootDebian: FileDevicePath(\\Image) failed\n");
@@ -316,11 +343,12 @@ BootDebianEntry (
 
   Status = gBS->HandleProtocol (KernelHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&KernelLi);
   if (!EFI_ERROR (Status)) {
-    KernelLi->LoadOptions     = mCmdline;
-    KernelLi->LoadOptionsSize = (UINT32)((StrLen (mCmdline) + 1) * sizeof (CHAR16));
+    KernelLi->LoadOptions     = (mCmdlineOverride != NULL) ? mCmdlineOverride : mCmdline;
+    KernelLi->LoadOptionsSize = (UINT32)((StrLen (KernelLi->LoadOptions) + 1) * sizeof (CHAR16));
   }
 
-  Print (L"BootDebian: starting kernel (cmdline: %s)\n", mCmdline);
+  Print (L"BootDebian: starting kernel (cmdline: %s)\n",
+         (mCmdlineOverride != NULL) ? mCmdlineOverride : mCmdline);
   Status = gBS->StartImage (KernelHandle, NULL, NULL);
 
   // Only reached if the kernel image returns instead of booting.

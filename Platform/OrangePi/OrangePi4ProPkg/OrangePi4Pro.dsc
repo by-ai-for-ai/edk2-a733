@@ -154,6 +154,10 @@
   MemoryAllocationLib|MdeModulePkg/Library/DxeCoreMemoryAllocationLib/DxeCoreMemoryAllocationLib.inf
 
 [LibraryClasses.common.DXE_RUNTIME_DRIVER]
+  # Runtime drivers must not touch the UART after ExitBootServices: its PA is
+  # not mapped by the OS, so a DEBUG/ASSERT inside a runtime call (e.g. a
+  # refused SetVariable) would fault. This instance goes silent at EBS.
+  DebugLib|MdePkg/Library/DxeRuntimeDebugLibSerialPort/DxeRuntimeDebugLibSerialPort.inf
   VariablePolicyLib|MdeModulePkg/Library/VariablePolicyLib/VariablePolicyLibRuntimeDxe.inf
 
 ################################################################################

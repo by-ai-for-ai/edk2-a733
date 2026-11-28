@@ -1,0 +1,38 @@
+#!/bin/busybox sh
+# Stage D test: Linux booted THROUGH our EDK2 reads UEFI variables via efivarfs
+# after SetVirtualAddressMap, and OS-time writes fail cleanly (boot-time-only store).
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+# Route everything to printk: reaches the UART via earlycon/keep_bootcon even
+# if no tty driver binds the vendor DTB UART node.
+exec > /dev/kmsg 2>&1
+echo
+echo "===== STAGE D ====="
+echo "kernel: $(uname -r)"
+[ -d /sys/firmware/efi ] && echo "STAGED: /sys/firmware/efi present (booted via UEFI)" || echo "STAGED: NO /sys/firmware/efi"
+echo "STAGED: runtime services: $(cat /sys/firmware/efi/runtime 2>/dev/null || echo n/a)"
+dmesg | grep -i -E "efi|virtual|runtime|rtc" | head -40
+insmod /lib/modules/efivarfs.ko && echo "STAGED: efivarfs.ko loaded" || echo "STAGED: efivarfs insmod FAILED"
+mkdir -p /sys/firmware/efi/efivars
+mount -t efivarfs efivarfs /sys/firmware/efi/efivars && echo "STAGED: efivarfs mounted" || echo "STAGED: efivarfs mount FAILED"
+echo "STAGED: variable count: $(ls /sys/firmware/efi/efivars | wc -l)"
+ls /sys/firmware/efi/efivars | head -40
+V=/sys/firmware/efi/efivars/A733BootCount-6f3a7c21-9b1e-4d5a-8e2f-410733a73301
+if [ -e "$V" ]; then
+  echo "STAGED: READ A733BootCount (4 attr bytes + UINT32 LE):"
+  hexdump -C "$V"
+else
+  echo "STAGED: A733BootCount NOT FOUND"
+fi
+echo "STAGED: WRITE test (expect failure, EROFS from EFI_WRITE_PROTECTED)"
+printf '\007\000\000\000\001\002\003\004' > /sys/firmware/efi/efivars/A733LinuxWrite-6f3a7c21-9b1e-4d5a-8e2f-410733a73301
+echo "STAGED: write exit status $?"
+[ -e /sys/firmware/efi/efivars/A733LinuxWrite-6f3a7c21-9b1e-4d5a-8e2f-410733a73301 ] && echo "STAGED: write variable EXISTS (unexpected)" || echo "STAGED: write variable absent (as designed)"
+echo "STAGED: dmesg tail after write:"
+dmesg | tail -15
+echo "===== STAGE D DONE ====="
+echo "STAGED: rebooting in 30 s (skip_edk2 returns the board to stock Linux)"
+sleep 30
+reboot -f
