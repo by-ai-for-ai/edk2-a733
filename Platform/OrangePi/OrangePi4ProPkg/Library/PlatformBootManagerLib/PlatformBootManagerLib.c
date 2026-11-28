@@ -86,6 +86,41 @@ STATIC PLATFORM_USB_KEYBOARD  mUsbKeyboard = {
     { (UINT8)sizeof (EFI_DEVICE_PATH_PROTOCOL), 0 } }
 };
 
+//
+// Persistence probe for the SPI-NOR variable store: a non-volatile counter
+// that must go up by one on every boot. "BOOTCOUNT 1" every time means the
+// store is RAM-only (EmuNvMode or SunxiNorFvbDxe degraded).
+//
+STATIC EFI_GUID  mA733ProbeGuid = {
+  0x6f3a7c21, 0x9b1e, 0x4d5a, { 0x8e, 0x2f, 0x41, 0x07, 0x33, 0xa7, 0x33, 0x01 }
+};
+
+STATIC
+VOID
+BootCounterTick (
+  VOID
+  )
+{
+  UINT32      Count;
+  UINTN       Size;
+  EFI_STATUS  Status;
+
+  Size   = sizeof (Count);
+  Status = gRT->GetVariable (L"A733BootCount", &mA733ProbeGuid, NULL, &Size, &Count);
+  if (EFI_ERROR (Status)) {
+    Count = 0;
+  }
+  Count++;
+  Status = gRT->SetVariable (
+                  L"A733BootCount",
+                  &mA733ProbeGuid,
+                  EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                  sizeof (Count),
+                  &Count
+                  );
+  DEBUG ((DEBUG_ERROR, "BOOTCOUNT %u (SetVariable %r)\n", Count, Status));
+}
+
 VOID
 EFIAPI
 PlatformBootManagerBeforeConsole (
@@ -308,6 +343,8 @@ SignalEndOfDxe (
     gBS->CloseEvent (EndOfDxeEvent);
     DEBUG ((DEBUG_ERROR, "PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)\n"));
   }
+
+  BootCounterTick ();
 }
 
 VOID

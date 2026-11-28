@@ -46,7 +46,7 @@
 
   0x00300000|0x00002000               # NV_FTW_WORKING
 
-  0x00302000|0x000FE000               # NV_FTW_SPARE
+  0x00302000|0x00040000               # NV_FTW_SPARE (== PcdFlashNvStorageFtwSpareSize)
 
 ################################################################################
 [FV.FVMAIN_COMPACT]
@@ -138,7 +138,8 @@
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiMmcDxe/SunxiMmcDxe.inf
 
   # SPI0 master + SPI-NOR probe (read-only): toward EDK2-owned flash + NV vars.
-  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSpiDxe/SunxiSpiDxe.inf
+  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
+  INF  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 
   # PCIe / NVMe: state-replay of BSP-U-Boot-enumerated NVMe controller
   # TEMP-DISABLED (baseline bring-up): SunxiPcieDxe hangs in its entry on the

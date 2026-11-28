@@ -1,0 +1,54 @@
+## @file
+#  SunxiNorFvbDxe - EFI_FIRMWARE_VOLUME_BLOCK2 over the A733 SPI-NOR (XMC
+#  XM25QU128C) for persistent UEFI variables. Boot-time persistence: writes go
+#  to flash until ExitBootServices, then are refused (Linux owns SPI0).
+#  Erase/program are hard-guarded to flash 0xF00000-0xF82000 (+ test sector).
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = SunxiNorFvbDxe
+  FILE_GUID      = c99ff15b-d925-4832-a631-a2b6271f18a9
+  MODULE_TYPE    = DXE_RUNTIME_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = SunxiNorFvbDxeEntry
+
+[Sources]
+  SunxiNorFvbDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  UefiRuntimeLib
+  UefiLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+
+[Guids]
+  gEfiSystemNvDataFvGuid
+  gEfiAuthenticatedVariableGuid
+  gEdkiiNvVarStoreFormattedGuid
+  gEfiEventExitBootServicesGuid
+  gEfiEventVirtualAddressChangeGuid
+
+[Protocols]
+  gEfiFirmwareVolumeBlock2ProtocolGuid
+  gEfiDevicePathProtocolGuid
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingBase64
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase64
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingSize
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareSize
+
+[Depex]
+  TRUE

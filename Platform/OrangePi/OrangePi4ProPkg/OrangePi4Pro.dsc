@@ -248,7 +248,8 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase|0x41302000
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
-  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
+  # FALSE = real NV store on SPI-NOR via SunxiNorFvbDxe (boot-time persistence).
+  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|FALSE
 
   #
   # SimpleFB GOP — passes the framebuffer programmed by the previous boot
@@ -311,7 +312,12 @@
   # Memory / Variable Services
   #
   MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
-  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
+  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
+    <LibraryClasses>
+      # Depex on gEdkiiNvVarStoreFormattedGuid: wait until SunxiNorFvbDxe has
+      # loaded/formatted the shadow before reading it.
+      NULL|EmbeddedPkg/Library/NvVarStoreFormattedLib/NvVarStoreFormattedLib.inf
+  }
   MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
   MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf {
     <LibraryClasses>
@@ -359,7 +365,9 @@
   # SPI0 master + SPI-NOR probe (state-replay PIO). Read-only first step
   # toward EDK2 owning the on-board 16 MB SPI-NOR -> persistent UEFI vars.
   #
-  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSpiDxe/SunxiSpiDxe.inf
+  # SPI-NOR backed FVB for persistent UEFI variables (replaces the SunxiSpiDxe probe)
+  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
+  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 
   #
   # PCIe / NVMe: A733 DesignWare RC. DBI is locked from EDK2 so we adopt
