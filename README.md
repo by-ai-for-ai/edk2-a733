@@ -642,7 +642,7 @@ grafted at `b03a21a`; this repo only contains the platform overlay.
 - [ ] **Fix EHCI0** (left-bottom USB-A) — share-PHY-with-OTG ordering
       quirk; `OTG+0x420 &= ~BIT0` already done but probably needs to
       happen before the PHY reset assert/deassert
-- [ ] **xHCI (left-top USB-A, USB 3.0)** — Cadence Combo PHY at
+- [x] **xHCI (left-top USB-A, USB 3.0)** — v0.5: combo-phy0 PIPE + DWC3 host init + VBUS (PB7); Combo PHY at
       `0x06C00000`/`0x06C06000` + DWC3 controller stack
 - [ ] **Ethernet** — apply the same CCU + PHY pattern from `SunxiUsbDxe`
 - [x] **Persistent `Variable` services** backed by SPI NOR (boot-time; v0.5)

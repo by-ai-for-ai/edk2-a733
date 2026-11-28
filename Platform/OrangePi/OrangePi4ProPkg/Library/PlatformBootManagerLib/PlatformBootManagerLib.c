@@ -21,6 +21,7 @@
 #include <Protocol/SerialIo.h>
 #include <Protocol/BlockIo.h>
 #include <Protocol/SimpleFileSystem.h>
+#include <Guid/FileInfo.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/FirmwareVolume2.h>
@@ -263,6 +264,96 @@ ListBlockDevices (
     FreePool (Handles);
   }
 }
+
+//
+// USB 3.0 write probe (temporary test build): creates ONE new file
+// \A733WRT.TXT (64 KiB known pattern) on the FAT volume that sits on the DWC3
+// xHCI (device path holds the 0x06A00000 base and a USB node), flushes, reads
+// it back and compares. Never opens any existing file for writing.
+//
+#define A733_USB_WRITE_TEST  0   // 1 = create \A733WRT.TXT on the xHCI volume (passed 2026-11-28)
+#if A733_USB_WRITE_TEST
+STATIC
+VOID
+UsbWriteProbe (
+  VOID
+  )
+{
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count;
+  UINTN                            I;
+  UINTN                            J;
+  UINTN                            Size;
+  EFI_DEVICE_PATH_PROTOCOL         *Dp;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *F;
+  CHAR16                           *Txt;
+  UINT8                            *Buf;
+  EFI_STATUS                       Status;
+  BOOLEAN                          Same;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
+    return;
+  }
+  for (I = 0; I < Count; I++) {
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiDevicePathProtocolGuid, (VOID **)&Dp))) {
+      continue;
+    }
+    Txt = ConvertDevicePathToText (Dp, TRUE, TRUE);
+    if ((Txt == NULL) || (StrStr (Txt, L"0000A006") == NULL) || (StrStr (Txt, L"/USB(") == NULL)) {
+      if (Txt != NULL) {
+        FreePool (Txt);
+      }
+      continue;
+    }
+    DEBUG ((DEBUG_ERROR, "USBWRITE: volume %s\n", Txt));
+    FreePool (Txt);
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+        EFI_ERROR (Fs->OpenVolume (Fs, &Root)))
+    {
+      continue;
+    }
+    Buf = AllocatePool (SIZE_64KB);
+    if (Buf == NULL) {
+      Root->Close (Root);
+      break;
+    }
+    for (J = 0; J < SIZE_64KB; J++) {
+      Buf[J] = (UINT8)(J ^ (J >> 8) ^ 0xA7);
+    }
+    Status = Root->Open (Root, &F, L"\\A733WRT.TXT", EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+    if (!EFI_ERROR (Status)) {
+      Size   = SIZE_64KB;
+      Status = F->Write (F, &Size, Buf);
+      if (!EFI_ERROR (Status)) {
+        Status = F->Flush (F);
+      }
+      F->Close (F);
+    }
+    DEBUG ((DEBUG_ERROR, "USBWRITE: create+write 64 KiB: %r\n", Status));
+    if (!EFI_ERROR (Status)) {
+      SetMem (Buf, SIZE_64KB, 0);
+      Same   = FALSE;
+      Status = Root->Open (Root, &F, L"\\A733WRT.TXT", EFI_FILE_MODE_READ, 0);
+      if (!EFI_ERROR (Status)) {
+        Size   = SIZE_64KB;
+        Status = F->Read (F, &Size, Buf);
+        F->Close (F);
+        Same = (Size == SIZE_64KB);
+        for (J = 0; Same && (J < SIZE_64KB); J++) {
+          Same = (Buf[J] == (UINT8)(J ^ (J >> 8) ^ 0xA7));
+        }
+      }
+      DEBUG ((DEBUG_ERROR, "USBWRITE: readback %r, %a\n", Status, Same ? "MATCH" : "MISMATCH"));
+    }
+    FreePool (Buf);
+    Root->Close (Root);
+    break;
+  }
+  FreePool (Handles);
+}
+#endif
 
 VOID
 EFIAPI
@@ -522,6 +613,9 @@ PlatformBootManagerAfterConsole (
   //
   EfiBootManagerConnectAll ();
   ListBlockDevices ();
+#if A733_USB_WRITE_TEST
+  UsbWriteProbe ();
+#endif
   EfiBootManagerRefreshAllBootOption ();
 
   //
