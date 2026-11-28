@@ -55,9 +55,18 @@
 // U-Boot doesn't leave these muxed for EDK2, so reads return 0 (controller
 // clocks fine but MISO/MOSI/CLK aren't wired to the block). We mux them here.
 //
+// A733 PIO uses the "NCAT3" register frame (upstream Linux pinctrl-sunxi.c,
+// A733_BANK_OFFSET/A733_BANK_MEM_SIZE): bank n sits at 0x80 + n*0x80, so
+// PA=0x080 (not implemented), PB=0x100, PC=0x180. In a bank: MUX +0x00..0x0C
+// (4 bits/pin), DATA +0x10, SET +0x14, CLR +0x18, DRV +0x20.. (4 bits/pin),
+// PULL +0x30.. (2 bits/pin, 1 = pull-up). PIO+0x40 is POW_MOD_SEL (bank I/O
+// voltage) - NEVER write pin values there (the pre-2026-11-28 bug).
 #define SUNXI_PIO_BASE           0x02000000ULL
-#define PIO_PC_CFG0_REG          0x40     // Port C config, pins PC0..PC7
-#define PIO_SPI0_FUNC            0x5      // SPI0 alternate function on Port C
+#define PIO_PC_BASE              (SUNXI_PIO_BASE + 0x180)
+#define PIO_MUX(n)               (PIO_PC_BASE + 0x00 + ((n) / 8) * 4)
+#define PIO_DRV(n)               (PIO_PC_BASE + 0x20 + ((n) / 8) * 4)
+#define PIO_PULL(n)              (PIO_PC_BASE + 0x30 + ((n) / 16) * 4)
+#define PIO_SPI0_FUNC            0x5      // spi0 = func 5 on PC2-4, PC7, PC12
 
 #define SUNXI_CCU_BASE           0x02002000ULL
 #define CCU_SPI0_CLK_REG         0x0F00
@@ -184,14 +193,43 @@ SpiWr (
   MmioWrite32 (mSpiBase + Off, Val);
 }
 
+STATIC
+VOID
+PcField (
+  IN UINTN   Reg,
+  IN UINTN   Shift,
+  IN UINT32  Mask,
+  IN UINT32  Val
+  )
+{
+  MmioWrite32 (Reg, (MmioRead32 (Reg) & ~(Mask << Shift)) | (Val << Shift));
+}
+
+STATIC
+VOID
+SpiDumpPc (
+  IN CONST CHAR8  *When
+  )
+{
+  DEBUG ((DEBUG_ERROR, "SunxiSpi: PC[%a] mux %08x %08x %08x drv %08x %08x %08x pull %08x %08x dat %08x pow %08x\n",
+          When,
+          MmioRead32 (PIO_PC_BASE + 0x00), MmioRead32 (PIO_PC_BASE + 0x04), MmioRead32 (PIO_PC_BASE + 0x08),
+          MmioRead32 (PIO_PC_BASE + 0x20), MmioRead32 (PIO_PC_BASE + 0x24), MmioRead32 (PIO_PC_BASE + 0x28),
+          MmioRead32 (PIO_PC_BASE + 0x30), MmioRead32 (PIO_PC_BASE + 0x34),
+          MmioRead32 (PIO_PC_BASE + 0x10), MmioRead32 (SUNXI_PIO_BASE + 0x40)));
+}
+
 /**
-  Mux Port C pins PC1/PC2/PC3/PC4 to SPI0 (function 5). On the Orange Pi 4 Pro
-  the working SPI0-NOR bus is PC1=CLK, PC2=MOSI, PC3=CS0, PC4=MISO — verified
-  by reading the LIVE Linux mux during an active mtd0 transfer: PIO+0x40
-  PC_CFG0 = 0x01155550 (PC1..PC4 all = 0x5), and 2.6M samples confirm CLK is
-  NOT on PC12 (PC_CFG1 stays 0). Earlier code muxed only PC2/3/4 and left PC1
-  (CLK) at function 0 — no clock reached the flash, so every READ_ID returned
-  0x00. Muxing PC1 too is the fix.
+  Put the SPI0 NOR pins in the exact state live Linux uses (2026-11-28 dump,
+  pinmux-pins: PC2/PC3/PC4/PC12 -> spi0):
+    MUX  PC2=MOSI PC3=CS0 PC4=MISO PC12=CLK  -> func 5
+    DRV  those four                          -> 1
+    PULL PC2/PC3/PC4 up, PC12 none
+    PC15 = WP#, PC16 = HOLD#: input (func 0) with PULL-UP. The board has NO
+    external pull-up on either; a floating HOLD# pauses the flash and it
+    answers nothing - one candidate for the all-zero JEDEC reads.
+  Linux values: mux f0055500/00050000/0, drv 11311133/11111111/1,
+  pull 54555546/1.
 **/
 STATIC
 VOID
@@ -199,19 +237,24 @@ SpiPinmux (
   VOID
   )
 {
-  UINT32  V;
+  STATIC CONST UINT8  SpiPins[] = { 2, 3, 4, 12 };
+  UINTN               I;
+  UINT8               N;
 
-  V = MmioRead32 (SUNXI_PIO_BASE + PIO_PC_CFG0_REG);
-  // Each pin is a 4-bit field; PC1=bits[7:4], PC2=[11:8], PC3=[15:12], PC4=[19:16].
-  V &= ~((0xFU << (1 * 4)) | (0xFU << (2 * 4)) | (0xFU << (3 * 4)) | (0xFU << (4 * 4)));
-  V |=  ((UINT32)PIO_SPI0_FUNC << (1 * 4))
-      | ((UINT32)PIO_SPI0_FUNC << (2 * 4))
-      | ((UINT32)PIO_SPI0_FUNC << (3 * 4))
-      | ((UINT32)PIO_SPI0_FUNC << (4 * 4));
-  MmioWrite32 (SUNXI_PIO_BASE + PIO_PC_CFG0_REG, V);
-
-  DEBUG ((DEBUG_ERROR, "SunxiSpi: PIO PC_CFG0 now 0x%08x (PC1=CLK/2=MOSI/3=CS0/4=MISO func5)\n",
-          MmioRead32 (SUNXI_PIO_BASE + PIO_PC_CFG0_REG)));
+  SpiDumpPc ("before");
+  for (I = 0; I < ARRAY_SIZE (SpiPins); I++) {
+    N = SpiPins[I];
+    PcField (PIO_MUX (N), (N % 8) * 4, 0xF, PIO_SPI0_FUNC);
+    PcField (PIO_DRV (N), (N % 8) * 4, 0xF, 1);
+    PcField (PIO_PULL (N), (N % 16) * 2, 0x3, (N == 12) ? 0 : 1);
+  }
+  // WP# (PC15) and HOLD# (PC16): input + pull-up, like Linux.
+  PcField (PIO_MUX (15), (15 % 8) * 4, 0xF, 0);
+  PcField (PIO_MUX (16), (16 % 8) * 4, 0xF, 0);
+  PcField (PIO_PULL (15), (15 % 16) * 2, 0x3, 1);
+  PcField (PIO_PULL (16), (16 % 16) * 2, 0x3, 1);
+  gBS->Stall (100);
+  SpiDumpPc ("after");
 }
 
 /**
