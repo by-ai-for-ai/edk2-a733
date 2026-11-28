@@ -375,14 +375,13 @@
   #
   # SPI-NOR backed FVB for persistent UEFI variables (replaces the SunxiSpiDxe probe)
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
-  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiRegDumpDxe/SunxiRegDumpDxe.inf
   MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 
   #
-  # PCIe / NVMe: A733 DesignWare RC. DBI is locked from EDK2 so we adopt
-  # the live state programmed by BSP U-Boot — SunxiPcieDxe registers the
-  # NVMe controller at 0x22100000 as a NonDiscoverable NVMe device, and
-  # NvmExpressDxe binds via the synthesised PciIo.
+  #
+  # PCIe / NVMe: SunxiPcieDxe brings the A733 RC + combo-phy1 up from cold
+  # (U-Boot leaves it off), trains Gen3 x1 and registers the NVMe controller
+  # (BAR0 0x22100000) as a NonDiscoverable NVMe device for NvmExpressDxe.
   #
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPcieDxe/SunxiPcieDxe.inf
   MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf

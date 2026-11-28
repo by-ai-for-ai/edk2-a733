@@ -1,176 +1,327 @@
 /** @file
-  SunxiPcieDxe - PCIe / NVMe bring-up for Allwinner A733 (sun60iw2).
+  SunxiPcieDxe - Allwinner A733 PCIe root complex (DesignWare v300 "sunxi-pcie-
+  v300-rc") + Cadence combo-phy1 bring-up, and hand-off of the NVMe drive in the
+  bottom M.2 slot to NvmExpressDxe.
 
-  Architecture (per BSP `bsp/drivers/pcie/pcie-sunxi-{rc,plat}.c`,
-                compatible "allwinner,sunxi-pcie-v300-rc")
-  -----------------------------------------------------------------------
-  The PCIe controller is a Synopsys DesignWare RC. Two register windows
-  are used by the BSP driver, both anchored at the DBI base (0x06000000):
+  U-Boot leaves the whole PCIe path off; this driver brings it up from cold,
+  in the order the vendor Linux drivers use (verified register-for-register
+  against a live Linux dump, 2026-11-28):
 
-      DBI         = 0x06000000              (size 0x480000)
-      app_base    = DBI + 0x00400000        => 0x06400000
-                                              (Allwinner-specific glue:
-                                               LTSSM_CTRL, INT_ENABLE,
-                                               LINK_STAT, MISC, etc.)
+    1. M.2 slot 3.3 V (PL3), PERST# asserted (PD22), WAKE# (PD21)
+    2. clocks/resets: RTC DCXO serdes gates, serdes-phy 100 MHz, pcie-aux,
+       pcie-axi-slv 400 MHz, PCIE_PWRUP/PCIE resets (upstream A733 CCU names)
+    3. combo-phy1 PCIe mode (vendor sunxi-cadence-combophy.c, transcribed)
+    4. RC setup + link training (vendor pcie-sunxi-rc.c): Gen3 x1
+    5. NVMe BAR0 -> NonDiscoverable NVMe device, NON-coherent DMA (the DT has no
+       dma-coherent), identity DMA (v300 has no cpu_pcie_addr_quirk)
 
-  Standard DesignWare CSRs live at low DBI offsets (0x000-0x9ff:
-  PORT_LINK_CONTROL=0x710, MISC_CONTROL_1_CFG=0x8bc, ATU=0x300000+).
+  No PMIC writes: the 1.8 V pcie rail (AXP bldo1) is already on at hand-off.
+  Every wait is bounded; any failure logs and returns without hanging boot.
 
-  Allwinner glue (offsets are relative to app_base = DBI+0x400000):
-      0x200  AWMISC_CTRL
-      0x220  ARMISC_CTRL
-      0x800  PHY_CFG
-      0xc00  LTSSM_CTRL          (BIT(0) = device-type RC/EP, ... BIT(?) = LTSSM_EN)
-      0xe04  INT_ENABLE_CLR      (RDLH_LINK_MASK / SMLH_LINK_MASK)
-      0xe0c  LINK_STAT           (BIT(1) RDLH_LINK | BIT(0) SMLH_LINK)
-
-  RC config / iATU outbound (from snapshot + DT range):
-      0x22000000-0x27ffffff      cpu-side window for PCI MEM/IO/CFG
-      0x22100000                 NVMe endpoint BAR0 (16 KB, BSP iomem)
-      0x22200000                 RC root-port config space (iATU CFG window)
-
-  BSP bring-up sequence (see sunxi_pcie_plat_hw_init + host_link_up):
-      1. Power: regulator_enable(pcie3v3, pcie1v8)
-      2. Resets: deassert pclk_rst (RST_BUS_PCIE0),
-                 pwrup_rst (RST_BUS_PCIE0_PWRUP),
-                 its_rst   (RST_BUS_ITS_PCIE0)
-      3. Clocks: enable pclk_aux (CLK_PCIE0_AUX),
-                 pclk_slv (CLK_PCIE0_AXI_SLV) @ 400 MHz,
-                 its      (CLK_ITS_PCIE0_A)
-      4. PHY:    phy_init() on combo1_pcie (cadence-combophy at 0x06c02000
-                 + 0x06ca0000)
-      5. Set RC mode in app_base+LTSSM_CTRL
-      6. Enable LTSSM training in app_base+LTSSM_CTRL
-      7. Wait for app_base+LINK_STAT bits set (link up)
-      8. Program iATU outbound windows at DBI+0x300000+
-
-  Where we are (build #41 result, 2026-05-14)
-  -------------------------------------------
-  Diagnostic dump in build #41 proved the link survives bootm:
-      app  @0x06400000 LTSSM=0x00000041 INT_EN_CLR=0x00000000 LINK_STAT=0x00000013
-      DBI  @0x06000000 PORT_LINK=0x00010120 LINK_SPEED=0x00000178 MISC1=0x00000040
-      RC   @0x22200000 VID|DID=0x0A013FFF  RevID|Class=0x00010400
-  - LTSSM bit0 still set, LINK_STAT bits 0+1 set (SMLH+RDLH up).
-  - DBI core registers are sane.
-  - RC bridge config (Class=0x0604 PCI-PCI bridge) reachable.
-  - Endpoint @0x22100000 still 0xFF.
-
-  Conclusion: U-Boot's PCIe driver `.remove` only invalidated the
-  iATU outbound windows (DesignWare core does this on disable). The
-  link, clocks, PHY, and PCIE_USER glue all stayed up. We just need
-  to re-program iATU and the NVMe BAR.
-
-  Build #42 strategy:
-    1. Program iATU OB region 0 = CFG type-0 → bus 1 dev 0,
-       cpu_addr=0x22200000, size=1MB.
-    2. Read NVMe CFG space at 0x22200000 to confirm bridge traversal.
-    3. Set NVMe BAR0=0x22100000 (in CFG space) + iATU OB region 1 =
-       MEM identity-map cpu=pci=0x22100000, size=64KB.
-    4. Enable PCI_COMMAND.{Memory,Master} on the NVMe.
-    5. RegisterNonDiscoverableMmioDevice (existing code).
-
-  Live values cross-checked against:
-    research/sun60iw2-pcie-dbi-snapshot.txt   (NVMe BAR0 head dump,
-                                               Linux state — misleading
-                                               for entry-state)
-    research/sun60iw2-iomem.txt               (Linux /proc/iomem)
-        06000000-0647ffff : 6000000.pcie dbi
-        22000000-27ffffff : pcie@6000000
-          22100000-221fffff : PCI Bus 0000:01
-            22100000-22103fff : 0000:01:00.0
-              22100000-22103fff : nvme
-
-  BSP source consulted (sparse-checked-out to /home/jacob/bsp-ref/
-  orange-pi-5.15-sun60iw2/, gitee orangepi-xunlong):
-    bsp/drivers/pcie/pcie-sunxi-{rc,plat,ep}.c, pcie-sunxi.h
-    bsp/configs/linux-5.15/sun60iw2p1.dtsi  (pcie@6000000, combo1_pcie)
-    bsp/drivers/clk/sunxi-ng/ccu-sun60iw2.{c,h}  (clock IDs)
-    bsp/drivers/phy/sunxi-cadence-combophy.c     (combo PHY init)
-
-  Copyright (c) 2026, carpi-os contributors.
-  SPDX-License-Identifier: BSD-2-Clause-Patent
+  Sources: alexcaoys/allwinner-bsp (linux-6.18.y) drivers/pcie + drivers/phy,
+  upstream "clk: sunxi-ng: Add support for Allwinner A733 CCU" v2, sun6i-rtc A733.
 **/
-
 #include <Uefi.h>
-#include <Library/UefiBootServicesTableLib.h>
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
+#include <Library/UefiBootServicesTableLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
 
-//
-// PCIe register windows (per BSP DT pcie@6000000 + driver header)
-//
-#define A733_PCIE_DBI_BASE         0x06000000ULL
-#define A733_PCIE_APP_BASE         0x06400000ULL   // DBI + PCIE_USER_DEFINED_REGISTER (0x400000)
-#define A733_PCIE_RC_CFG_BASE      0x22200000ULL   // iATU CFG outbound window
+#define CCU                 0x02002000UL
+#define CCU_PCIE_AUX        (CCU + 0x1380)   // 24M /1, gate b31
+#define CCU_PCIE_AXI_SLV    (CCU + 0x1384)   // periph0-400M, gate b31
+#define CCU_PCIE_BGR        (CCU + 0x138c)   // b16 PCIE_PWRUP rst, b17 PCIE rst
+#define CCU_SERDES_PHY      (CCU + 0x13c0)   // periph0-600M /6 = 100 MHz ref
+#define RTC_DCXO_GATING     0x0709016CUL     // b4 hosc-serdes0, b5 hosc-serdes1
+#define RPIO_PL_CFG0        0x07025000UL     // PL3 = slot power enable
+#define RPIO_PL_DAT         0x07025010UL
+#define PIO_PD_CFG2         0x02000208UL     // NCAT3: PD bank @0x200; PD16..23
+#define PIO_PD_DAT          0x02000210UL     // PD21 WAKE#, PD22 PERST#
 
-// DBI standard DesignWare offsets
-#define DBI_PORT_LINK_CONTROL      0x710
-#define DBI_LINK_WIDTH_SPEED_CTRL  0x80C
-#define DBI_MISC_CONTROL_1_CFG     0x8BC
-#define DBI_MISC1_DBI_RO_WR_EN     BIT0
-
-// app_base Allwinner glue offsets
-#define APP_LTSSM_CTRL             0xC00
-#define APP_INT_ENABLE_CLR         0xE04
-#define APP_LINK_STAT              0xE0C
-#define APP_LINK_SMLH_UP           BIT0
-#define APP_LINK_RDLH_UP           BIT1
-
-//
-// DesignWare iATU outbound region registers (per-region stride 0x200,
-// base 0x300000 inside DBI). See bsp/drivers/pcie/pcie-sunxi.h.
-//
-#define ATU_BASE                   0x300000
-#define ATU_OUTBOUND_STRIDE        0x200
-#define ATU_OB_LOWER_BASE          0x08
-#define ATU_OB_UPPER_BASE          0x0C
-#define ATU_OB_LIMIT               0x10
-#define ATU_OB_LOWER_TARGET        0x14
-#define ATU_OB_UPPER_TARGET        0x18
-#define ATU_OB_CR1                 0x00
-#define ATU_OB_CR2                 0x04
-#define ATU_TYPE_MEM               0x0
-#define ATU_TYPE_IO                0x2
-#define ATU_TYPE_CFG0              0x4
-#define ATU_TYPE_CFG1              0x5
-#define ATU_CR2_REGION_ENABLE      BIT31
+STATIC
+VOID
+SetNibble (
+  IN UINTN   Reg,
+  IN UINTN   Pin,
+  IN UINT32  Val
+  )
+{
+  MmioWrite32 (Reg, (MmioRead32 (Reg) & ~(0xFU << ((Pin % 8) * 4))) | (Val << ((Pin % 8) * 4)));
+}
 
 //
-// iATU window assignment
+// Milestone 2: Cadence combo-phy1 in PCIe mode. Transcribed in order from the
+// vendor BSP sunxi-cadence-combophy.c (alexcaoys/allwinner-bsp linux-6.18.y):
+// sunxi_cadence_phy_combo1_pcie_init() + sunxi_cadence_phy_pcie_phy_init().
+// top_subsys = 0x06C00000, top_combo = 0x06C06000 (serdes reg[0]/reg[1]);
+// combo1 top = 0x06C02000, combo1 phy = 0x06CA0000 (combo-phy1 reg[0]/reg[1]).
 //
-#define ATU_INDEX_CFG              0
-#define ATU_INDEX_MEM              1
-#define A733_PCIE_CFG_BASE         0x22200000ULL  // CPU window for type-0 CFG TLPs
-#define A733_PCIE_CFG_SIZE         0x00100000ULL  // 1 MB - covers up to 256 functions
+#define SUBSYS      0x06C00000UL
+#define TOPCOMBO    0x06C06000UL
+#define TOP1        0x06C02000UL
+#define PHY1        0x06CA0000UL
+
+STATIC
+VOID
+CombophyPcieInit (
+  VOID
+  )
+{
+  UINTN  T;
+
+  MmioOr32 (SUBSYS + 0x0004, BIT16 | BIT17 | BIT18);   // SUBSYS_PCIE_BGR: enable pcie
+  MmioOr32 (SUBSYS + 0x00f0, BIT29);                   // SUBSYS_DBG_CTL: no combo1 autogating
+  MmioWrite32 (TOPCOMBO + 0xc44, 0x1);                 // SUBSYS_COMB1_PIPE = PCIe
+  MmioWrite32 (TOP1 + 0x4, 0x01100001);
+  MmioWrite16 (PHY1 + 0x44, 0x1a);
+  MmioWrite16 (PHY1 + 0x54, 0x34);
+  MmioWrite16 (PHY1 + 0x58, 0xda);
+  MmioWrite16 (PHY1 + 0x64, 0x34);
+  MmioWrite16 (PHY1 + 0x68, 0xda);
+  MmioWrite16 (PHY1 + 0xc8, 0x82);
+  MmioWrite16 (PHY1 + 0xca, 0x82);
+  MmioWrite16 (PHY1 + 0xe8, 0x1a);
+  MmioWrite16 (PHY1 + 0x208, 0x20);
+  MmioWrite16 (PHY1 + 0x20a, 0x7);
+  MmioWrite16 (PHY1 + 0x218, 0x20);
+  MmioWrite16 (PHY1 + 0x21a, 0x7);
+  MmioWrite16 (PHY1 + 0x228, 0x30c);
+  MmioWrite16 (PHY1 + 0x22a, 0x7);
+  MmioWrite16 (PHY1 + 0x248, 0x7);
+  MmioWrite16 (PHY1 + 0x24a, 0x3);
+  MmioWrite16 (PHY1 + 0x24c, 0xf);
+  MmioWrite16 (PHY1 + 0x250, 0x132);
+  MmioWrite16 (PHY1 + 0x8180, 0x208);
+  MmioWrite16 (PHY1 + 0x8184, 0x9c);
+  MmioWrite16 (PHY1 + 0x10088, 0x1a);
+  MmioWrite16 (PHY1 + 0x1008a, 0x82);
+  MmioWrite16 (PHY1 + 0x10098, 0x1a);
+  MmioWrite16 (PHY1 + 0x1009a, 0x82);
+  MmioWrite16 (PHY1 + 0x8246, 0xa28);
+  MmioAnd32 (TOP1 + 0x100, ~(UINT32)0x30);
+  MmioWrite16 (PHY1 + 0x128, 0x4);
+  MmioWrite16 (PHY1 + 0x148, 0x4);
+  MmioWrite16 (PHY1 + 0x1a8, 0x4);
+  MmioWrite16 (PHY1 + 0x348, 0x509);
+  MmioWrite16 (PHY1 + 0x368, 0x509);
+  MmioWrite16 (PHY1 + 0x388, 0x509);
+  MmioWrite16 (PHY1 + 0x34a, 0xf00);
+  MmioWrite16 (PHY1 + 0x36a, 0xf00);
+  MmioWrite16 (PHY1 + 0x38a, 0xf00);
+  MmioWrite16 (PHY1 + 0x34c, 0xf08);
+  MmioWrite16 (PHY1 + 0x36c, 0xf08);
+  MmioWrite16 (PHY1 + 0x38c, 0xf08);
+  MmioWrite16 (PHY1 + 0x120, 0x180);
+  MmioWrite16 (PHY1 + 0x140, 0x133);
+  MmioWrite16 (PHY1 + 0x1a0, 0x133);
+  MmioWrite16 (PHY1 + 0x122, 0x9d8a);
+  MmioWrite16 (PHY1 + 0x142, 0xb13b);
+  MmioWrite16 (PHY1 + 0x1a2, 0xb13b);
+  MmioWrite16 (PHY1 + 0x124, 0x2);
+  MmioWrite16 (PHY1 + 0x144, 0x2);
+  MmioWrite16 (PHY1 + 0x1a4, 0x2);
+  MmioWrite16 (PHY1 + 0x126, 0x102);
+  MmioWrite16 (PHY1 + 0x146, 0xce);
+  MmioWrite16 (PHY1 + 0x1a6, 0xce);
+  MmioWrite16 (PHY1 + 0x340, 0x22);
+  MmioWrite16 (PHY1 + 0x360, 0x22);
+  MmioWrite16 (PHY1 + 0x380, 0x22);
+  MmioWrite16 (PHY1 + 0x130, 0x1);
+  MmioWrite16 (PHY1 + 0x150, 0x1);
+  MmioWrite16 (PHY1 + 0x1b0, 0x1);
+  MmioWrite16 (PHY1 + 0x132, 0x45f);
+  MmioWrite16 (PHY1 + 0x152, 0x2f0);
+  MmioWrite16 (PHY1 + 0x1b2, 0x399);
+  MmioWrite16 (PHY1 + 0x134, 0x6b);
+  MmioWrite16 (PHY1 + 0x154, 0x68);
+  MmioWrite16 (PHY1 + 0x1b4, 0x68);
+  MmioWrite16 (PHY1 + 0x136, 0x4);
+  MmioWrite16 (PHY1 + 0x156, 0x4);
+  MmioWrite16 (PHY1 + 0x1b6, 0x4);
+  MmioWrite16 (PHY1 + 0x108, 0x104);
+  MmioWrite16 (PHY1 + 0x188, 0x104);
+  MmioWrite16 (PHY1 + 0x10a, 0x5);
+  MmioWrite16 (PHY1 + 0x18a, 0x5);
+  MmioWrite16 (PHY1 + 0x10c, 0x337);
+  MmioWrite16 (PHY1 + 0x18c, 0x337);
+  MmioWrite16 (PHY1 + 0x110, 0x3dbe);
+  MmioWrite16 (PHY1 + 0x190, 0x3dbe);
+  MmioWrite16 (PHY1 + 0x104, 0x3);
+  MmioWrite16 (PHY1 + 0x184, 0x3);
+  MmioWrite16 (PHY1 + 0x138, 0x14);
+  MmioWrite16 (PHY1 + 0x1b8, 0x14);
+  MmioWrite16 (PHY1 + 0x13c, 0x192);
+  MmioWrite16 (PHY1 + 0x1bc, 0x192);
+  MmioWrite16 (PHY1 + 0x13e, 0x6);
+  MmioWrite16 (PHY1 + 0x1be, 0x6);
+  MmioWrite16 (PHY1 + 0x103c0, 0x0);
+  MmioWrite16 (PHY1 + 0x102e2, 0x19);
+  MmioWrite16 (PHY1 + 0x102e4, 0x19);
+  MmioWrite16 (PHY1 + 0x103fe, 0x1);
+  MmioAndThenOr32 (PHY1 + 0x98, ~(UINT32)0x3, 0x2);
+  MmioAndThenOr32 (PHY1 + 0xa8, ~(UINT32)0x3, 0x2);
+  MmioAndThenOr32 (PHY1 + 0xd8, ~(UINT32)0x3, 0x2);
+  MmioOr32 (TOP1, 0x1);
+  MmioOr32 (TOP1 + 0x100, 0x1);
+  for (T = 0; (T < 1000) && ((MmioRead32 (TOP1 + 0x900) & BIT0) == 0); T++) {  // vendor: unbounded
+    gBS->Stall (100);
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE: PHY ready poll %a after %u x100us (top+0x900=%08x)\n",
+          (MmioRead32 (TOP1 + 0x900) & BIT0) ? "OK" : "TIMEOUT", (UINT32)T, MmioRead32 (TOP1 + 0x900)));
+  MmioWrite16 (PHY1 + 0xa0, 0x270);   // vendor computes then overwrites val = 0x270
+  MmioOr16 (PHY1 + 0x98, BIT4);
+  MmioOr16 (PHY1 + 0x18000, BIT0);
+  MmioOr32 (TOP1 + 0x4, BIT28);
+}
 
 //
-// Standard PCI config space offsets (NVMe @ bus 1 dev 0 fn 0)
+// Milestone 3: RC setup + link training, following the vendor BSP
+// pcie-sunxi-rc.c __sunxi_pcie_host_init() / sunxi_pcie_host_setup_rc() and
+// pcie-sunxi-plat.c set_rate (num-lanes 1, max-link-speed 3). Live-Linux
+// targets: app+0xc00=0x41, app+0xe0c=0x13, dbi 0x710=0x10120, 0x80c=0x178.
 //
-#define PCI_CFG_VENDOR_ID          0x00
-#define PCI_CFG_DEVICE_ID          0x02
-#define PCI_CFG_COMMAND            0x04
-#define PCI_CFG_STATUS             0x06
-#define PCI_CFG_CLASS_REVISION     0x08
-#define PCI_CFG_BAR0               0x10
-#define PCI_CFG_BAR1               0x14
-#define PCI_CMD_IO_SPACE           BIT0
-#define PCI_CMD_MEM_SPACE          BIT1
-#define PCI_CMD_BUS_MASTER         BIT2
-#define PCI_CMD_SERR_ENABLE        BIT8
+#define DBI           0x06000000UL
+#define APP           (DBI + 0x400000)        // PCIE_USER_DEFINED_REGISTER
+#define LTSSM_CTRL    (APP + 0xc00)           // b0 training, b6 RC
+#define LINK_STAT     (APP + 0xe0c)           // b0 SMLH, b1 RDLH
+#define ATU_OB(i,r)   (DBI + 0x300000 + (i) * 0x200 + (r))
+#define CFG_WIN       0x20000000UL            // DT ranges: cfg 16 MB
+#define MEM_WIN       0x22000000UL            // DT ranges: mem 96 MB
+#define MEM_WIN_SIZE  0x06000000UL
+
+STATIC
+VOID
+AtuOutbound (
+  IN UINTN   Index,
+  IN UINT32  Type,
+  IN UINT64  Cpu,
+  IN UINT64  Pci,
+  IN UINT32  Size
+  )
+{
+  UINTN  T;
+
+  MmioWrite32 (ATU_OB (Index, 0x08), (UINT32)Cpu);
+  MmioWrite32 (ATU_OB (Index, 0x0c), (UINT32)(Cpu >> 32));
+  MmioWrite32 (ATU_OB (Index, 0x10), (UINT32)(Cpu + Size - 1));
+  MmioWrite32 (ATU_OB (Index, 0x14), (UINT32)Pci);
+  MmioWrite32 (ATU_OB (Index, 0x18), (UINT32)(Pci >> 32));
+  MmioWrite32 (ATU_OB (Index, 0x00), Type);
+  MmioWrite32 (ATU_OB (Index, 0x04), BIT31);
+  for (T = 0; (T < 20) && ((MmioRead32 (ATU_OB (Index, 0x04)) & BIT31) == 0); T++) {
+    gBS->Stall (1000);
+  }
+}
 
 //
-// NVMe controller MMIO (BAR0 — programmed by BSP U-Boot if link is up).
-// 16 KB matches /proc/iomem on a running BSP Linux kernel.
+// Milestone 4: NVMe BAR0 inside the identity-mapped MEM window, then hand the
+// controller to NvmExpressDxe as a NonDiscoverable NVMe device. DMA is
+// NON-coherent: the live DT pcie@6000000 node has no dma-coherent property.
+// The v300 RC has no cpu_pcie_addr_quirk (vendor drvdata), so DMA addresses
+// are identity (the fork's -0x20000000 offset is already disabled).
 //
-#define A733_NVME_BAR0_BASE   0x22100000ULL
-#define A733_NVME_BAR0_SIZE   0x00004000ULL
+#define NVME_BAR0       0x22100000UL
+#define NVME_BAR0_SIZE  0x4000UL
 
-//
-// NVMe controller register offsets (NVMe 1.4 spec, base spec section 3.1)
-//
-#define NVME_REG_CAP_LO       0x00   // Controller Capabilities, low 32 bits
-#define NVME_REG_VS           0x08   // Version
+STATIC
+VOID
+NvmeHandOff (
+  VOID
+  )
+{
+  UINT32      Bar0;
+  EFI_STATUS  Status;
+
+  Bar0 = MmioRead32 (CFG_WIN + 0x10);
+  MmioWrite32 (CFG_WIN + 0x10, (UINT32)NVME_BAR0 | (Bar0 & 0xF));
+  if ((Bar0 & 0x6) == 0x4) {
+    MmioWrite32 (CFG_WIN + 0x14, 0);               // 64-bit BAR high half
+  }
+  MmioAndThenOr32 (CFG_WIN + 0x04, 0xFFFF0000, BIT1 | BIT2 | BIT8);   // MEM | MASTER | SERR
+  DEBUG ((DEBUG_ERROR, "PCIE: NVMe bar0=%08x cmd=%08x  CAP=%08x_%08x VS=%08x CSTS=%08x\n",
+          MmioRead32 (CFG_WIN + 0x10), MmioRead32 (CFG_WIN + 0x04),
+          MmioRead32 (NVME_BAR0 + 0x4), MmioRead32 (NVME_BAR0), MmioRead32 (NVME_BAR0 + 0x8),
+          MmioRead32 (NVME_BAR0 + 0x1c)));
+  if ((MmioRead32 (NVME_BAR0 + 0x8) == 0) || (MmioRead32 (NVME_BAR0 + 0x8) == 0xFFFFFFFF)) {
+    DEBUG ((DEBUG_ERROR, "PCIE: NVMe MMIO not reachable, not registering\n"));
+    return;
+  }
+  Status = RegisterNonDiscoverableMmioDevice (
+             NonDiscoverableDeviceTypeNvme,
+             NonDiscoverableDeviceDmaTypeNonCoherent,
+             NULL,
+             NULL,
+             1,
+             (EFI_PHYSICAL_ADDRESS)NVME_BAR0,
+             (UINT64)NVME_BAR0_SIZE
+             );
+  DEBUG ((DEBUG_ERROR, "PCIE: NVMe registered for NvmExpressDxe: %r\n", Status));
+}
+
+STATIC
+BOOLEAN
+PcieLinkUp (
+  VOID
+  )
+{
+  UINT32  V;
+  UINT8   Cap;
+  UINTN   T;
+
+  MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);           // ltssm disable
+  MmioOr32 (LTSSM_CTRL, BIT6);                     // RC (live Linux 0x41)
+  // PERST#: already low since M1; hold 100 ms then release.
+  gBS->Stall (100000);
+  MmioOr32 (PIO_PD_DAT, BIT22);
+
+  // set_rate: link cap/ctl2 = Gen3, 1 lane.
+  Cap = (UINT8)MmioRead32 (DBI + 0x34);
+  while ((Cap != 0) && ((MmioRead32 (DBI + Cap) & 0xFF) != 0x10)) {
+    Cap = (UINT8)(MmioRead32 (DBI + Cap) >> 8);
+  }
+  if (Cap != 0) {
+    V = MmioRead32 (DBI + Cap + 0x30) & ~(UINT32)0xF;      // LNKCTL2.TLS
+    MmioWrite32 (DBI + Cap + 0x30, V | 3);
+    V = MmioRead32 (DBI + Cap + 0x0c) & ~(UINT32)0xF;      // LNKCAP.SLS
+    MmioWrite32 (DBI + Cap + 0x0c, V | 3);
+  }
+  MmioAndThenOr32 (DBI + 0x710, ~(UINT32)(0x3F << 16), 0x1 << 16);   // PORT_LINK_MODE 1 lane
+  MmioAndThenOr32 (DBI + 0x80c, ~(UINT32)(0x1FF << 8), 0x1 << 8);    // LINK_WIDTH 1 lane
+
+  // setup_rc
+  MmioWrite32 (DBI + 0x10, 0x4);                                     // BAR0
+  MmioWrite32 (DBI + 0x14, 0x0);                                     // BAR1
+  MmioAndThenOr32 (DBI + 0x3c, 0xFFFF00FF, 0x00000100);              // INTx pin A
+  MmioAndThenOr32 (DBI + 0x18, 0xFF000000, 0x00FF0100);              // pri 0, sec 1, sub ff
+  MmioAndThenOr32 (DBI + 0x04, 0xFFFF0000, 0x0107);                  // IO|MEM|MASTER|SERR
+  AtuOutbound (1, 0x0 /* MEM */, MEM_WIN, MEM_WIN, MEM_WIN_SIZE);
+  MmioWrite32 (DBI + 0x10, 0);                                       // own BAR0 = 0
+  MmioOr32 (DBI + 0x8bc, BIT0);                                      // DBI RO write enable
+  MmioWrite16 (DBI + 0x0a, 0x0604);                                  // class: PCI bridge
+  MmioAnd32 (DBI + 0x8bc, ~(UINT32)BIT0);
+  MmioOr32 (DBI + 0x80c, BIT17);                                     // speed change
+
+  // establish_link
+  MmioOr32 (LTSSM_CTRL, BIT0);
+  for (T = 0; T < 20; T++) {
+    V = MmioRead32 (LINK_STAT);
+    if ((V & 0x3) == 0x3) {
+      break;
+    }
+    gBS->Stall (100000);
+  }
+  DEBUG ((DEBUG_ERROR, "PCIE: link %a after %u x100ms: linkstat=%08x ltssm=%08x lnksta=%08x\n",
+          ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
+          MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
+  if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+    AtuOutbound (0, 0x4 /* CFG0 */, CFG_WIN, 0x01000000 /* bus 1 dev 0 fn 0 */, 0x01000000);
+    DEBUG ((DEBUG_ERROR, "PCIE: bus1 dev0: id=%08x class=%08x bar0=%08x\n",
+            MmioRead32 (CFG_WIN), MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
+    NvmeHandOff ();
+    return TRUE;
+  }
+  return FALSE;
+}
 
 EFI_STATUS
 EFIAPI
@@ -179,193 +330,35 @@ SunxiPcieDxeEntry (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_STATUS  Status;
-  UINT32      CapLo;
-  UINT32      Vers;
-  UINT32      AppLtssm, AppIntEn, AppLinkStat;
-  UINT32      DbiPortLink, DbiLinkSpeed, DbiMisc;
-  UINT32      RcCfgVendor, RcCfgClass;
-  UINTN       AtuCfg, AtuMem;
-  UINT32      NvmeVendor, NvmeClass, NvmeBar0, NvmeBar1, NvmeCmdSts;
+  UINT32  Id;
 
-  //
-  // === STEP 0: DIAGNOSTIC DUMP (entry state) ===
-  //
-  AppLtssm     = MmioRead32 (A733_PCIE_APP_BASE + APP_LTSSM_CTRL);
-  AppIntEn     = MmioRead32 (A733_PCIE_APP_BASE + APP_INT_ENABLE_CLR);
-  AppLinkStat  = MmioRead32 (A733_PCIE_APP_BASE + APP_LINK_STAT);
-
-  DbiPortLink  = MmioRead32 (A733_PCIE_DBI_BASE + DBI_PORT_LINK_CONTROL);
-  DbiLinkSpeed = MmioRead32 (A733_PCIE_DBI_BASE + DBI_LINK_WIDTH_SPEED_CTRL);
-  DbiMisc      = MmioRead32 (A733_PCIE_DBI_BASE + DBI_MISC_CONTROL_1_CFG);
-
-  RcCfgVendor  = MmioRead32 (A733_PCIE_RC_CFG_BASE + 0x00);
-  RcCfgClass   = MmioRead32 (A733_PCIE_RC_CFG_BASE + 0x08);
-
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: ENTRY diag\n"
-    "  app @0x06400000 LTSSM=0x%08x INT_EN_CLR=0x%08x LINK_STAT=0x%08x\n"
-    "  DBI @0x06000000 PORT_LINK=0x%08x LINK_SPEED=0x%08x MISC1=0x%08x\n"
-    "  RC  @0x22200000 VID|DID=0x%08x  RevID|Class=0x%08x\n",
-    AppLtssm, AppIntEn, AppLinkStat,
-    DbiPortLink, DbiLinkSpeed, DbiMisc,
-    RcCfgVendor, RcCfgClass
-    ));
-
-  //
-  // Bail early if the link isn't actually up. (BSP U-Boot already
-  // did the heavy lifting; if its run failed we have nothing to fix.)
-  //
-  if ((AppLinkStat & (APP_LINK_SMLH_UP | APP_LINK_RDLH_UP))
-       != (APP_LINK_SMLH_UP | APP_LINK_RDLH_UP)) {
-    DEBUG ((
-      DEBUG_ERROR,
-      "SunxiPcieDxe: link not up (LINK_STAT=0x%08x) - skipping NVMe bring-up\n",
-      AppLinkStat
-      ));
-    return EFI_SUCCESS;
-  }
-
-  //
-  // === STEP 1: Program iATU outbound CFG window ===
-  // Maps CPU 0x22200000 + 1MB → PCIe TLP type-0 CFG to bus 1 dev 0 fn 0.
-  // The 'busdev' value goes in LOWER_TARGET as bits [31:16] = bus, [15:11] = dev.
-  // For bus=1, dev=0, fn=0: lower_target = 0x01000000.
-  //
-  AtuCfg = (UINTN)(A733_PCIE_DBI_BASE + ATU_BASE
-                   + ATU_INDEX_CFG * ATU_OUTBOUND_STRIDE);
-
-  MmioWrite32 (AtuCfg + ATU_OB_LOWER_BASE,   (UINT32)A733_PCIE_CFG_BASE);
-  MmioWrite32 (AtuCfg + ATU_OB_UPPER_BASE,   0);
-  MmioWrite32 (AtuCfg + ATU_OB_LIMIT,        (UINT32)(A733_PCIE_CFG_BASE + A733_PCIE_CFG_SIZE - 1));
-  MmioWrite32 (AtuCfg + ATU_OB_LOWER_TARGET, 0x01000000); // bus=1 dev=0 fn=0
-  MmioWrite32 (AtuCfg + ATU_OB_UPPER_TARGET, 0);
-  MmioWrite32 (AtuCfg + ATU_OB_CR1,          ATU_TYPE_CFG0);
-  MmioWrite32 (AtuCfg + ATU_OB_CR2,          ATU_CR2_REGION_ENABLE);
-
-  // Verify the iATU register block is actually writable
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: iATU CFG @0x%lx programmed; readback CR1=0x%08x CR2=0x%08x LIMIT=0x%08x\n",
-    (UINT64)AtuCfg,
-    MmioRead32 (AtuCfg + ATU_OB_CR1),
-    MmioRead32 (AtuCfg + ATU_OB_CR2),
-    MmioRead32 (AtuCfg + ATU_OB_LIMIT)
-    ));
-
-  //
-  // === STEP 2: Read NVMe CFG space ===
-  // After iATU CFG is up, reads at 0x22200000 should now hit bus 1 dev 0,
-  // i.e. the NVMe controller (Samsung 0x144D / WDC 0x15B7 / etc).
-  //
-  NvmeVendor = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_VENDOR_ID);
-  NvmeClass  = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_CLASS_REVISION);
-  NvmeBar0   = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_BAR0);
-  NvmeBar1   = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_BAR1);
-  NvmeCmdSts = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_COMMAND);
-
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: NVMe CFG (bus 1 dev 0)\n"
-    "  VID|DID=0x%08x Class=0x%08x Cmd|Sts=0x%08x\n"
-    "  BAR0=0x%08x BAR1=0x%08x\n",
-    NvmeVendor, NvmeClass, NvmeCmdSts,
-    NvmeBar0, NvmeBar1
-    ));
-
-  if ((NvmeVendor == 0xFFFFFFFF) || (NvmeVendor == 0x00000000)) {
-    DEBUG ((
-      DEBUG_ERROR,
-      "SunxiPcieDxe: NVMe CFG unreachable - iATU/link issue, aborting\n"
-      ));
+  // 1. Slot power + PERST# asserted + WAKE#.
+  MmioOr32 (RPIO_PL_DAT, BIT3);
+  SetNibble (RPIO_PL_CFG0, 3, 1);
+  MmioAnd32 (PIO_PD_DAT, ~(UINT32)BIT22);
+  MmioOr32 (PIO_PD_DAT, BIT21);
+  SetNibble (PIO_PD_CFG2, 21, 1);
+  SetNibble (PIO_PD_CFG2, 22, 1);
+  gBS->Stall (100000);
+  // 2. Clocks + resets.
+  MmioOr32 (RTC_DCXO_GATING, BIT4 | BIT5);
+  MmioWrite32 (CCU_SERDES_PHY, 0x81000005);
+  MmioWrite32 (CCU_PCIE_AUX, 0x80000000);
+  MmioWrite32 (CCU_PCIE_AXI_SLV, 0x82000000);
+  gBS->Stall (10);
+  MmioOr32 (CCU_PCIE_BGR, BIT16 | BIT17);
+  gBS->Stall (1000);
+  // 3. Combo PHY.
+  CombophyPcieInit ();
+  if ((MmioRead32 (TOP1 + 0x900) & BIT0) == 0) {
+    DEBUG ((DEBUG_ERROR, "PCIE: combo PHY not ready, giving up\n"));
     return EFI_DEVICE_ERROR;
   }
-
-  //
-  // === STEP 3: Program NVMe BAR0 = our window, then iATU MEM ===
-  // BAR0 type bits (low 4 bits of the value U-Boot wrote, captured in
-  // NvmeBar0 above): 0x4 = 64-bit memory, 0x0 = 32-bit memory.
-  // We preserve the type bits and set the address to A733_NVME_BAR0_BASE.
-  // Then iATU MEM is identity-mapped (cpu_addr == pci_addr) so PCIe
-  // address == our CPU address.
-  //
-  MmioWrite32 (
-    A733_PCIE_RC_CFG_BASE + PCI_CFG_BAR0,
-    ((UINT32)A733_NVME_BAR0_BASE & 0xFFFFFFF0) | (NvmeBar0 & 0xF)
-    );
-  if ((NvmeBar0 & 0x6) == 0x4) {
-    // 64-bit BAR: high half = 0
-    MmioWrite32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_BAR1, 0);
-  }
-
-  AtuMem = (UINTN)(A733_PCIE_DBI_BASE + ATU_BASE
-                   + ATU_INDEX_MEM * ATU_OUTBOUND_STRIDE);
-
-  MmioWrite32 (AtuMem + ATU_OB_LOWER_BASE,   (UINT32)A733_NVME_BAR0_BASE);
-  MmioWrite32 (AtuMem + ATU_OB_UPPER_BASE,   0);
-  MmioWrite32 (AtuMem + ATU_OB_LIMIT,        (UINT32)(A733_NVME_BAR0_BASE + A733_NVME_BAR0_SIZE - 1));
-  MmioWrite32 (AtuMem + ATU_OB_LOWER_TARGET, (UINT32)A733_NVME_BAR0_BASE);
-  MmioWrite32 (AtuMem + ATU_OB_UPPER_TARGET, 0);
-  MmioWrite32 (AtuMem + ATU_OB_CR1,          ATU_TYPE_MEM);
-  MmioWrite32 (AtuMem + ATU_OB_CR2,          ATU_CR2_REGION_ENABLE);
-
-  //
-  // === STEP 4: Enable Memory Space + Bus Master in NVMe Command ===
-  //
-  NvmeCmdSts = MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_COMMAND);
-  NvmeCmdSts = (NvmeCmdSts & 0xFFFF0000) |
-               PCI_CMD_MEM_SPACE | PCI_CMD_BUS_MASTER | PCI_CMD_SERR_ENABLE;
-  MmioWrite32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_COMMAND, NvmeCmdSts);
-
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: NVMe BAR0 reprogrammed to 0x%lx; Cmd|Sts now 0x%08x\n",
-    A733_NVME_BAR0_BASE,
-    MmioRead32 (A733_PCIE_RC_CFG_BASE + PCI_CFG_COMMAND)
-    ));
-
-  //
-  // === STEP 5: Verify NVMe MMIO is now reachable ===
-  //
-  CapLo = MmioRead32 (A733_NVME_BAR0_BASE + NVME_REG_CAP_LO);
-  Vers  = MmioRead32 (A733_NVME_BAR0_BASE + NVME_REG_VS);
-
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: NVMe MMIO @ 0x%lx CAP_LO=0x%08x VS=0x%08x\n",
-    A733_NVME_BAR0_BASE,
-    CapLo,
-    Vers
-    ));
-
-  if ((CapLo == 0xFFFFFFFF) || (CapLo == 0x00000000)) {
-    DEBUG ((
-      DEBUG_ERROR,
-      "SunxiPcieDxe: NVMe MMIO still invalid after iATU MEM + BAR0 - aborting\n"
-      ));
+  Id = MmioRead32 (DBI);
+  DEBUG ((DEBUG_ERROR, "PCIE: controller %04x:%04x\n", Id & 0xFFFF, Id >> 16));
+  if ((Id == 0) || (Id == 0xFFFFFFFF)) {
     return EFI_DEVICE_ERROR;
   }
-
-  //
-  // === STEP 6: Hand off to NvmExpressDxe ===
-  // DMA: PCIe is dma-coherent on this SoC.
-  //
-  Status = RegisterNonDiscoverableMmioDevice (
-             NonDiscoverableDeviceTypeNvme,
-             NonDiscoverableDeviceDmaTypeCoherent,
-             NULL,
-             NULL,
-             1,
-             A733_NVME_BAR0_BASE,
-             A733_NVME_BAR0_SIZE
-             );
-
-  DEBUG ((
-    DEBUG_ERROR,
-    "SunxiPcieDxe: NVMe register: %r\n",
-    Status
-    ));
-
-  return Status;
+  // 4 + 5. Link, then NVMe.
+  return PcieLinkUp () ? EFI_SUCCESS : EFI_NOT_FOUND;
 }

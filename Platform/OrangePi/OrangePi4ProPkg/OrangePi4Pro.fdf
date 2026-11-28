@@ -139,15 +139,10 @@
 
   # SPI0 master + SPI-NOR probe (read-only): toward EDK2-owned flash + NV vars.
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
-  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiRegDumpDxe/SunxiRegDumpDxe.inf
   INF  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 
-  # PCIe / NVMe: state-replay of BSP-U-Boot-enumerated NVMe controller
-  # TEMP-DISABLED (baseline bring-up): SunxiPcieDxe hangs in its entry on the
-  # locked PCIe DBI @0x06000000 (6x MmioRead32 before first DEBUG, no AXI
-  # response -> CPU stall) which bricks the boot before Shell. Re-enable once
-  # the DBI block is clocked/unlocked. See UART baseline 2026-06-02.
-  # INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPcieDxe/SunxiPcieDxe.inf
+  # PCIe RC + combo-phy1 cold bring-up (Gen3 x1) -> NVMe as NonDiscoverable for NvmExpressDxe.
+  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPcieDxe/SunxiPcieDxe.inf
   INF  MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
 
   # Display: SimpleFB GOP (passes BSP-programmed framebuffer through to UEFI)
