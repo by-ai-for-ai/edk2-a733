@@ -10,6 +10,7 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/NonDiscoverableDeviceRegistrationLib.h>
 
 //
 // PCIe milestone 1 (2026-11-28): reproduce ONLY the prerequisites that live
@@ -224,6 +225,51 @@ AtuOutbound (
   }
 }
 
+//
+// Milestone 4: NVMe BAR0 inside the identity-mapped MEM window, then hand the
+// controller to NvmExpressDxe as a NonDiscoverable NVMe device. DMA is
+// NON-coherent: the live DT pcie@6000000 node has no dma-coherent property.
+// The v300 RC has no cpu_pcie_addr_quirk (vendor drvdata), so DMA addresses
+// are identity (the fork's -0x20000000 offset is already disabled).
+//
+#define NVME_BAR0       0x22100000UL
+#define NVME_BAR0_SIZE  0x4000UL
+
+STATIC
+VOID
+NvmeHandOff (
+  VOID
+  )
+{
+  UINT32      Bar0;
+  EFI_STATUS  Status;
+
+  Bar0 = MmioRead32 (CFG_WIN + 0x10);
+  MmioWrite32 (CFG_WIN + 0x10, (UINT32)NVME_BAR0 | (Bar0 & 0xF));
+  if ((Bar0 & 0x6) == 0x4) {
+    MmioWrite32 (CFG_WIN + 0x14, 0);               // 64-bit BAR high half
+  }
+  MmioAndThenOr32 (CFG_WIN + 0x04, 0xFFFF0000, BIT1 | BIT2 | BIT8);   // MEM | MASTER | SERR
+  DEBUG ((DEBUG_ERROR, "PCIE-M4: NVMe bar0=%08x cmd=%08x  CAP=%08x_%08x VS=%08x CSTS=%08x\n",
+          MmioRead32 (CFG_WIN + 0x10), MmioRead32 (CFG_WIN + 0x04),
+          MmioRead32 (NVME_BAR0 + 0x4), MmioRead32 (NVME_BAR0), MmioRead32 (NVME_BAR0 + 0x8),
+          MmioRead32 (NVME_BAR0 + 0x1c)));
+  if ((MmioRead32 (NVME_BAR0 + 0x8) == 0) || (MmioRead32 (NVME_BAR0 + 0x8) == 0xFFFFFFFF)) {
+    DEBUG ((DEBUG_ERROR, "PCIE-M4: NVMe MMIO not reachable, not registering\n"));
+    return;
+  }
+  Status = RegisterNonDiscoverableMmioDevice (
+             NonDiscoverableDeviceTypeNvme,
+             NonDiscoverableDeviceDmaTypeNonCoherent,
+             NULL,
+             NULL,
+             1,
+             (EFI_PHYSICAL_ADDRESS)NVME_BAR0,
+             (UINT64)NVME_BAR0_SIZE
+             );
+  DEBUG ((DEBUG_ERROR, "PCIE-M4: NVMe registered for NvmExpressDxe: %r\n", Status));
+}
+
 STATIC
 VOID
 PcieLinkUp (
@@ -285,6 +331,7 @@ PcieLinkUp (
     AtuOutbound (0, 0x4 /* CFG0 */, CFG_WIN, 0x01000000 /* bus 1 dev 0 fn 0 */, 0x01000000);
     DEBUG ((DEBUG_ERROR, "PCIE-M3: bus1 dev0: id=%08x class=%08x bar0=%08x\n",
             MmioRead32 (CFG_WIN), MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
+    NvmeHandOff ();
   }
 }
 

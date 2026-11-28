@@ -11,12 +11,14 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
   DebugLib
   IoLib
   UefiBootServicesTableLib
+  NonDiscoverableDeviceRegistrationLib
 
 [Depex]
   TRUE

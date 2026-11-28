@@ -19,6 +19,8 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/SerialIo.h>
+#include <Protocol/BlockIo.h>
+#include <Protocol/SimpleFileSystem.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/FirmwareVolume2.h>
@@ -208,6 +210,52 @@ ChurnTest (
   FreePool (Buf);
 }
 #endif // A733_CHURN_TEST
+
+//
+// Inventory probe: every BlockIo after ConnectAll, NVMe ones marked, plus how
+// many filesystems were mounted. Proof line for EDK2-side NVMe bring-up.
+//
+STATIC
+VOID
+ListBlockDevices (
+  VOID
+  )
+{
+  EFI_HANDLE                *Handles;
+  UINTN                     Count;
+  UINTN                     I;
+  EFI_BLOCK_IO_PROTOCOL     *BlkIo;
+  EFI_DEVICE_PATH_PROTOCOL  *Dp;
+  EFI_DEVICE_PATH_PROTOCOL  *Node;
+  BOOLEAN                   Nvme;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles))) {
+    DEBUG ((DEBUG_ERROR, "BLKDEV: none\n"));
+    return;
+  }
+  for (I = 0; I < Count; I++) {
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiBlockIoProtocolGuid, (VOID **)&BlkIo))) {
+      continue;
+    }
+    Nvme = FALSE;
+    if (!EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiDevicePathProtocolGuid, (VOID **)&Dp))) {
+      for (Node = Dp; !IsDevicePathEnd (Node); Node = NextDevicePathNode (Node)) {
+        if ((DevicePathType (Node) == MESSAGING_DEVICE_PATH) && (DevicePathSubType (Node) == MSG_NVME_NAMESPACE_DP)) {
+          Nvme = TRUE;
+        }
+      }
+    }
+    DEBUG ((DEBUG_ERROR, "BLKDEV %u: %a%a blocks=%lu x %u = %lu MB\n", (UINT32)I,
+            Nvme ? "NVMe " : "", BlkIo->Media->LogicalPartition ? "partition" : "DISK",
+            BlkIo->Media->LastBlock + 1, BlkIo->Media->BlockSize,
+            MultU64x32 (BlkIo->Media->LastBlock + 1, BlkIo->Media->BlockSize) >> 20));
+  }
+  FreePool (Handles);
+  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
+    DEBUG ((DEBUG_ERROR, "BLKDEV: %u filesystem(s) mounted\n", (UINT32)Count));
+    FreePool (Handles);
+  }
+}
 
 VOID
 EFIAPI
@@ -466,6 +514,7 @@ PlatformBootManagerAfterConsole (
   // removable media containing \EFI\BOOT\BOOTAA64.EFI (the UEFI fallback path).
   //
   EfiBootManagerConnectAll ();
+  ListBlockDevices ();
   EfiBootManagerRefreshAllBootOption ();
 
   //

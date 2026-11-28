@@ -38,6 +38,8 @@
   gEfiEndOfDxeEventGroupGuid
 
 [Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
   gEfiSerialIoProtocolGuid
   gEfiDevicePathProtocolGuid
   gEfiLoadedImageProtocolGuid
