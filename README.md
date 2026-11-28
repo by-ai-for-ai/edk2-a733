@@ -74,8 +74,8 @@ GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
 | **USB image load (non-FV)** | ✅ | **`LoadImage` from USB works — needed the `EndOfDxe` signal (see v0.3)** |
 | **DTB → kernel hand-off** | ✅  | **via GRUB's `devicetree` + `linux` on a USB stick (native EDK2 path still TODO)** |
 | USB-A left bottom (EHCI0) | ⚠️  | PHY up + registered (UTMI_STAT=0x08, PORTSC=0x3000); jack physical wiring TBD |
-| USB-A left top (xHCI 3.0) | ❌  | DWC3 wrapper alive but xHCI MMIO dead — needs Cadence Combo PHY init at `0x06C00000` |
-| **PCIe / NVMe (under Linux)** | ✅ | **the booted kernel brings up the Cadence Combo PHY @`0x06C00000` → PCIe → NVMe (`nvme0n1`); v0.4 roots Ubuntu on it.** In *EDK2 itself* `SunxiPcieDxe` is still disabled (DBI @`0x06000000` hang) — EDK2-side NVMe is future work |
+| **USB-A left top (xHCI 3.0)** | ✅ | **v0.5: DWC3.1 xHCI @`0x06A00000` + Cadence combo-phy0 PIPE PHY; a USB 3 stick enumerates and BootDebian boots a kernel from it** — see [§ PCIe, NVMe & USB 3.0 in EDK2](#pcie-nvme--usb-30-in-edk2) |
+| **PCIe / NVMe in EDK2** | ✅ | **v0.5: `SunxiPcieDxe` brings PCIe up from cold (slot power, clocks, combo-phy1, RC + LTSSM) → link Gen3 x1 in ~100 ms → `NvmExpressDxe` reads the drive and its GPT; BDS creates an NVMe boot option** (v0.4 already rooted Ubuntu on NVMe under Linux) |
 | **Persistent UEFI variables (SPI-NOR)** | ✅ | **`SunxiNorFvbDxe` → FTW → `VariableRuntimeDxe`; survives warm reboot AND full power loss (`BOOTCOUNT` probe), reclaim verified. Boot-time persistence. Verified under Linux 6.12 booted through EDK2: efivarfs reads `A733BootCount` after `SetVirtualAddressMap`; an OS-time write fails and never reaches flash** — see [§ SPI-NOR & persistent variables](#spi-nor--persistent-variables) |
 | ACPI                    | ❌    | no DSDT generator yet                                          |
 | Stock-kernel A733 drivers | 🚧  | mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
@@ -243,6 +243,49 @@ A flash scan from stock Linux afterwards finds `A733BootCount` but not the
 test variable. (efivarfs keeps an empty dentry after the failed create; it is
 not a firmware variable.) Runtime drivers use `DxeRuntimeDebugLibSerialPort` so
 no DEBUG output touches the UART's physical address from inside a runtime call.
+
+## PCIe, NVMe & USB 3.0 in EDK2
+
+**v0.5 (2026-11-28).** Method for every block: a read-only register
+snapshot of live Linux with the device working ([`scripts/pcie_dump.py`](scripts/pcie_dump.py)),
+the same ranges from EDK2 (`SunxiRegDumpDxe`, unbuilt diagnostic), then
+only the differences — each one confirmed against an authoritative source
+(upstream A733 CCU/RTC patches, the vendor BSP drivers, the live DT) before
+EDK2 writes it.
+
+**PCIe (`SunxiPcieDxe`).** The old driver hung on its first DBI read because
+U-Boot leaves the entire path off (the PCK-600 power domain was *on* —
+ruled out by measurement). Cold bring-up: M.2 slot 3.3 V (`PL3`), PERST#
+(`PD22`), CCU `pcie-aux`/`pcie-axi-slv`/`serdes-phy` (100 MHz) + resets,
+RTC DCXO SerDes gates, Cadence combo-phy1 PCIe mode, RC setup, LTSSM.
+
+```
+PCIE: controller 1F6D:ABCD
+PCIE: link UP after 1 x100ms: linkstat=00000013 ltssm=00000041 lnksta=B0130000   (Gen3 x1)
+PCIE: bus1 dev0: id=504515B7 class=01080201
+PCIE: NVMe registered for NvmExpressDxe: Success
+BLKDEV 2: NVMe DISK 476940 MB  (+ its 3 GPT partitions)
+```
+NVMe DMA is registered **non-coherent** (the DT has no `dma-coherent`) and
+identity-mapped (the v300 RC has no `cpu_pcie_addr_quirk`).
+
+**USB 3.0 (`SunxiUsbDxe`).** Three bugs, all found against live hardware:
+combo-phy0 (USB3 PIPE) was never initialised; the DWC3 globals were written
+16 bytes off (`0xC100` is GSBUSCFG0 — GCTL is `0xC110`; verified with
+GSNPSID `0x33313130` = DWC3.1 1.30a); and VBUS (`PB7`) was written to the
+unimplemented PA bank (`0x02000080`; PB is `0x02000100`).
+
+```
+USB3: combo-phy0 PMA READY
+USB3: preflight HCRST ok: USBSTS=00000001
+BLKDEV 1: DISK 29604 MB  path: VenHw(...,0000A006...)/USB(0x1,0x0)
+BootDebian: starting kernel ...   <- loaded from the USB 3 port
+```
+
+**Licensing note.** The vendor BSP drivers are GPL-2.0; this port is
+BSD-2-Clause-Patent. Vendor-derived PHY programming is kept as register/value
+*data* (facts about the hardware) with provenance comments — no vendor C code
+is copied.
 
 ## Boot chain
 
