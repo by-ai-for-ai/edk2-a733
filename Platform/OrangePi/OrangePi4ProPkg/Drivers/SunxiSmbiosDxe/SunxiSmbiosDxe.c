@@ -248,8 +248,9 @@ SunxiSmbiosEntryPoint (
 
   //
   // Type 4 - Processor
-  // The Allwinner A733 is an octa-core ARMv8.2-A: 4x Cortex-A76 + 4x
-  // Cortex-A55 in a big.LITTLE arrangement. We report a single physical
+  // The Allwinner A733 is an octa-core ARMv8.2-A: 2x Cortex-A76 + 6x
+  // Cortex-A55 (MIDR verified 2026-11-28: CPU0-5 0x412fd050 = A55, CPU6-7
+  // 0x414fd0b1 = A76; firmware runs on CPU0, an A55). We report a single physical
   // socket with 8 cores / 8 threads. Speeds are nominal — A76 max
   // ~2.0 GHz, A55 ~1.8 GHz.
   //
@@ -290,7 +291,7 @@ SunxiSmbiosEntryPoint (
 
     Strs[0] = "CPU0";
     Strs[1] = "Allwinner";
-    Strs[2] = "Allwinner A733 (4x A76 + 4x A55)";
+    Strs[2] = "Allwinner A733 (2x A76 + 6x A55)";
     Strs[3] = "0000000000000000";
     Strs[4] = "A733";
 
