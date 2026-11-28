@@ -585,6 +585,71 @@ NorReadId (
   return Status;
 }
 
+/**
+  READ (0x03) Len bytes from 24-bit Addr, in 64-byte chunks (FIFO limit).
+**/
+STATIC
+EFI_STATUS
+NorRead (
+  IN  UINT32  Addr,
+  OUT UINT8   *Buf,
+  IN  UINTN   Len
+  )
+{
+  UINT8       Cmd[4];
+  UINTN       Chunk;
+  EFI_STATUS  Status;
+
+  while (Len > 0) {
+    Chunk  = (Len > 64) ? 64 : Len;
+    Cmd[0] = 0x03;
+    Cmd[1] = (UINT8)(Addr >> 16);
+    Cmd[2] = (UINT8)(Addr >> 8);
+    Cmd[3] = (UINT8)Addr;
+    Status = SpiXfer (Cmd, 4, Buf, Chunk);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+    Addr += (UINT32)Chunk;
+    Buf  += Chunk;
+    Len  -= Chunk;
+  }
+  return EFI_SUCCESS;
+}
+
+/**
+  Read 256 bytes at Addr and print them as hex, for byte-for-byte comparison
+  with Linux `dd if=/dev/mtd0 bs=1 skip=Addr count=256 | xxd`.
+**/
+STATIC
+VOID
+NorDump (
+  IN UINT32  Addr
+  )
+{
+  UINT8   Buf[256];
+  UINTN   L;
+  UINT32  Sum;
+
+  SetMem (Buf, sizeof (Buf), 0xA5);
+  if (EFI_ERROR (NorRead (Addr, Buf, sizeof (Buf)))) {
+    DEBUG ((DEBUG_ERROR, "SunxiSpi: READ @%06x failed\n", Addr));
+    return;
+  }
+  Sum = 0;
+  for (L = 0; L < sizeof (Buf); L++) {
+    Sum += Buf[L];
+  }
+  for (L = 0; L < sizeof (Buf); L += 16) {
+    DEBUG ((DEBUG_ERROR,
+      "NORDUMP %06x: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+      Addr + (UINT32)L,
+      Buf[L], Buf[L+1], Buf[L+2], Buf[L+3], Buf[L+4], Buf[L+5], Buf[L+6], Buf[L+7],
+      Buf[L+8], Buf[L+9], Buf[L+10], Buf[L+11], Buf[L+12], Buf[L+13], Buf[L+14], Buf[L+15]));
+  }
+  DEBUG ((DEBUG_ERROR, "NORDUMP %06x sum=%08x\n", Addr, Sum));
+}
+
 EFI_STATUS
 EFIAPI
 SunxiSpiDxeEntry (
@@ -655,6 +720,9 @@ SunxiSpiDxeEntry (
     DEBUG ((DEBUG_ERROR,
       "SunxiSpi: flash detected, ~%u MB (READ-ONLY probe OK)\n",
       (UINT32)(1U << Id[2]) / (1024U * 1024U)));
+    // Data-path check: compare these with Linux /dev/mtd0 at the same offsets.
+    NorDump (0x000000);
+    NorDump (0x100000);
   }
 
   // Read-only milestone: we do NOT install a protocol or touch flash yet.
