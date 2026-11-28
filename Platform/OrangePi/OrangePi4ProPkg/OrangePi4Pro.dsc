@@ -228,7 +228,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi 4 Pro EDK2 Port (beg0fthend)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.2-NVMe build #46"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.5"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
