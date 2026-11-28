@@ -143,6 +143,7 @@
 
   # PCIe RC + combo-phy1 cold bring-up (Gen3 x1) -> NVMe as NonDiscoverable for NvmExpressDxe.
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPcieDxe/SunxiPcieDxe.inf
+  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiHdmiDxe/SunxiHdmiDxe.inf
   INF  MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
 
   # Display: SimpleFB GOP (passes BSP-programmed framebuffer through to UEFI)
