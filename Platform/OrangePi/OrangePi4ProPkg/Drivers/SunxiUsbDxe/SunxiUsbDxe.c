@@ -653,23 +653,25 @@ SunxiUsbPhyInit (
   //   data_regs_offset    = 0x10
   //   bank_base[0] -> PB (since first entry = SUNXI_BANK_OFFSET('B','A'))
   //
-  // PB lives at 0x02000080. PB_MUX0 (pins 0..7) at +0x80+0x00 = 0x02000080,
-  // PB_DAT at +0x80+0x10 = 0x02000090.
+  // A733 PIO "NCAT3" frame: bank n at 0x80 + n*0x80, so PB = 0x02000100
+  // (PB_CFG0 +0x00, PB_DAT +0x10). The old 0x02000080/0x90 is the unimplemented
+  // PA bank - VBUS1 was never switched on (fixed 2026-11-28, live Linux: PB7
+  // output low).
   // PB7 mux: bits[31:28]; PB7 data: bit 7.
   //
-  Val = MmioRead32 (0x02000080ULL);
+  Val = MmioRead32 (0x02000100ULL);
   DEBUG ((DEBUG_ERROR, "  PIO PB_MUX0 was 0x%08x\n", Val));
   Val &= ~((UINT32)0xF << 28);
   Val |=  ((UINT32)0x1 << 28);   // PB7 = output
-  MmioWrite32 (0x02000080ULL, Val);
+  MmioWrite32 (0x02000100ULL, Val);
 
-  Val = MmioRead32 (0x02000090ULL);
+  Val = MmioRead32 (0x02000110ULL);
   DEBUG ((DEBUG_ERROR, "  PIO PB_DAT  was 0x%08x\n", Val));
   Val &= ~(UINT32)BIT7;          // drive LOW -> enable VBUS1 (active-low)
-  MmioWrite32 (0x02000090ULL, Val);
+  MmioWrite32 (0x02000110ULL, Val);
 
   DEBUG ((DEBUG_ERROR, "  PIO PB_MUX0 now 0x%08x  PB_DAT now 0x%08x\n",
-    MmioRead32 (0x02000080ULL), MmioRead32 (0x02000090ULL)));
+    MmioRead32 (0x02000100ULL), MmioRead32 (0x02000110ULL)));
 
   MicroSecondDelay (5000);       // wait for VBUS rise + device debounce
 
