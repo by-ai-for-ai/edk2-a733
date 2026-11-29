@@ -1,8 +1,7 @@
 [Unit]
-Description=Fetch AIC8800 WiFi/Bluetooth firmware from Orange Pi (first boot)
+Description=Fetch AIC8800 WiFi/Bluetooth firmware and hciattach from Orange Pi (until installed)
 Wants=network-online.target
 After=network-online.target a733-board-init.service
-ConditionPathExists=!/usr/lib/firmware/aic8800d80/fw_patch_8800d80_u02.bin
 
 [Service]
 Type=oneshot

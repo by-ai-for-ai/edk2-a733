@@ -5,9 +5,10 @@
 # that boots through the edk2-a733 UEFI firmware (EDK2 -> GRUB -> kernel).
 # Run as root ON THE BOARD (arm64, native) from a working Ubuntu or Debian.
 #
-#   bsp.tar  board support: kernel, dtb, matched modules, AIC8800 WiFi/BT firmware,
-#            hciattach_opi. Made by `build-ubuntu-image.sh bsp` from a running,
-#            working system (see collect_bsp). Vendor-derived: see the README.
+#   bsp.tar  board support: kernel, dtb, matched modules (all GPL). Made by
+#            `build-ubuntu-image.sh bsp` from a running, working system (see collect_bsp).
+#            The AIC8800 firmware and hciattach_opi are NOT in it and NOT in the image:
+#            a733-wifi-firmware fetches them from Orange Pi's repos on first boot.
 #
 # Output: /var/tmp/a733-img/ubuntu-26.04-orangepi4pro-edk2-<flavor>.img(.xz)
 #   GPT: p1 ESP (FAT32, 512 MB): \EFI\BOOT\BOOTAA64.EFI (GRUB), kernel, initrd, dtb
@@ -27,13 +28,11 @@ mkdir -p $OUT
 
 collect_bsp() {   # from a running board where everything works
   local T=$(mktemp -d)
-  mkdir -p $T/bsp/{boot,modules,firmware,bin}
+  mkdir -p $T/bsp/{boot,modules}
   cp /boot/efi/vmlinuz-a733 /boot/efi/a733.dtb $T/bsp/boot/
   cp -a /usr/lib/modules/$KVER $T/bsp/modules/
-  cp -a /usr/lib/firmware/aic8800d80 $T/bsp/firmware/
-  cp /usr/local/bin/hciattach_opi $T/bsp/bin/
+  rm -f $T/bsp/modules/$KVER/build $T/bsp/modules/$KVER/source   # links into the build host
   tar -C $T -cf $OUT/bsp-$KVER.tar bsp; rm -rf $T
-  rm -f $T/bsp/modules/$KVER/build $T/bsp/modules/$KVER/source
   echo "BSP: $OUT/bsp-$KVER.tar"; sha256sum $OUT/bsp-$KVER.tar
 }
 [ "$FLAVOR" = bsp ] && { collect_bsp; exit 0; }
@@ -67,7 +66,8 @@ rm -f $R/usr/lib/modules/$KVER/build $R/usr/lib/modules/$KVER/source   # links i
 # a733-wifi-firmware.service downloads it from Orange Pi's public repo on first boot.
 rm -rf $R/usr/lib/firmware/aic8800d80
 install -m 755 $HERE/rootfs/a733-wifi-firmware $R/usr/local/sbin/a733-wifi-firmware
-install -m 755 $W/bsp/bin/hciattach_opi $R/usr/local/bin/hciattach_opi
+# hciattach_opi (Orange Pi binary, GPL-2.0) is fetched on first boot as well, not shipped.
+rm -f $R/usr/local/bin/hciattach_opi
 install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init
 install -m 755 $HERE/rootfs/a733-firstboot $R/usr/local/sbin/a733-firstboot
 cp $HERE/rootfs/*.service $R/etc/systemd/system/

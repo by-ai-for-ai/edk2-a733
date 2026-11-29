@@ -1,5 +1,6 @@
 #!/bin/bash
-# Fetch the AIC8800 (WiFi + Bluetooth) firmware for the Orange Pi 4 Pro.
+# Fetch the AIC8800 (WiFi + Bluetooth) firmware and Orange Pi's Bluetooth attach
+# tool (hciattach_opi, GPL-2.0, built by Orange Pi) for the Orange Pi 4 Pro.
 #
 # The firmware's redistribution licence is unresolved upstream, so this image does
 # not include it. Instead it is downloaded here, once, from Orange Pi's own public
@@ -8,7 +9,7 @@
 # expects. Ethernet works without it, so the network is available to fetch it.
 #
 # No wired network? Either use USB tethering from a phone, or put the 8 files
-# (from the URL below) in a folder named "aic8800d80" on the card's UBUNTU-EFI
+# (from the URL below, plus hciattach_opi_arm64 from HCI_URL) in a folder named "aic8800d80" on the card's UBUNTU-EFI
 # partition (FAT32, readable from any computer) before the first boot: they are
 # checked against the same SHA-256s and installed without any network.
 #
@@ -17,6 +18,16 @@ set -u
 DST=/usr/lib/firmware/aic8800d80
 COMMIT=dc163b0ed2e0272d9ee31977a0e0a04884f0ae61
 BASE=https://github.com/orangepi-xunlong/firmware/raw/$COMMIT/aic8800d80
+HCI_URL=https://github.com/orangepi-xunlong/orangepi-build/raw/7f24222b928eab94780f2af03289ce527e07241e/external/packages/blobs/bt/hciattach/hciattach_opi_arm64
+HCI_SHA=5f0c2f7a57b75156b09185cdb0f0ee17864593af2af863cf273115c615ca8f5b
+HCI_DST=/usr/local/bin/hciattach_opi
+
+get_hciattach() {   # $1 = offline dir (optional); installs Orange Pi's hciattach_opi
+  local f=$T/hciattach_opi_arm64
+  if [ -n "${1:-}" ] && [ -f "$1/hciattach_opi_arm64" ]; then cp "$1/hciattach_opi_arm64" $f; else curl -sfL --max-time 60 -o $f "$HCI_URL" || return 1; fi
+  echo "$HCI_SHA  $f" | sha256sum -c --quiet || { echo "a733-wifi-firmware: hciattach checksum mismatch"; return 1; }
+  install -m 755 $f $HCI_DST
+}
 SUMS='995dbb9e4f2e7b19db838291f52be39af9ab673ad51b270c988216ccff1a720e  aic_userconfig_8800d80.txt
 ae8d548df96c132c445f888b91eab5ef03c19991b8bdef4fc12ebfcbf9f953e7  fmacfw_8800d80_h_u02.bin
 55b5a20865aca7cd2edaae1733a36da45d2b0b29060bc243d8e9ec212e139f6c  fmacfw_8800d80_u02.bin
@@ -26,14 +37,15 @@ a526cbd02fcdc495f049f3ad6b5933cb08cd984b16790c716a060d582fee1a56  fw_adid_8800d8
 5ff184105fdc4c4679e026418f4da293efec8df02a3a3ca22cee723c17df4a60  fw_patch_table_8800d80_u02.bin
 4e8b1efb5d9bb299aaf950d6a25e3ca71d42e012d42fd3ec3b49759cc64b38b2  lmacfw_rf_8800d80_u02.bin'
 
-if [ -d $DST ] && (cd $DST && echo "$SUMS" | sha256sum -c --quiet 2>/dev/null); then
+if [ -d $DST ] && (cd $DST && echo "$SUMS" | sha256sum -c --quiet 2>/dev/null) && \
+   [ -x $HCI_DST ] && echo "$HCI_SHA  $HCI_DST" | sha256sum -c --quiet 2>/dev/null; then
   exit 0                                   # already installed
 fi
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 OFFLINE=/boot/efi/aic8800d80                # files placed by the user, no network needed
 if [ -d $OFFLINE ] && (cd $OFFLINE && echo "$SUMS" | sha256sum -c --quiet 2>/dev/null); then
-  mkdir -p $DST && install -m 644 $OFFLINE/* $DST/ 2>/dev/null
-  (cd $DST && echo "$SUMS" | sha256sum -c --quiet) && {
+  mkdir -p $DST && install -m 644 $(echo "$SUMS" | awk -v d=$OFFLINE '{print d"/"$2}') $DST/ 2>/dev/null
+  (cd $DST && echo "$SUMS" | sha256sum -c --quiet) && get_hciattach $OFFLINE && {
     echo "a733-wifi-firmware: installed AIC8800 firmware from $OFFLINE"
     modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
     modprobe aic8800_fdrv; modprobe aic8800_btlpm
@@ -50,8 +62,9 @@ for try in $(seq 1 60); do                 # wait up to ~10 min for the network
 done
 [ $ok = 1 ] || { echo "a733-wifi-firmware: download failed, will retry next boot"; exit 1; }
 (cd $T && echo "$SUMS" | sha256sum -c --quiet) || { echo "a733-wifi-firmware: checksum mismatch, not installed"; exit 1; }
-mkdir -p $DST && install -m 644 $T/* $DST/
-echo "a733-wifi-firmware: installed AIC8800 firmware from Orange Pi ($COMMIT)"
+mkdir -p $DST && install -m 644 $(echo "$SUMS" | awk -v d=$T '{print d"/"$2}') $DST/
+get_hciattach || { echo "a733-wifi-firmware: hciattach download failed, will retry next boot"; exit 1; }
+echo "a733-wifi-firmware: installed AIC8800 firmware + hciattach_opi from Orange Pi ($COMMIT)"
 modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
 modprobe aic8800_fdrv; modprobe aic8800_btlpm
 systemctl restart a733-bluetooth.service 2>/dev/null || true
