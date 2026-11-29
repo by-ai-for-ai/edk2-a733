@@ -463,6 +463,69 @@ PlatformBootManagerBeforeConsole (
   }
 }
 
+//
+// Built-in (firmware-volume) boot options are identified by their FV file GUID.
+// Their full device path embeds the FV's memory address, which moves between
+// builds - so EfiBootManager's exact-path matching kept adding new copies, and
+// with persistent variables they piled up (80 "Debian", 40 "UEFI Shell" seen
+// 2026-11-28). Returns TRUE if an option with exactly FullDp already exists;
+// deletes every other option pointing at the same FV file GUID.
+//
+STATIC
+EFI_GUID *
+FvFileGuidOf (
+  IN EFI_DEVICE_PATH_PROTOCOL  *Dp
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Last = NULL;
+
+  for ( ; !IsDevicePathEnd (Dp); Dp = NextDevicePathNode (Dp)) {
+    Last = Dp;
+  }
+  if ((Last != NULL) && (DevicePathType (Last) == MEDIA_DEVICE_PATH) &&
+      (DevicePathSubType (Last) == MEDIA_PIWG_FW_FILE_DP))
+  {
+    return &((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Last)->FvFileName;
+  }
+  return NULL;
+}
+
+STATIC
+BOOLEAN
+PruneFvBootOptions (
+  IN EFI_GUID                  *FileGuid,
+  IN EFI_DEVICE_PATH_PROTOCOL  *FullDp
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+  UINTN                         Count;
+  UINTN                         I;
+  UINTN                         Removed = 0;
+  BOOLEAN                       Exists  = FALSE;
+  EFI_GUID                      *G;
+
+  Opts = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  for (I = 0; I < Count; I++) {
+    G = FvFileGuidOf (Opts[I].FilePath);
+    if ((G == NULL) || !CompareGuid (G, FileGuid)) {
+      continue;
+    }
+    if (!Exists && (GetDevicePathSize (Opts[I].FilePath) == GetDevicePathSize (FullDp)) &&
+        (CompareMem (Opts[I].FilePath, FullDp, GetDevicePathSize (FullDp)) == 0))
+    {
+      Exists = TRUE;                     // keep exactly one current copy
+      continue;
+    }
+    EfiBootManagerDeleteLoadOptionVariable (Opts[I].OptionNumber, LoadOptionTypeBoot);
+    Removed++;
+  }
+  EfiBootManagerFreeLoadOptions (Opts, Count);
+  if (Removed != 0) {
+    DEBUG ((DEBUG_ERROR, "BootMgr: removed %u stale boot option(s) for %g\n", (UINT32)Removed, FileGuid));
+  }
+  return Exists;
+}
+
 STATIC
 EFI_STATUS
 RegisterFvBootOption (
@@ -535,6 +598,11 @@ RegisterFvBootOption (
       continue;
     }
 
+    if (PruneFvBootOptions (FileGuid, FullDp)) {
+      FreePool (FullDp);
+      FreePool (Handles);
+      return EFI_SUCCESS;               // already registered with the current path
+    }
     Status = EfiBootManagerInitializeLoadOption (
                &Option,
                LoadOptionNumberUnassigned,

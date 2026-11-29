@@ -26,3 +26,6 @@
 
 [Pcd]
   gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase
+
+[Guids]
+  gEfiEventExitBootServicesGuid

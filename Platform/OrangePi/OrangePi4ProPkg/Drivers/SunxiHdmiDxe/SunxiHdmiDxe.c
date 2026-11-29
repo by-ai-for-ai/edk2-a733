@@ -18,6 +18,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/PcdLib.h>
+#include <Guid/EventGroup.h>
 
 #define CCU          0x02002000UL
 #define RTC_CCU      0x07090000UL
@@ -243,6 +244,27 @@ DeStage2 (
   return EFI_SUCCESS;
 }
 
+//
+// OS hand-off: stop the Display Engine reading our framebuffer the moment the
+// OS takes over. The vendor kernel turns on the sunxi IOMMU before its DRM
+// driver re-inits the DE; a DE still scanning EDK2's buffer then faults
+// ("Bug is in DE0 module, invalid address") - the v0.4 reason the display had
+// to be disabled in the vendor DTB. No allocation/prints here (EBS context).
+//
+STATIC EFI_EVENT  mExitBsEvent;
+
+STATIC
+VOID
+EFIAPI
+HdmiOnExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  MmioAnd32 (DE_VCH0 + 0x00, ~(UINT32)BIT0);       // layer off: no more framebuffer reads
+  MmioWrite32 (DE_BLD + 0x00, 0x00000000);          // blender pipes off
+}
+
 EFI_STATUS
 EFIAPI
 SunxiHdmiDxeEntry (
@@ -353,6 +375,8 @@ SunxiHdmiDxeEntry (
     Wr8Mask (FC_DBGFORCE, BIT0, FALSE);            // stop forcing; show the DE / framebuffer
     MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x0);   // TCON source = DE
     DEBUG ((DEBUG_ERROR, "HDMI: up - 1920x1080p60, framebuffer %lx via DE352 VCH0\n", mFb));
+    gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_NOTIFY, HdmiOnExitBootServices, NULL,
+                        &gEfiEventExitBootServicesGuid, &mExitBsEvent);
   }
   return EFI_SUCCESS;
 }
