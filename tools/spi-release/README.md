@@ -25,7 +25,13 @@ Format facts used (all verified against vendor images):
 Status:
 - Gate 0 (full SPI backup): done.
 - Gate 1 (the item run from RAM through vendor U-Boot): done.
-- Gate 2 (second SD card), Gate 3 (write the vendor package back properly), Gate 4 (EDK2 package to SPI): next.
+- Gate 2 (second SD card: boot0 -> ATF -> stub -> EDK2, no U-Boot): done. Ubuntu desktop, USB, Ethernet, WiFi, Bluetooth, 8 CPUs, HDMI, reboot and power-off all work.
+- Gate 3 (write the vendor package back properly), Gate 4 (EDK2 package to SPI): next.
 
 Vendor bug found on the way: `orangepi-config`'s `write_uboot_platform_mtd` takes the size from
 `boot_package.fex` but writes `boot_package_a733_nvme.fex`, cutting the last 32 KB (the scp tail) off the SPI copy.
+
+Without U-Boot the stub also starts the SCP (arisc) power-management co-processor, as vendor U-Boot does:
+`SMC 0x8000ff10` with x1 = a DTB pointer. The DTB is the one carried in the user's vendor u-boot item (header
+`+0x4f0` = its offset). The builder copies it into our item and points `+0x4f0` at it. Without this call, PSCI power-off
+hangs; reboot works either way.

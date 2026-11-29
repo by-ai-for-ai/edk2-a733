@@ -89,6 +89,29 @@ _start:
         str     w11, [x9]
 
         /*
+         * Start the SCP/arisc power-management co-processor the way vendor
+         * U-Boot does (SMC 0x8000ff10, arg1 = DTB pointer, arg2/3 = 0).
+         * BL31 copies the scp image boot0 left at 0x48100000 into SRAM and
+         * waits for "arisc startup ready". Without it PSCI SYSTEM_OFF hangs.
+         * The DTB is the one carried in this item (header +0x4f0 = offset,
+         * the same field boot0 uses to find "the dtb for scp").
+         */
+        adr     x10, .Lstart
+        sub     x10, x10, #0x1000       /* item base */
+        ldr     w11, [x10, #0x4f0]      /* DTB offset in the item */
+        cbz     w11, 9f                 /* no DTB: skip, as in Gate 2a */
+        add     x1, x10, x11
+        ldr     w0, =0x8000ff10
+        mov     x2, xzr
+        mov     x3, xzr
+        smc     #0
+        ldr     x9, =0x02500000         /* "A" = arisc start call returned */
+10:     ldr     w12, [x9, #0x14]
+        tbz     w12, #5, 10b
+        mov     w11, #'A'
+        str     w11, [x9]
+9:
+        /*
          * Without U-Boot nothing passes a DTB: boot0/BL31 leave x0 undefined.
          * x0 = 0 makes EDK2's PrePi skip the DTB (FdtCheckHeader fails) and
          * use its built-in memory PCDs. EDK2 never needs U-Boot's DTB: GRUB

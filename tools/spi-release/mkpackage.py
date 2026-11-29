@@ -105,12 +105,27 @@ def build_edk2_item(fd, ref_uboot_item):
             assert imm != 0 or off == 0, 'stub: adr at +%#x has offset 0 (unresolved symbol?)' % off
     item = bytearray(0x10000) + fd + bytes(fd_len - len(fd))
     item += bytes(align(len(item), 0x4000) - len(item))
+    item = bytearray(item)
     struct.pack_into('<I', item, 0, 0x14000000 | (0x1000 >> 2))   # b +0x1000
     # header fields, values as in the reference item (data, not code)
     for off in (0x04, 0x08, 0x10, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0xb0, 0xb4):
         item[off:off + 4] = ref_uboot_item[off:off + 4]
     struct.pack_into('<II', item, 0x14, len(item), len(item))
     item[0x1000:0x1000 + len(stub)] = stub
+    # Carry the DTB from the user's own vendor u-boot item (header +0x4f0 =
+    # its offset): boot0 hands it to the SCP ("dtb for scp") and the stub
+    # passes it to the arisc-startup SMC, as vendor U-Boot does.
+    dtb_off = struct.unpack_from('<I', ref_uboot_item, 0x4f0)[0]
+    if dtb_off and ref_uboot_item[dtb_off:dtb_off + 4] == b'\xd0\x0d\xfe\xed':
+        dtb_len = struct.unpack('>I', ref_uboot_item[dtb_off + 4:dtb_off + 8])[0]
+        dtb = ref_uboot_item[dtb_off:dtb_off + dtb_len]
+        new_off = len(item)
+        item += dtb
+        item += bytes(align(len(item), 0x4000) - len(item))
+        struct.pack_into('<II', item, 0x14, len(item), len(item))
+        item[0x4ec:0x4f0] = ref_uboot_item[0x4ec:0x4f0]
+        struct.pack_into('<I', item, 0x4f0, new_off)
+        print('  DTB for scp: %#x bytes from vendor item +%#x -> our item +%#x' % (dtb_len, dtb_off, new_off))
     struct.pack_into('<I', item, 0x0C, add_sum(item, 0x0C, len(item)))
     return bytes(item)
 
