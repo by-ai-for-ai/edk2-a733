@@ -63,7 +63,10 @@ rm -rf $W/bsp; tar -C $W -xf "$BSP"
 mkdir -p $R/usr/lib/modules; rm -rf $R/usr/lib/modules/$KVER
 cp -a $W/bsp/modules/$KVER $R/usr/lib/modules/$KVER
 rm -f $R/usr/lib/modules/$KVER/build $R/usr/lib/modules/$KVER/source   # links into the build host
-mkdir -p $R/usr/lib/firmware && cp -a $W/bsp/firmware/aic8800d80 $R/usr/lib/firmware/
+# AIC8800 WiFi/BT firmware is NOT shipped (redistribution licence unresolved upstream):
+# a733-wifi-firmware.service downloads it from Orange Pi's public repo on first boot.
+rm -rf $R/usr/lib/firmware/aic8800d80
+install -m 755 $HERE/rootfs/a733-wifi-firmware $R/usr/local/sbin/a733-wifi-firmware
 install -m 755 $W/bsp/bin/hciattach_opi $R/usr/local/bin/hciattach_opi
 install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init
 install -m 755 $HERE/rootfs/a733-firstboot $R/usr/local/sbin/a733-firstboot
@@ -91,7 +94,7 @@ chroot $R bash -euxc "
   locale-gen en_US.UTF-8; update-locale LANG=en_US.UTF-8
   useradd -m -s /bin/bash -G sudo,adm,audio,video,render,input,plugdev,netdev,bluetooth ubuntu || true
   echo ubuntu:ubuntu | chpasswd; chage -d 0 ubuntu          # must change at first login
-  systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service
+  systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service a733-wifi-firmware.service
   systemctl set-default graphical.target
   update-initramfs -c -k $KVER
   apt-get clean; rm -rf /var/lib/apt/lists/*

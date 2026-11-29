@@ -1,0 +1,58 @@
+#!/bin/bash
+# Fetch the AIC8800 (WiFi + Bluetooth) firmware for the Orange Pi 4 Pro.
+#
+# The firmware's redistribution licence is unresolved upstream, so this image does
+# not include it. Instead it is downloaded here, once, from Orange Pi's own public
+# repository (github.com/orangepi-xunlong/firmware), pinned to one commit and
+# checked against known SHA-256s: the exact files the vendor kernel driver
+# expects. Ethernet works without it, so the network is available to fetch it.
+#
+# No wired network? Either use USB tethering from a phone, or put the 8 files
+# (from the URL below) in a folder named "aic8800d80" on the card's UBUNTU-EFI
+# partition (FAT32, readable from any computer) before the first boot: they are
+# checked against the same SHA-256s and installed without any network.
+#
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+set -u
+DST=/usr/lib/firmware/aic8800d80
+COMMIT=dc163b0ed2e0272d9ee31977a0e0a04884f0ae61
+BASE=https://github.com/orangepi-xunlong/firmware/raw/$COMMIT/aic8800d80
+SUMS='995dbb9e4f2e7b19db838291f52be39af9ab673ad51b270c988216ccff1a720e  aic_userconfig_8800d80.txt
+ae8d548df96c132c445f888b91eab5ef03c19991b8bdef4fc12ebfcbf9f953e7  fmacfw_8800d80_h_u02.bin
+55b5a20865aca7cd2edaae1733a36da45d2b0b29060bc243d8e9ec212e139f6c  fmacfw_8800d80_u02.bin
+efd4bf622e6b7a92bd264c64bcb9002a2e293f8941b7fd891ca4dd6915648cb6  fmacfwbt_8800d80_u02.bin
+a526cbd02fcdc495f049f3ad6b5933cb08cd984b16790c716a060d582fee1a56  fw_adid_8800d80_u02.bin
+4ad4eede4d347c45ed61b23508e7843dc884f0e411bf957f95410001d0cfc4d0  fw_patch_8800d80_u02.bin
+5ff184105fdc4c4679e026418f4da293efec8df02a3a3ca22cee723c17df4a60  fw_patch_table_8800d80_u02.bin
+4e8b1efb5d9bb299aaf950d6a25e3ca71d42e012d42fd3ec3b49759cc64b38b2  lmacfw_rf_8800d80_u02.bin'
+
+if [ -d $DST ] && (cd $DST && echo "$SUMS" | sha256sum -c --quiet 2>/dev/null); then
+  exit 0                                   # already installed
+fi
+T=$(mktemp -d); trap 'rm -rf $T' EXIT
+OFFLINE=/boot/efi/aic8800d80                # files placed by the user, no network needed
+if [ -d $OFFLINE ] && (cd $OFFLINE && echo "$SUMS" | sha256sum -c --quiet 2>/dev/null); then
+  mkdir -p $DST && install -m 644 $OFFLINE/* $DST/ 2>/dev/null
+  (cd $DST && echo "$SUMS" | sha256sum -c --quiet) && {
+    echo "a733-wifi-firmware: installed AIC8800 firmware from $OFFLINE"
+    modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
+    modprobe aic8800_fdrv; modprobe aic8800_btlpm
+    systemctl restart a733-bluetooth.service 2>/dev/null || true
+    exit 0; }
+fi
+for try in $(seq 1 60); do                 # wait up to ~10 min for the network
+  ok=1
+  for f in $(echo "$SUMS" | awk '{print $2}'); do
+    curl -sfL --max-time 60 -o "$T/$f" "$BASE/$f" || { ok=0; break; }
+  done
+  [ $ok = 1 ] && break
+  sleep 10
+done
+[ $ok = 1 ] || { echo "a733-wifi-firmware: download failed, will retry next boot"; exit 1; }
+(cd $T && echo "$SUMS" | sha256sum -c --quiet) || { echo "a733-wifi-firmware: checksum mismatch, not installed"; exit 1; }
+mkdir -p $DST && install -m 644 $T/* $DST/
+echo "a733-wifi-firmware: installed AIC8800 firmware from Orange Pi ($COMMIT)"
+modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
+modprobe aic8800_fdrv; modprobe aic8800_btlpm
+systemctl restart a733-bluetooth.service 2>/dev/null || true
+exit 0
