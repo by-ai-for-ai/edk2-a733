@@ -53,7 +53,7 @@ else
   rm -rf $W; mkdir -p $W
   echo "== 1. base system ($SUITE arm64)"
   mmdebstrap --variant=minbase --components="main restricted universe multiverse" \
-  --include=systemd-sysv,sudo,locales,tzdata,ca-certificates,initramfs-tools,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl \
+  --include=systemd-sysv,sudo,locales,tzdata,ca-certificates,initramfs-tools,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl,chrony \
   $SUITE $R $MIRROR
 fi
 
@@ -86,7 +86,7 @@ trap 'umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true' EXIT
 chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y $DESKTOP
+  apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   depmod -a $KVER
   echo 'orangepi4pro' > /etc/hostname
