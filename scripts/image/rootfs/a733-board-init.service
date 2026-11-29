@@ -1,0 +1,13 @@
+[Unit]
+Description=Orange Pi 4 Pro board init (USB hub power, USB host role)
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/a733-board-init
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

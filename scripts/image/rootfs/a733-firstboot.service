@@ -1,0 +1,12 @@
+[Unit]
+Description=First boot: grow root filesystem, SSH host keys
+After=local-fs.target
+Before=ssh.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/a733-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

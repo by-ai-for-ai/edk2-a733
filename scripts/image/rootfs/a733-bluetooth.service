@@ -1,0 +1,15 @@
+[Unit]
+Description=Orange Pi 4 Pro Bluetooth (AIC8800 on ttyS1)
+After=a733-board-init.service systemd-modules-load.service
+Before=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c "for i in $(seq 1 30); do [ -e /proc/bluetooth/sleep/btwrite ] && break; sleep 1; done; echo 1 > /proc/bluetooth/sleep/btwrite"
+ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

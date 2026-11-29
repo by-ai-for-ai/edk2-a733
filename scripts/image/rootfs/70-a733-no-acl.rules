@@ -1,0 +1,3 @@
+# The vendor 5.15 kernel shipped with this image has CONFIG_TMPFS_POSIX_ACL, but keep the
+# Bluetooth/WiFi switch reachable even on kernels without it (GNOME needs /dev/rfkill).
+KERNEL=="rfkill", MODE="0666"

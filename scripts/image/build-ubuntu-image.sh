@@ -1,0 +1,133 @@
+#!/bin/bash
+# build-ubuntu-image.sh <gnome|xfce> [bsp.tar]
+#
+# Builds an unofficial Ubuntu 26.04 (resolute) disk image for the Orange Pi 4 Pro
+# that boots through the edk2-a733 UEFI firmware (EDK2 -> GRUB -> kernel).
+# Run as root ON THE BOARD (arm64, native) from a working Ubuntu or Debian.
+#
+#   bsp.tar  board support: kernel, dtb, matched modules, AIC8800 WiFi/BT firmware,
+#            hciattach_opi. Made by `build-ubuntu-image.sh bsp` from a running,
+#            working system (see collect_bsp). Vendor-derived: see the README.
+#
+# Output: /var/tmp/a733-img/ubuntu-26.04-orangepi4pro-edk2-<flavor>.img(.xz)
+#   GPT: p1 ESP (FAT32, 512 MB): \EFI\BOOT\BOOTAA64.EFI (GRUB), kernel, initrd, dtb
+#        p2 root (ext4), grown to fill the disk on first boot.
+#
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+set -euo pipefail
+FLAVOR=${1:?usage: build-ubuntu-image.sh <gnome|xfce|bsp> [bsp.tar]}
+KVER=5.15.147-sun60iw2
+SUITE=resolute
+MIRROR=http://ports.ubuntu.com/ubuntu-ports
+OUT=/var/tmp/a733-img
+ROOT_UUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0001     # fixed, so grub.cfg/fstab are static
+ESP_ID=A7330001
+HERE=$(dirname "$(readlink -f "$0")")
+mkdir -p $OUT
+
+collect_bsp() {   # from a running board where everything works
+  local T=$(mktemp -d)
+  mkdir -p $T/bsp/{boot,modules,firmware,bin}
+  cp /boot/efi/vmlinuz-a733 /boot/efi/a733.dtb $T/bsp/boot/
+  cp -a /usr/lib/modules/$KVER $T/bsp/modules/
+  cp -a /usr/lib/firmware/aic8800d80 $T/bsp/firmware/
+  cp /usr/local/bin/hciattach_opi $T/bsp/bin/
+  tar -C $T -cf $OUT/bsp-$KVER.tar bsp; rm -rf $T
+  echo "BSP: $OUT/bsp-$KVER.tar"; sha256sum $OUT/bsp-$KVER.tar
+}
+[ "$FLAVOR" = bsp ] && { collect_bsp; exit 0; }
+
+case $FLAVOR in
+  gnome) DESKTOP="ubuntu-desktop-minimal gdm3"; DM=gdm3 ;;
+  xfce)  DESKTOP="xubuntu-desktop-minimal lightdm"; DM=lightdm ;;
+  *) echo "flavor must be gnome or xfce"; exit 1 ;;
+esac
+BSP=${2:-$OUT/bsp-$KVER.tar}
+[ -f "$BSP" ] || { echo "missing $BSP (run: build-ubuntu-image.sh bsp)"; exit 1; }
+
+W=$OUT/$FLAVOR; R=$W/rootfs
+umount -R $R 2>/dev/null || true; rm -rf $W; mkdir -p $W
+
+echo "== 1. base system ($SUITE arm64)"
+mmdebstrap --variant=minbase --components="main restricted universe multiverse" \
+  --include=systemd-sysv,sudo,locales,tzdata,ca-certificates,initramfs-tools,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl \
+  $SUITE $R $MIRROR
+
+echo "== 2. board support"
+tar -C $W -xf "$BSP"
+cp -a $W/bsp/modules/$KVER $R/usr/lib/modules/
+mkdir -p $R/usr/lib/firmware && cp -a $W/bsp/firmware/aic8800d80 $R/usr/lib/firmware/
+install -m 755 $W/bsp/bin/hciattach_opi $R/usr/local/bin/hciattach_opi
+install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init
+install -m 755 $HERE/rootfs/a733-firstboot $R/usr/local/sbin/a733-firstboot
+cp $HERE/rootfs/*.service $R/etc/systemd/system/
+cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
+printf 'aic8800_fdrv\naic8800_btlpm\n' > $R/etc/modules-load.d/aic8800.conf
+cat > $R/etc/apt/preferences.d/no-generic-kernel <<'EOF'
+# The A733 needs the vendor 5.15 kernel shipped in this image (mainline has no drivers yet).
+Package: linux-image-* linux-modules-* linux-generic* linux-headers-* linux-image linux-virtual* flash-kernel
+Pin: release *
+Pin-Priority: -1
+EOF
+
+echo "== 3. desktop: $FLAVOR"
+for d in dev dev/pts proc sys run; do mount --bind /$d $R/$d; done
+trap 'umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true' EXIT
+chroot $R bash -euxc "
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y $DESKTOP
+  apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
+  depmod -a $KVER
+  echo 'orangepi4pro' > /etc/hostname
+  printf '127.0.0.1 localhost\n127.0.1.1 orangepi4pro\n' > /etc/hosts
+  locale-gen en_US.UTF-8; update-locale LANG=en_US.UTF-8
+  useradd -m -s /bin/bash -G sudo,adm,audio,video,render,input,plugdev,netdev,bluetooth ubuntu || true
+  echo ubuntu:ubuntu | chpasswd; chage -d 0 ubuntu          # must change at first login
+  systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service
+  systemctl set-default graphical.target
+  update-initramfs -c -k $KVER
+  apt-get clean; rm -rf /var/lib/apt/lists/*
+  rm -f /etc/ssh/ssh_host_*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id
+"
+umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
+
+cat > $R/etc/fstab <<EOF
+UUID=$ROOT_UUID  /          ext4  errors=remount-ro  0 1
+UUID=${ESP_ID:0:4}-${ESP_ID:4:4}  /boot/efi  vfat  umask=0077  0 1
+EOF
+mkdir -p $R/boot/efi
+
+echo "== 4. disk image"
+ROOT_MB=$(( $(du -sm $R | cut -f1) * 13 / 10 + 512 ))
+IMG=$OUT/ubuntu-26.04-orangepi4pro-edk2-$FLAVOR.img
+rm -f $IMG; truncate -s $(( ROOT_MB + 512 + 2 ))M $IMG
+sgdisk -Z -n1:2048:+512M -t1:ef00 -c1:EFI -n2:0:0 -t2:8300 -c2:ubuntu-root $IMG >/dev/null
+LOOP=$(losetup -Pf --show $IMG)
+mkfs.vfat -F32 -n UBUNTU-EFI -i $ESP_ID ${LOOP}p1 >/dev/null
+mkfs.ext4 -q -L ubuntu-root -U $ROOT_UUID ${LOOP}p2
+M=$W/mnt; mkdir -p $M; mount ${LOOP}p2 $M; mkdir -p $M/boot/efi; mount ${LOOP}p1 $M/boot/efi
+cp -a $R/. $M/
+cp $W/bsp/boot/vmlinuz-a733 $W/bsp/boot/a733.dtb $M/boot/efi/
+cp $R/boot/initrd.img-$KVER $M/boot/efi/initrd-a733
+for d in dev proc sys; do mount --bind /$d $M/$d; done
+chroot $M grub-install --target=arm64-efi --removable --no-nvram --efi-directory=/boot/efi \
+  --boot-directory=/boot/efi/boot >/dev/null
+for d in dev proc sys; do umount $M/$d; done
+CMD="root=UUID=$ROOT_UUID rootwait rootfstype=ext4 quiet splash plymouth.ignore-serial-consoles video=HDMI-A-1:e console=ttyS0,115200 console=tty1"
+for G in $M/boot/efi/boot/grub/grub.cfg $M/boot/efi/EFI/BOOT/grub.cfg; do
+  mkdir -p $(dirname $G)
+  cat > $G <<EOF
+set timeout=3
+set default=0
+menuentry "Ubuntu 26.04 ($FLAVOR) - Orange Pi 4 Pro (EDK2)" {
+    linux /vmlinuz-a733 $CMD
+    initrd /initrd-a733
+    devicetree /a733.dtb
+}
+EOF
+done
+sync; umount $M/boot/efi $M; losetup -d $LOOP
+echo "== 5. compress"
+xz -T0 -6 -k -f $IMG
+ls -lh $IMG $IMG.xz; sha256sum $IMG.xz

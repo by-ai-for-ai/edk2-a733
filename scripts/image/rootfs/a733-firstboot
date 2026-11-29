@@ -1,0 +1,12 @@
+#!/bin/bash
+# First boot of a fresh image: grow the root partition to fill the disk,
+# create SSH host keys, unblock Bluetooth/WiFi. Runs once.
+set -u
+ROOT=$(findmnt -no SOURCE /)
+DISK=/dev/$(lsblk -no PKNAME "$ROOT")
+PART=$(cat /sys/class/block/$(basename "$ROOT")/partition)
+sgdisk -e "$DISK" >/dev/null 2>&1 || true          # move backup GPT to the end of a bigger disk
+growpart "$DISK" "$PART" && resize2fs "$ROOT"
+ssh-keygen -A
+rfkill unblock all || true
+systemctl disable a733-firstboot.service
