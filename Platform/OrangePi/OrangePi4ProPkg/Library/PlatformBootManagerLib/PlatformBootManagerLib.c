@@ -656,6 +656,18 @@ PlatformBootManagerAfterConsole (
   Print (L"  F11 / F7  -  Boot Menu\r\n");
   Print (L"  F12       -  PXE / Network boot (when available)\r\n");
   Print (L"========================================================\r\n\r\n");
+  //
+  // Boot splash: keep the banner (and by-ai-for-ai.com) on screen for 3 s;
+  // Setup / the Boot Manager clear the screen right after this.
+  //
+  {
+    UINTN  Sec;
+    for (Sec = 3; Sec > 0; Sec--) {
+      Print (L"\r  Starting in %u ... ", (UINT32)Sec);
+      gBS->Stall (1000000);
+    }
+    Print (L"\r\n");
+  }
 
   //
   // Connect everything so block I/O, FAT, USB, NVMe etc. all attach;

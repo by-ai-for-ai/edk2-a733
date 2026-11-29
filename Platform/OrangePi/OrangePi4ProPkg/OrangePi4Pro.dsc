@@ -266,11 +266,11 @@
   # active scanout buffer at 0xFF800000 (1024x600x32, BGRA8888, pitch 4096),
   # confirmed from /dev/fb0 / fbset under Linux.
   #
-  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase|0xFF800000
-  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferSize|0x00500000      # 5 MB (covers 1024x1200x4 double buffer)
-  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferWidth|1024
-  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferHeight|600
-  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferPitch|4096
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase|0xFE000000      # reserved by SunxiSimpleFbGopDxe (AllocateAddress)
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferSize|0x00800000      # 8 MB >= 1920x1080x4
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferWidth|1920
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferHeight|1080
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferPitch|7680
   gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferFormat|1             # PixelBlueGreenRedReserved8BitPerColor
 
   #

@@ -267,52 +267,25 @@ SunxiSimpleFbGopEntry (
   mGop.Mode      = &mMode;
 
   //
-  // ===== A733 DE3.0 mixer0 layer-0 framebuffer takeover =====
-  //
-  // Discovered live on the device by snapshotting DE3.0 register space
-  // before/after Linux DRM moved scanout from one buffer to another:
-  //
-  //   PA 0x05100008  Mixer0 GLB_DBUFF_REG       write 1 -> apply settings
-  //   PA 0x05101000  Mixer0 layer-0 control     keep BSP value (0xFF008003)
-  //   PA 0x05101004  Mixer0 layer-0 size        (H-1)<<16 | (W-1)
-  //   PA 0x0510100c  Mixer0 layer-0 pitch       bytes per scanline
-  //   PA 0x05101018  Mixer0 layer-0 SCANOUT addr (the one we care about)
-  //
-  // BSP U-Boot programmed DE3.0 to scan from its own splash buffer; we
-  // repoint scanout to PcdSunxiFramebufferBase, then commit via DBUFF.
-  // We deliberately do NOT touch the control word (0x05101000) so we
-  // inherit BSP's format (BGRA8888) and enable bits.
-  //
-  // We also paint a clear-screen so the takeover is visible: solid dark
-  // blue. Once we confirm panel updates, this paint can be removed and
-  // the buffer left zeroed for the OS loader to draw into.
+  // Reserve the framebuffer so nothing else is ever allocated over it and the
+  // OS sees it as reserved. SunxiHdmiDxe points the A733 Display Engine 3.5.2
+  // at this same PCD address (the old DE3.0 "mixer0/DBUFF" writes are gone:
+  // those registers do not exist on DE352).
   //
   {
-    CONST UINTN  MIXER0_DBUFF   = 0x05100008;
-    CONST UINTN  MIXER0_L0_SIZE = 0x05101004;
-    CONST UINTN  MIXER0_L0_PITCH= 0x0510100c;
-    CONST UINTN  MIXER0_L0_ADDR = 0x05101018;
+    EFI_PHYSICAL_ADDRESS  Fb = FbBase;
+    UINTN                 I;
+    volatile UINT32       *Pixels = (volatile UINT32 *)(UINTN)FbBase;
 
-    // Clear framebuffer to opaque black so GraphicsConsoleDxe has a
-    // clean canvas. Alpha=FF is required (BSP control word in 0x05101000
-    // has alpha-blend bits set; A=00 would make scanout transparent).
-    {
-      volatile UINT32 *Pixels    = (volatile UINT32 *)(UINTN)FbBase;
-      UINTN            NumPixels = (Pitch / 4) * Height;
-      UINTN            i;
-      for (i = 0; i < NumPixels; i++) {
-        Pixels[i] = 0xFF000000;
-      }
+    Status = gBS->AllocatePages (AllocateAddress, EfiReservedMemoryType, EFI_SIZE_TO_PAGES (FbSize), &Fb);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "SunxiSimpleFbGop: cannot reserve framebuffer %lx+%lx: %r\n", FbBase, FbSize, Status));
+      return Status;
+    }
+    for (I = 0; I < (UINTN)(Pitch / 4) * Height; I++) {
+      Pixels[I] = 0xFF000000;
     }
     WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)FbBase, FbSize);
-
-    // Repoint DE3.0 mixer0 layer-0 to our buffer.
-    MmioWrite32 (MIXER0_L0_SIZE,  ((Height - 1) << 16) | (Width - 1));
-    MmioWrite32 (MIXER0_L0_PITCH, Pitch);
-    MmioWrite32 (MIXER0_L0_ADDR,  (UINT32)FbBase);
-
-    // Apply via double-buffer commit.
-    MmioWrite32 (MIXER0_DBUFF, 1);
   }
 
   Handle = NULL;
@@ -323,7 +296,7 @@ SunxiSimpleFbGopEntry (
                   NULL
                   );
 
-  DEBUG ((DEBUG_INFO, "SunxiSimpleFbGop: %ux%u @ 0x%lx (status=%r)\n",
+  DEBUG ((DEBUG_ERROR, "SunxiSimpleFbGop: %ux%u @ 0x%lx (status=%r)\n",
           Width, Height, FbBase, Status));
   return Status;
 }

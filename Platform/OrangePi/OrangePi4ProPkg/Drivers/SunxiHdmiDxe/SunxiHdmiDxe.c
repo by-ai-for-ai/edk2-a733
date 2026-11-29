@@ -16,6 +16,8 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/CacheMaintenanceLib.h>
+#include <Library/PcdLib.h>
 
 #define CCU          0x02002000UL
 #define RTC_CCU      0x07090000UL
@@ -161,6 +163,86 @@ PpuOn (
   }
 }
 
+//
+// Stage 2: Display Engine 3.5.2 scanning a framebuffer out to TCON-TV.
+// Register values = live vendor Linux at 1080p60 (desktop on VCH0, XRGB8888),
+// framebuffer address replaced by ours. DE = 0x05000000.
+//
+#define DE            0x05000000UL
+#define DE_TOP        (DE + 0x8000)
+#define DE_VCH0       (DE + 0x101000)
+#define DE_BLD        (DE + 0x281000)
+#define DE_FMT        (DE + 0x285000)
+#define FB_W          1920
+#define FB_H          1080
+#define FB_PITCH      (FB_W * 4)
+
+EFI_PHYSICAL_ADDRESS  mFb;
+
+STATIC
+EFI_STATUS
+DeStage2 (
+  VOID
+  )
+{
+  BOOLEAN     Lock;
+
+  // Framebuffer: the GOP's (PcdSunxiFramebuffer*), reserved by SunxiSimpleFbGopDxe.
+  mFb = PcdGet64 (PcdSunxiFramebufferBase);
+
+  // DE clocks: PLL_DE 600 MHz (live 0xfd113100), DE clock + bus gate/reset.
+  MmioOr32 (CCU + 0x02e0, BIT31 | BIT30 | BIT29);
+  Lock = Wait32 (CCU + 0x02e0, BIT28, BIT28, 1000, 10);
+  MmioWrite32 (CCU + 0x0a00, 0x80000000);
+  MmioOr32 (CCU + 0x0a04, 0x00010001);
+  DEBUG ((DEBUG_ERROR, "HDMI: DE PLL lock=%u pll=%08x de=%08x bgr=%08x fb=%lx\n",
+          Lock, MmioRead32 (CCU + 0x2e0), MmioRead32 (CCU + 0xa00), MmioRead32 (CCU + 0xa04), mFb));
+
+  // DE top: live config registers (version/RCQ/status registers skipped).
+  MmioWrite32 (DE_TOP + 0x004, 0x00010001);
+  MmioWrite32 (DE_TOP + 0x000, 0x00010001);
+  MmioWrite32 (DE_TOP + 0x008, 0x00000011);
+  MmioWrite32 (DE_TOP + 0x010, 0x0000fff4);
+  MmioWrite32 (DE_TOP + 0x030, 0x00a98210);
+  MmioWrite32 (DE_TOP + 0x050, 0x00002000);
+  MmioWrite32 (DE_TOP + 0x054, 0x00000800);
+  MmioWrite32 (DE_TOP + 0x058, 0x00000800);
+  MmioWrite32 (DE_TOP + 0x05c, 0x00000800);
+  MmioWrite32 (DE_TOP + 0x060, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x064, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x068, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x070, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x074, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x078, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x080, 0x0800ffff);
+  MmioWrite32 (DE_TOP + 0x084, 0x0000ffff);
+  MmioWrite32 (DE_TOP + 0x088, 0x0000ffff);
+  MmioWrite32 (DE_TOP + 0x08c, 0x0000ffff);
+  MmioWrite32 (DE_TOP + 0x090, 0x01000100);
+  MmioWrite32 (DE_TOP + 0x094, 0x01000008);
+  MmioWrite32 (DE_TOP + 0x0e0, 0x00000010);
+  MmioWrite32 (DE_TOP + 0x108, 0x0437077f);
+  MmioWrite32 (DE_TOP + 0x100, 0x00000001);
+  MmioWrite32 (DE_TOP + 0x10c, 0x00000001);
+  // VCH0 overlay layer 0: XRGB8888 1920x1080, pitch 7680, our framebuffer.
+  MmioWrite32 (DE_VCH0 + 0x04, 0x0437077f);
+  MmioWrite32 (DE_VCH0 + 0x0c, FB_PITCH);
+  MmioWrite32 (DE_VCH0 + 0x18, (UINT32)mFb);
+  MmioWrite32 (DE_VCH0 + 0xe8, 0x0437077f);
+  MmioWrite32 (DE_VCH0 + 0x00, 0xff008405);
+  // Blender: pipe 0 from channel 0, black background, 1920x1080; formatter as live.
+  MmioWrite32 (DE_BLD + 0x04, 0xff000000);
+  MmioWrite32 (DE_BLD + 0x08, 0x0437077f);
+  MmioWrite32 (DE_BLD + 0x8c, 0x0437077f);
+  MmioWrite32 (DE_BLD + 0x90, 0x03010301);
+  MmioWrite32 (DE_BLD + 0x00, 0x00000101);
+  MmioWrite32 (DE_FMT + 0x18, 0x00000005);
+  MmioWrite32 (DE_FMT + 0x1c, 0x00300100);
+  DEBUG ((DEBUG_ERROR, "HDMI: DE top+104=%08x vch0+00=%08x +18=%08x bld+00=%08x\n",
+          MmioRead32 (DE_TOP + 0x104), MmioRead32 (DE_VCH0), MmioRead32 (DE_VCH0 + 0x18), MmioRead32 (DE_BLD)));
+  return EFI_SUCCESS;
+}
+
 EFI_STATUS
 EFIAPI
 SunxiHdmiDxeEntry (
@@ -266,43 +348,11 @@ SunxiHdmiDxeEntry (
   Wr8 (FC_DBGTMDS1, 0x20);                         // G
   Wr8 (FC_DBGTMDS0, 0xFF);                         // B
   Wr8Mask (FC_DBGFORCE, BIT0, TRUE);
-  Wr8 (0x1000, Rd8 (0x1000));                       // vendor dw_fc_iteration_process: re-latch FC_INVIDCONF
-  DEBUG ((DEBUG_ERROR, "HDMI: PHASE A (15 s): HDMI force-video PURPLE. tcon+fc=%08x/%08x\n",
-          MmioRead32 (TCON_TV + 0xfc), MmioRead32 (TCON_TV + 0xfc)));
-  gBS->Stall (15000000);
-  Wr8Mask (FC_DBGFORCE, BIT0, FALSE);
-  MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x2);
-  DEBUG ((DEBUG_ERROR, "HDMI: PHASE B (15 s): force off, TCON source = BLUE. +90=%08x\n", MmioRead32 (TCON_TV + 0x90)));
-  gBS->Stall (15000000);
-  MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x0);
-  MmioWrite32 (TCON_TV + 0x40, 0x1);
-  DEBUG ((DEBUG_ERROR, "HDMI: PHASE C (15 s): TCON built-in pattern 1. +40=%08x\n", MmioRead32 (TCON_TV + 0x40)));
-  gBS->Stall (15000000);
-  MmioWrite32 (TCON_TV + 0x40, 0x0);
-  MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x2);
-  Wr8Mask (FC_DBGFORCE, BIT0, TRUE);
-  DEBUG ((DEBUG_ERROR, "HDMI: phases done; leaving force-video purple + TCON blue on\n"));
-  {
-    STATIC CONST UINT16  R[][2] = { { 0x0100, 0x100 }, { 0x0200, 0x8 }, { 0x0800, 0x8 }, { 0x1000, 0x21c },
-                                    { 0x3000, 0x8 }, { 0x3020, 0x19 }, { 0x4001, 0x5 } };
-    UINTN  J;
-    UINTN  K;
-    for (J = 0; J < ARRAY_SIZE (R); J++) {
-      for (K = 0; K < R[J][1]; K++) {
-        UINT8  V = Rd8 (R[J][0] + K);
-        if (V != 0) {
-          DEBUG ((DEBUG_ERROR, "HB %04x %02x\n", (UINT32)(R[J][0] + K), V));
-        }
-      }
-    }
-    for (K = 0; K < 0x50; K += 4) {
-      DEBUG ((DEBUG_ERROR, "HW %08x %08x\n", (UINT32)(TPHY + K), MmioRead32 (TPHY + K)));
-    }
-    for (K = 0; K < 0x1000; K += 4) {
-      if (MmioRead32 (TCON_TV + K) != 0) {
-        DEBUG ((DEBUG_ERROR, "HW %08x %08x\n", (UINT32)(TCON_TV + K), MmioRead32 (TCON_TV + K)));
-      }
-    }
+  Wr8 (0x1000, Rd8 (0x1000));                       // vendor dw_fc_iteration_process
+  if (DeStage2 () == EFI_SUCCESS) {
+    Wr8Mask (FC_DBGFORCE, BIT0, FALSE);            // stop forcing; show the DE / framebuffer
+    MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x0);   // TCON source = DE
+    DEBUG ((DEBUG_ERROR, "HDMI: up - 1920x1080p60, framebuffer %lx via DE352 VCH0\n", mFb));
   }
   return EFI_SUCCESS;
 }

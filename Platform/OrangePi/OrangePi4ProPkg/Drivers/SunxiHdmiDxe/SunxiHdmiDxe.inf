@@ -11,12 +11,18 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  Platform/OrangePi/OrangePi4ProPkg/OrangePi4ProPkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
   UefiBootServicesTableLib
   DebugLib
   IoLib
+  CacheMaintenanceLib
+  PcdLib
 
 [Depex]
   TRUE
+
+[Pcd]
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase
