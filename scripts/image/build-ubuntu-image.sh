@@ -33,6 +33,7 @@ collect_bsp() {   # from a running board where everything works
   cp -a /usr/lib/firmware/aic8800d80 $T/bsp/firmware/
   cp /usr/local/bin/hciattach_opi $T/bsp/bin/
   tar -C $T -cf $OUT/bsp-$KVER.tar bsp; rm -rf $T
+  rm -f $T/bsp/modules/$KVER/build $T/bsp/modules/$KVER/source
   echo "BSP: $OUT/bsp-$KVER.tar"; sha256sum $OUT/bsp-$KVER.tar
 }
 [ "$FLAVOR" = bsp ] && { collect_bsp; exit 0; }
@@ -46,16 +47,22 @@ BSP=${2:-$OUT/bsp-$KVER.tar}
 [ -f "$BSP" ] || { echo "missing $BSP (run: build-ubuntu-image.sh bsp)"; exit 1; }
 
 W=$OUT/$FLAVOR; R=$W/rootfs
-umount -R $R 2>/dev/null || true; rm -rf $W; mkdir -p $W
-
-echo "== 1. base system ($SUITE arm64)"
-mmdebstrap --variant=minbase --components="main restricted universe multiverse" \
+umount -R $R 2>/dev/null || true
+if [ "${RESUME:-0}" = 1 ] && [ -x $R/usr/bin/apt-get ]; then
+  echo "== 1. RESUME: reusing $R"
+else
+  rm -rf $W; mkdir -p $W
+  echo "== 1. base system ($SUITE arm64)"
+  mmdebstrap --variant=minbase --components="main restricted universe multiverse" \
   --include=systemd-sysv,sudo,locales,tzdata,ca-certificates,initramfs-tools,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl \
   $SUITE $R $MIRROR
+fi
 
 echo "== 2. board support"
-tar -C $W -xf "$BSP"
-cp -a $W/bsp/modules/$KVER $R/usr/lib/modules/
+rm -rf $W/bsp; tar -C $W -xf "$BSP"
+mkdir -p $R/usr/lib/modules; rm -rf $R/usr/lib/modules/$KVER
+cp -a $W/bsp/modules/$KVER $R/usr/lib/modules/$KVER
+rm -f $R/usr/lib/modules/$KVER/build $R/usr/lib/modules/$KVER/source   # links into the build host
 mkdir -p $R/usr/lib/firmware && cp -a $W/bsp/firmware/aic8800d80 $R/usr/lib/firmware/
 install -m 755 $W/bsp/bin/hciattach_opi $R/usr/local/bin/hciattach_opi
 install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init

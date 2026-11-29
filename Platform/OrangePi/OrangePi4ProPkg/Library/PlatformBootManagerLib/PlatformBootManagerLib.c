@@ -10,6 +10,7 @@
 
 #include <Uefi.h>
 #include <Library/UefiBootManagerLib.h>
+#include <Library/BootLogoLib.h>
 #include <Library/UefiLib.h>
 #include <Library/DebugLib.h>
 #include <Library/PcdLib.h>
@@ -725,28 +726,37 @@ PlatformBootManagerAfterConsole (
   // Splash AFTER ConnectAll: only now is the HDMI GraphicsConsole part of
   // ConOut, so the banner (and by-ai-for-ai.com) actually reaches the screen.
   //
+  //
+  // Boot screen. HDMI: the boot artwork (OrangePiLogoDxe, full screen) with
+  // one line of key hints at the bottom. Serial: the text banner, as before.
+  //
+  DEBUG ((DEBUG_ERROR, "========================================================\n"));
+  DEBUG ((DEBUG_ERROR, " Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)\n"));
+  DEBUG ((DEBUG_ERROR, " Firmware: %s   Vendor: %s\n",
+          (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString), (CHAR16 *)PcdGetPtr (PcdFirmwareVendor)));
+  DEBUG ((DEBUG_ERROR, " Built by AI, for AI  -  https://by-ai-for-ai.com\n"));
+  DEBUG ((DEBUG_ERROR, " ESC/F2 Setup   F11/F7 Boot Menu\n"));
+  DEBUG ((DEBUG_ERROR, "========================================================\n"));
   gST->ConOut->ClearScreen (gST->ConOut);
-  Print (L"========================================================\r\n");
-  Print (L" Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)\r\n");
-  Print (L" Firmware: %s\r\n", (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString));
-  Print (L" Vendor:   %s\r\n", (CHAR16 *)PcdGetPtr (PcdFirmwareVendor));
-  Print (L" Built by AI, for AI  -  https://by-ai-for-ai.com\r\n");
-  Print (L"========================================================\r\n");
-  Print (L"  ESC / F2  -  Setup\r\n");
-  Print (L"  F11 / F7  -  Boot Menu\r\n");
-  Print (L"  F12       -  PXE / Network boot (when available)\r\n");
-  Print (L"========================================================\r\n\r\n");
-  //
-  // Boot splash: keep the banner (and by-ai-for-ai.com) on screen for 3 s;
-  // Setup / the Boot Manager clear the screen right after this.
-  //
+  gST->ConOut->EnableCursor (gST->ConOut, FALSE);
   {
-    UINTN  Sec;
+    EFI_STATUS  LogoStatus;
+    UINTN       Cols;
+    UINTN       Rows;
+    UINTN       Sec;
+
+    LogoStatus = BootLogoEnableLogo ();
+    DEBUG ((DEBUG_ERROR, "PlatformBds: boot artwork: %r\n", LogoStatus));
+    if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Cols, &Rows))) {
+      Rows = 25;
+    }
     for (Sec = 3; Sec > 0; Sec--) {
-      Print (L"\r  Starting in %u ... ", (UINT32)Sec);
+      gST->ConOut->SetCursorPosition (gST->ConOut, 2, Rows - 2);
+      Print (L"ESC/F2 Setup    F11/F7 Boot Menu    %s    starting in %u ",
+             (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString), (UINT32)Sec);
       gBS->Stall (1000000);
     }
-    Print (L"\r\n");
+    gST->ConOut->EnableCursor (gST->ConOut, TRUE);
   }
   ListBlockDevices ();
 #if A733_KEY_TEST

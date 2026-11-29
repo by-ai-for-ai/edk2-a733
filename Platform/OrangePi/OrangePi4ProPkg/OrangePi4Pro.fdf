@@ -151,6 +151,7 @@
 
   # SMBIOS protocol producer + Allwinner A733 record publisher.
   INF  MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+  INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/OrangePiLogoDxe/OrangePiLogoDxe.inf
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSmbiosDxe/SunxiSmbiosDxe.inf
 
   # GraphicsConsoleDxe: bind ConsoleOut to the GOP framebuffer so boot

@@ -10,7 +10,7 @@
 #  bitmap. BootLogoLib centres the image on a cleared screen, so a black
 #  background blends into the surround rather than showing as a box.
 #
-#  Copyright (c) 2026, carpi-os contributors.
+#  Copyright (c) 2026, by-ai-for-ai.
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 ##
 
