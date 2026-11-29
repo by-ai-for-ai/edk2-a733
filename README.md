@@ -59,6 +59,7 @@ GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
 
 | Subsystem               | State | Notes                                                          |
 | ----------------------- | ----- | -------------------------------------------------------------- |
+| **Native boot from SPI-NOR (no SD, no U-Boot)** | ✅ | **2026-11-29: boot ROM -> SPI boot0 -> ATF -> EDK2 -> GRUB -> Ubuntu 26.04 desktop. EDK2 sits in the toc1 'u-boot' slot behind a small stub that also starts the SCP; see [tools/spi-release](tools/spi-release/README.md)** |
 | **Boots Ubuntu 26.04 from NVMe** | ✅ | **v0.4: EDK2 → shim → GRUB → kernel → Ubuntu 26.04 LTS on `/dev/nvme0n1p1`, networked, SSH-reachable** |
 | **Boots Debian (SD, no USB)** | ✅ | **`SunxiMmcDxe` PIO BlockIo → PartitionDxe → FAT → native `BootDebian` hand-off — no USB stick** |
 | **Stock distro UEFI path** | ✅ | **BDS auto-discovers `\EFI\BOOT\BOOTAA64.EFI`; a 100% stock Ubuntu kernel boots (blocked only by mainline lacking A733 controller drivers)** |
