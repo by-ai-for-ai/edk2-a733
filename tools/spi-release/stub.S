@@ -1,0 +1,104 @@
+/*
+ * stub.S - first code of the EDK2 "u-boot" item in the A733 boot package.
+ *
+ * Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+ *
+ * boot0 loads the package item to 0x4A000000 and BL31 (ATF) enters it in
+ * AArch64 EL1h when its first word is an AArch64 `b` (BL31 sniffs word 0:
+ * 0x14xxxxxx = 64-bit, 0xEAxxxxxx = 32-bit). Word 0 of the item branches
+ * here, to item + 0x1000. The stub:
+ *   1. prints "EDK2-STUB" on UART0 (0x02500000) as a progress marker,
+ *   2. copies the unmodified EDK2 FD from item + 0x10000 to 0x41000000
+ *      (the address the FD is built and validated for),
+ *   3. jumps there with x0..x3 exactly as it received them.
+ * MMU and caches are off on entry from BL31, so a plain copy followed by an
+ * I-cache invalidate is enough.
+ *
+ * The FD size is patched into fd_size by mkpackage.py.
+ */
+        .text
+        .global _start
+_start:
+.Lstart:
+        mov     x19, x0
+        mov     x20, x1
+        mov     x21, x2
+        mov     x22, x3
+
+        ldr     x9, =0x02500000         /* UART0 THR */
+        adr     x10, msg
+1:      ldrb    w11, [x10], #1
+        cbz     w11, 3f
+2:      ldr     w12, [x9, #0x14]        /* LSR */
+        tbz     w12, #5, 2b             /* THRE */
+        str     w11, [x9]
+        b       1b
+3:
+        adr     x10, .Lstart            /* local label: resolved by the assembler (a
+                                         * global would need a linker; it silently became +0) */
+        sub     x10, x10, #0x1000       /* item base */
+        add     x10, x10, #0x10000      /* FD in the item */
+        ldr     x11, =0x41000000
+        ldr     x12, fd_size
+
+        /*
+         * Cache maintenance by VA (works with the MMU off, VA == PA, and
+         * reaches every level including the DSU L3). The previous owner of
+         * the CPU (U-Boot in the RAM rehearsal) ran with caches on, so:
+         *  - source: clean+invalidate, so RAM holds the item as loaded;
+         *  - destination: invalidate WITHOUT write-back, so no stale line
+         *    for 0x41000000.. can later shadow or overwrite the fresh copy.
+         */
+        mov     x13, x10
+        add     x14, x10, x12
+5:      dc      civac, x13
+        add     x13, x13, #64
+        cmp     x13, x14
+        b.lo    5b
+        mov     x13, x11
+        add     x14, x11, x12
+6:      dc      ivac, x13
+        add     x13, x13, #64
+        cmp     x13, x14
+        b.lo    6b
+        dsb     sy
+
+        mov     x15, x11                /* keep dst for the final clean */
+4:      ldp     x13, x14, [x10], #16
+        stp     x13, x14, [x11], #16
+        subs    x12, x12, #16
+        b.gt    4b
+        dsb     sy
+
+        ldr     x12, fd_size
+        mov     x13, x15
+        add     x14, x15, x12
+7:      dc      civac, x13
+        add     x13, x13, #64
+        cmp     x13, x14
+        b.lo    7b
+        dsb     sy
+        ic      iallu
+        dsb     sy
+        isb
+
+        ldr     x9, =0x02500000         /* "J" = copy done, jumping */
+8:      ldr     w12, [x9, #0x14]
+        tbz     w12, #5, 8b
+        mov     w11, #'J'
+        str     w11, [x9]
+
+        mov     x0, x19
+        mov     x1, x20
+        mov     x2, x21
+        mov     x3, x22
+        ldr     x9, =0x41000000
+        br      x9
+
+        .balign 8
+fd_size:
+        .quad   0
+msg:
+        .asciz  "\r\nEDK2-STUB: copying FD to 0x41000000\r\n"
+        .balign 8
+        .ltorg

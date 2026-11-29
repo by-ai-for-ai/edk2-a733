@@ -1,0 +1,31 @@
+# A733 SPI release tools (work in progress)
+
+Goal: boot ROM -> boot0 -> ATF (BL31) -> **EDK2** from the board's SPI-NOR, with no SD card and no U-Boot.
+
+* `mkpackage.py <vendor boot_package_a733_nvme.fex> <EDK2 .fd> [out]` builds the toc1 boot package with EDK2 in the
+  `u-boot` slot. It keeps the vendor `monitor` (ATF) and `scp` items, so vendor binaries are taken from the user's own
+  vendor image and never redistributed here.
+  * **Gate A:** the tool must first rebuild the vendor package byte for byte.
+  * **Gate B:** our package is parsed back and every checksum is re-verified.
+* `stub.S` is the first code of the item. Word 0 is an AArch64 `b`, because BL31 only enters the item in 64-bit
+  mode when word 0 is `0x14xxxxxx`. The stub:
+  1. does cache maintenance;
+  2. copies the unchanged FD to 0x41000000;
+  3. jumps there, passing x0-x3 through unchanged.
+
+Format facts used (all verified against vendor images):
+
+| What | Value |
+|---|---|
+| Checksums (package and u-boot item) | sum of LE u32, with the checksum field seeded to `0x5F0A6C39` |
+| Item placement | first item at 0x800, later items 0x400-aligned |
+| `valid_len` | 0x4000-aligned |
+| boot0 load address of the `u-boot` item | 0x4A000000 |
+
+Status:
+- Gate 0 (full SPI backup): done.
+- Gate 1 (the item run from RAM through vendor U-Boot): done.
+- Gate 2 (second SD card), Gate 3 (write the vendor package back properly), Gate 4 (EDK2 package to SPI): next.
+
+Vendor bug found on the way: `orangepi-config`'s `write_uboot_platform_mtd` takes the size from
+`boot_package.fex` but writes `boot_package_a733_nvme.fex`, cutting the last 32 KB (the scp tail) off the SPI copy.
