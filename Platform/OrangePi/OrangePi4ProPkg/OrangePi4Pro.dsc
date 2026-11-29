@@ -227,7 +227,7 @@
   # in SMBIOS Type 0/1. Bumped per release; see commit log for the build
   # number that goes with the rev.
   #
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi 4 Pro EDK2 Port (beg0fthend)"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi 4 Pro EDK2 Port (by-ai-for-ai)"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.5"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
