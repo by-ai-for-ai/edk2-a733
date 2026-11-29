@@ -1,57 +1,38 @@
 # edk2-a733 — UEFI/EDK2 firmware for Allwinner A733 (Orange Pi 4 Pro)
 
-A working **EDK2 (TianoCore) UEFI port** targeting the **Allwinner A733**
-SoC as found on the **Orange Pi 4 Pro**. Boots all the way to a
-**graphical UEFI Boot Manager and Interactive Shell rendered natively on
-the panel**, with a serial fallback over UART0, **a working USB host
-stack with hub + mass-storage + keyboard support**, and a from-scratch
-GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
+**The first UEFI firmware for the Allwinner A733, written entirely by AI.** A working
+**EDK2 (TianoCore)** port for the **Orange Pi 4 Pro** that now boots **straight from the board's own
+SPI flash**. There is no SD card and no U-Boot in the chain:
 
-> **🏆 v0.4 — it boots Ubuntu 26.04 LTS from NVMe.** Our UEFI
-> (`EFI v2.70 by Orange Pi 4 Pro EDK2 Port`) → BDS auto-discovers a stock
-> distro's `\EFI\BOOT\BOOTAA64.EFI` (Ubuntu shim) → GRUB → kernel →
-> **Ubuntu 26.04 "Resolute Raccoon" rooted on a 931 GB NVMe**, networked,
-> **SSH-reachable**. PCIe + the Cadence Combo PHY come up and the NVMe
-> enumerates. Verified live over SSH: `findmnt /` → `/dev/nvme0n1p1 ext4`,
-> `efi: EFI v2.70 by Orange Pi 4 Pro EDK2 Port`. We also proved a **100 %
-> stock upstream Ubuntu kernel boots via our UEFI** (8 CPUs, GICv3, PSCI,
-> full initrd, casper `/init`) — it only stops short of a full distro
-> because mainline Linux has no driver for the A733's vendor controllers
-> yet (the SoC is brand-new). The v0.4 boot therefore uses the Allwinner
-> BSP kernel with the Ubuntu userland (the standard SBC recipe), and the
-> [v2 driver-porting recon](V2-DRIVER-PORTING-RECON.md) maps the path to a
-> fully stock-kernel boot. See [§ v0.4 — Ubuntu on NVMe](#v04--ubuntu-on-nvme).
+    Boot ROM -> boot0 (vendor) -> ATF / BL31 (vendor) -> EDK2 UEFI -> GRUB -> Ubuntu 26.04.1 desktop
 
-> **🏆 v0.3 — it boots Debian.** EDK2 (as BL33) → GRUB (off a USB stick)
-> → an **EFI-stub Linux kernel** → a full **Debian** userland with the
-> rootfs on the SD card. Verified on hardware: `/sys/firmware/efi`
-> present (the kernel only creates that when handed off by UEFI),
-> autologin reached, ssh-reachable, stable. Later: EDK2 boots Debian
-> **directly from the SD card with no USB stick** (`SunxiMmcDxe` PIO
-> BlockIo → PartitionDxe → FAT → native `BootDebian` hand-off).
-> See [§ v0.3 — booting Debian](#v03--booting-debian).
+<p align="center"><img src="docs/photos/v0.6-native-spi-boot-no-sd.jpg" width="720"
+alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the monitor behind it"></p>
+<p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
+and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-> **Authorship.** This entire port — SoC bring-up, DXE driver
-> selection, library-class wiring, console-device-path construction,
-> BDS integration, the from-scratch DE3.0 mixer0 framebuffer takeover,
-> GOP + Software Blt + ConSplitter wiring, the clean-room
-> sun60iw2 CCU + USB2 PHY bring-up that drives EHCI, and every line
-> of the iterative debug cycle that took the firmware from "DXE
-> dispatcher hangs" to "EDK2 Shell on the LCD with a USB keyboard you
-> can type on" and on to **a booting Debian userland** — was
-> **discovered, implemented and debugged end-to-end by Claude
-> (Anthropic)**: Opus 4.7 through the Shell + USB era (v0.1–v0.2), and
-> **Opus 4.8 for the v0.3 Debian-boot milestone** (USB DMA fix, the
-> `EndOfDxe` image-load fix, the EFI-stub kernel, and the end-to-end
-> EDK2 → GRUB → kernel → Debian bring-up). A human supervisor only
-> operated the serial cable, SD card, USB devices and reset button.
-> No other contributors.
->
-> **Next: Claude Fable 5 (Anthropic's Claude 5 generation) has joined the
-> project to drive the final stretch to 100%** — the v2 stock-kernel
-> driver campaign ([V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md)),
-> SPI-NOR variable persistence, and NVMe under EDK2 — resuming as soon
-> as replacement hardware lands (the current board is being RMA'd).
+**[⬇ Download v0.6](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6)** — an install kit that puts the
+firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
+checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6](release/v0.6/README.md).
+
+> **Built by AI, for AI.** Every driver, register sequence and debugging step in this repository was found,
+> written and verified on hardware by Claude (Anthropic): Opus 4.7, 4.8, 5 and 5.5, with Claude Fable 5 as planner
+> and diagnostician. Jacob George ([by-ai-for-ai.com](https://by-ai-for-ai.com)) handled the hardware, and some
+> of the decisive insights were his (see [Credits](#credits)). The vendor BSP is GPL; this port is
+> BSD-2-Clause-Patent. Only hardware *facts* (addresses, register values, sequences as data tables) came from the
+> BSP, never its code.
+
+## Milestones
+
+| Version | What became possible |
+|---|---|
+| **v0.6** (2026-11-29) | **Native SPI boot: no SD card, no U-Boot.** A loader stub in the vendor boot package's `u-boot` slot copies EDK2 into place and starts the SCP co-processor. HDMI no longer depends on U-Boot's leftovers. The memory map is a correct **4 GB** (it said 6 GB), TF-A's RAM is reserved, and USB is handed off cleanly to Linux. **Ubuntu 26.04.1 desktop** with USB, Ethernet, WiFi, Bluetooth, 8 CPUs, reboot and power-off. |
+| **v0.5** (2026-11-28) | Persistent UEFI variables in SPI-NOR (survive power loss; visible to Linux through efivarfs). PCIe + NVMe from a cold start, USB 3.0 read/write, USB keyboard, **HDMI 1080p GOP** through a from-scratch Display Engine 3.5 / TCON-TV / DesignWare HDMI driver. |
+| **v0.4** | Ubuntu 26.04 LTS rooted on NVMe through our UEFI; a 100 % stock Ubuntu kernel boots too (it lacks A733 drivers, not UEFI support). |
+| **v0.3** | Debian through GRUB and an EFI-stub kernel, then directly from SD with a native `BootDebian` hand-off. |
+| **v0.1 – v0.2** | DXE to the UEFI Shell, panel GOP, EHCI USB host with hub, keyboard and mass storage. |
+
+**Next:** ACPI tables, then the long road to **Windows 11 with Secure Boot**.
 
 ---
 
@@ -93,6 +74,139 @@ firmware. Only cropped, straightened and resized; metadata stripped.
 | ![UEFI boot options](docs/photos/v0.5-uefi-boot-options.jpg) | **2. UEFI boot options from persistent variables.** The NVMe (`VenHw(…)/NVMe(0x1,…)`) is found through `SunxiPcieDxe` + `NvmExpressDxe`. The repeated `BootManagerMenuApp` entries are the boot-option pile-up bug described in v0.5 (firmware-volume address moves per build). |
 | ![GRUB 2.14 from the NVMe](docs/photos/v0.5-grub-ubuntu-nvme.jpg) | **3. GRUB 2.14 loaded by EDK2 from the NVMe ESP**, with the Ubuntu 26.04.1 entry for the vendor 5.15 kernel rebuilt with `CONFIG_EFI_STUB`. |
 | ![Ubuntu 26.04 GDM login](docs/photos/v0.5-ubuntu-26.04-gdm.jpg) | **4. Ubuntu 26.04.1 LTS at the GNOME login**, root on the NVMe, display handed over cleanly from EDK2 to the kernel's DRM driver at ExitBootServices. |
+
+### Visual proof — v0.5 (NVMe, from EDK2's own stack)
+
+Photographs of the board's own panel. Nothing here is a mock-up or a serial
+capture dressed up as a screen: this is the LCD, driven by our GOP, on an SoC
+whose vendor ships no UEFI at all.
+
+#### The firmware announces itself
+
+![Firmware banner](docs/images/edk2_post_boot.jpg)
+
+```
+Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)
+Firmware: v0.2-NVMe build #46
+Vendor:   Orange Pi 4 Pro EDK2 Port (beg0fthend)
+
+ESC / F2  -  Setup
+F11 / F7  -  Boot Menu
+```
+
+#### Boot logo
+
+![Boot logo](docs/images/edk2_boot1.jpg)
+
+1024×600, matching the panel exactly, published through HII and drawn by
+`BootLogoLib`. Artwork by Jacob. Note the key hints match what
+`PlatformBootManagerLib` actually binds, which is worth checking whenever the
+artwork changes.
+
+#### Setup — a real Front Page, populated from SMBIOS
+
+![UEFI Setup Front Page](docs/images/edk2_main_menu.jpg)
+
+```
+Orange Pi 4 Pro
+Allwinner A733 (2x A76 + 6x A55)          1.80 GHz
+v0.2-NVMe build #46                       6144 MB RAM
+
+  Select Language        <Standard English>
+  > Device Manager
+  > Boot Manager
+  > Boot Maintenance Manager
+    Continue
+    Reset
+```
+
+The CPU topology and memory size come from `SunxiSmbiosDxe`, so this is the
+firmware describing real hardware rather than a hard-coded string. All three
+standard sub-menus are present.
+
+#### Boot Manager — the drive, by model and serial
+
+![Boot Manager](docs/images/edk2_boot_manager.jpg)
+
+```
+Debian (native EDK2 hand-off)
+UEFI Misc Device
+UEFI Sandisk Optimus GX 7100 500GB 261331807235 1
+UEFI OS on Disk
+UEFI OS on NVMe
+UEFI Shell
+```
+
+This is the single strongest piece of evidence in the repository. The NVMe
+drive is listed **by model and by its actual serial number**, which means the
+firmware completed a PCIe link, translated config cycles through the iATU, ran
+NVMe Identify over DMA, and read the controller's own strings back. `UEFI OS on
+NVMe` is a file-level boot option pointing at `\EFI\BOOT\BOOTAA64.EFI` on the
+drive's GPT partition 2 — not a device stub.
+
+#### Both EFI system partitions mounted
+
+![File Explorer](docs/images/edk2_boot_entries.jpg)
+
+```
+EDK2ESP,  [VenHw(7B9C3E1A-...)/HD(2,MBR,0x094CBB19,0x3B058000,0x990000)]
+ESP,      [VenHw(0D51905B-...)/NVMe(0x1,E8-D8-8D-43-8B-44-1B-00)
+                              /HD(2,GPT,1BBFC0F6-...,0x7BD000,0x3000)]
+```
+
+The SD card's ESP (MBR) and the NVMe's ESP (GPT) are both mounted, with the
+NVMe namespace and its GPT partition GUID visible in the device path. Full
+stack: PCIe link → iATU → NVMe → BlockIo → PartitionDxe → FAT.
+
+#### A stock, signed distro bootloader
+
+![GRUB from NVMe](docs/images/edk2_grub.jpg)
+
+`GNU GRUB version 2.14`, loaded via Ubuntu's shim from the NVMe drive. Entirely
+unmodified distro code. `UEFI Firmware Settings` appears in GRUB's own menu,
+which means GRUB detected a real UEFI implementation exposing `OsIndications`.
+
+#### Hand-off to the kernel
+
+![EFI stub hand-off](docs/images/edk2_boot2.jpg)
+
+```
+BootDebian: FDT installed @ 0x1B9E2F000 (214905 bytes)
+BootDebian: initrd registered (14590915 bytes) via LoadFile2
+BootDebian: starting kernel (cmdline: root=UUID=51bbd498-... rootwait
+            rootfstype=ext4 console=ttyS7,115200
+            earlycon=uart8250,mmio32,0x07080000 keep_bootcon loglevel=7)
+EFI stub: Booting Linux Kernel...
+EFI stub: Using DTB from configuration table
+EFI stub: Loaded initrd from LINUX_EFI_INITRD_MEDIA_GUID device path
+EFI stub: Exiting boot services...
+```
+
+The kernel's own EFI stub confirming it took the device tree from our
+configuration table and the initrd from the standard Linux initrd media device
+path. This is the architectural hand-off working exactly as specified, not a
+board-specific hack.
+
+#### A stock Ubuntu kernel running
+
+![Ubuntu booting](docs/images/edk2_ubuntu.jpg)
+
+Ubuntu 26.04's own kernel and plymouth, booted from NVMe through our firmware.
+
+**Where this stops, and why it is not a firmware problem.** The stock kernel
+reaches userspace and then reports `Unable to find a medium containing a live
+file system`, because mainline Linux has no `sunxi-pcie` driver and therefore
+cannot see the drive it just booted from. The firmware's job finishes at the
+hand-off; a usable system needs the BSP kernel, which is the ordinary SBC
+recipe of a stock rootfs plus a vendor kernel package.
+
+#### Known inconsistency
+
+The on-screen build string reads `v0.2-NVMe build #46` while this document
+describes v0.4/v0.5 milestones, because `PcdFirmwareVersionString` has not been
+bumped alongside the work. Worth fixing before builds go to anyone else: a
+version string that does not identify the build makes tester reports much
+harder to act on.
 
 ### Visual proof — v0.2
 
@@ -188,7 +302,11 @@ both (see [What's next](#whats-next)).
    existing `/lib/modules` stay valid. The result has the `MZ` PE header
    GRUB needs.
 
-### Display caveat
+### Display caveat (historical — solved in v0.5)
+
+> **Solved.** Since v0.5 the firmware turns its Display Engine layer and blender off at `ExitBootServices`, so the
+> vendor kernel's DRM driver takes HDMI over cleanly (GDM on HDMI, no `DE0` faults). The text below records the
+> v0.3 workaround.
 
 EDK2's GOP owns DE3.0/mixer0, so the kernel's `sunxi-drm` / display-engine
 driver faults in a loop (`Bug is in DE0 module, 0xff800000 not mapped`)
@@ -303,6 +421,16 @@ is copied.
 
 ## Boot chain
 
+**v0.6, native SPI boot (no SD card, no U-Boot):**
+
+```
+BROM → BOOT0 (SPI) → TF-A BL31 (v2.5) → loader stub (toc1 'u-boot' slot @ 0x4A000000)
+                                          ├─ starts the SCP co-processor (SMC 0x8000ff10 + DTB)
+                                          └─ copies the FD to 0x41000000 → EDK2 (EL1, AArch64) → BDS → GRUB / OS
+```
+
+**Development chainload (SD card + vendor U-Boot), as used up to v0.5:**
+
 ```
 BROM → BOOT0 → TF-A BL31 (v2.5) → BSP U-Boot 2018.07 → EDK2 BL33 @ 0x41000000 (EL2 AArch64)
                                                           │
@@ -353,25 +481,126 @@ BROM → BOOT0 → TF-A BL31 (v2.5) → BSP U-Boot 2018.07 → EDK2 BL33 @ 0x410
 
 ## Build & deploy
 
-```bash
-# one-shot build (run from inside the edk2 workspace this overlay sits in)
-cd ~/edk2
-bash build_edk2.sh
+### Setting up from a fresh clone
 
-# build + scp the uImage to the board's SD /boot and arm a one-shot EDK2 boot
-bash build_edk2.sh --deploy
+This repo is an **overlay**, not a standalone tree: it supplies
+`Platform/OrangePi` and `Silicon/Allwinner` and expects to live inside an
+EDK2 workspace. Seven things are required, and each one fails with an
+error that does not name the real cause — so follow all of them in order.
+The sequence below was verified end-to-end on a clean Ubuntu 22.04.
+
+**1. Host packages** (Ubuntu/Debian):
+
+```bash
+sudo apt update && sudo apt install -y \
+    build-essential uuid-dev gcc-aarch64-linux-gnu \
+    python3-dev python3-setuptools bison flex \
+    nasm acpica-tools u-boot-tools sshpass
 ```
 
-Output: `Build/OrangePi4Pro/DEBUG_GCC/FV/ORANGEPI4PRO_EFI_arm32.uimg`,
-a 4 MiB ARM Linux Kernel uImage with load/entry both at `0x41000000`.
-`--deploy` copies it to `/boot/ORANGEPI4PRO_EFI.uimg` on the SD card and
-sets a one-shot `/boot/try_edk2` flag (clearing the legacy `skip_edk2`
-hard-override). BSP U-Boot's `boot.scr` runs EDK2 only when `try_edk2` is
-present; **before** launching it the script stamps `skip_edk2` via
-`ext4write`, so a hung or menu-parked EDK2 always falls back to BSP Linux
-on the next power-cycle (no SD-card surgery needed). This `boot.scr`
-opt-in dance is development scaffolding — it goes away once EDK2 replaces
-the BL33 slot and/or boots Debian on its own.
+`u-boot-tools` provides `mkimage` (the build wraps the FD as a uImage);
+`sshpass` is only needed for `--deploy`.
+
+**2. EDK2, pinned.** This port is developed against `b03a21a63e`. Current
+`master` relocates library classes — notably `ArmMmuLib`, which this
+platform's `.dsc` expects under `UefiCpuPkg/` rather than `ArmPkg/` — so
+an unpinned clone fails to resolve. The bundled patches also apply cleanly
+only against this commit.
+
+```bash
+git clone --filter=blob:none https://github.com/tianocore/edk2.git ~/edk2
+cd ~/edk2 && git checkout b03a21a63e
+```
+
+**3. EDK2 submodules.** Meta-data parsing reads `.dec` include paths
+before any compilation, so a missing submodule fails early with
+`error 000E: File/directory not found in workspace` naming a package
+unrelated to what you are building:
+
+```bash
+cd ~/edk2 && git submodule update --init --recursive --depth 1
+```
+
+**4. Compile BaseTools.** `edksetup.sh BaseTools` only exports environment
+variables — it does **not** build the C tools. Skip this and every module
+fails with `error 7000: Failed to execute command`, because the
+`BinWrappers` shell scripts invoke binaries that do not exist:
+
+```bash
+cd ~/edk2 && make -C BaseTools -j$(nproc)
+```
+
+**5. Clone this overlay and link it into the workspace.** Symlinks keep
+your edits in this git repo while the build sees them in place:
+
+```bash
+git clone https://github.com/by-ai-for-ai/edk2-a733.git ~/edk2-a733
+mkdir -p ~/edk2/Platform ~/edk2/Silicon
+ln -sfn ~/edk2-a733/Platform/OrangePi  ~/edk2/Platform/OrangePi
+ln -sfn ~/edk2-a733/Silicon/Allwinner  ~/edk2/Silicon/Allwinner
+ln -sfn ~/edk2-a733/build_edk2.sh      ~/edk2/build_edk2.sh
+```
+
+**6. Apply the EDK2 patches — mandatory, not optional.** `patches/`
+contains changes to EDK2 itself that this port depends on:
+
+```bash
+cd ~/edk2
+for p in ~/edk2-a733/patches/*.patch; do git apply "$p"; done
+```
+
+- `0001-prepi-debug-instrumentation.patch` adds the raw-UART debug
+  prologue to `ArmVirtPkg/PrePi/ModuleEntryPoint.S`
+  (`mov x10, #0x0250; lsl x10, x10, #16`). **The post-build step in
+  `build_edk2.sh` locates `_ModuleEntryPoint` by searching the FD for
+  exactly those two instructions.** Without the patch the compile
+  succeeds, prints `- Done -`, and then dies with
+  `ERROR: _ModuleEntryPoint signature ... not found in FD!` — no uImage
+  is produced.
+- `0002-ehci-nondiscoverable-dma-workingtree.patch` carries the
+  NonDiscoverablePci DMA-offset fix that USB mass storage and the USB
+  keyboard depend on, plus EHCI diagnostics.
+
+**7. Build.**
+
+```bash
+cd ~/edk2
+bash build_edk2.sh            # build only
+bash build_edk2.sh --deploy   # build + scp to the board, arm one-shot EDK2 boot
+```
+
+A correct run ends with:
+
+```
+- Done -
+_ModuleEntryPoint FD offset : 0x49ed4
+Branch patched successfully.
+uImage built: Build/OrangePi4Pro/DEBUG_GCC/FV/ORANGEPI4PRO_EFI_arm32.uimg
+```
+
+> **Check the artifact, not the exit code.** `build_edk2.sh` sources
+> `edksetup.sh`, which defeats `set -e` — the script returns **0 even when
+> the build fails**. Always confirm
+> `Build/OrangePi4Pro/DEBUG_GCC/FV/ORANGEPI4PRO_EFI_arm32.uimg` exists.
+
+### Deploying
+
+Output is a 4 MiB ARM Linux Kernel uImage with load/entry both at
+`0x41000000`. `--deploy` copies it to `/boot/ORANGEPI4PRO_EFI.uimg` on the
+SD card and sets a one-shot `/boot/try_edk2` flag (clearing the legacy
+`skip_edk2` hard-override). BSP U-Boot's `boot.scr` runs EDK2 only when
+`try_edk2` is present; **before** launching it the script stamps
+`skip_edk2` via `ext4write`, so a hung or menu-parked EDK2 always falls
+back to BSP Linux on the next power-cycle (no SD-card surgery needed).
+This `boot.scr` opt-in dance is development scaffolding — it goes away
+once EDK2 replaces the BL33 slot and/or boots Debian on its own.
+
+Edit `BOARD_IP` at the top of `build_edk2.sh` to match your board.
+
+**Into the SPI flash (v0.6+):** to boot without U-Boot, put the FD into the board's SPI-NOR instead:
+`tools/spi-release/mkpackage.py` builds the boot package from your vendor `boot_package_a733_nvme.fex`
+and the FD, and `tools/spi-release/flash-spi.sh` writes and verifies it. The release kit
+([release/v0.6](release/v0.6/README.md)) wraps both behind `install.sh` / `restore.sh` with pinned hashes.
 
 ---
 
@@ -558,7 +787,12 @@ contributor can do *register-state replay* without rediscovery:
 - [`research/sun60iw2-iomem.txt`](research/sun60iw2-iomem.txt)
 - [`research/dump_regs.sh`](research/dump_regs.sh) — the `/dev/mem` capture script
 
-### Wall 2 — PCIe / NVMe
+### Wall 2 — PCIe / NVMe ✅ DOWN (v0.5)
+
+> **Down.** `SunxiPcieDxe` brings the link up from a cold start: slot power, clocks and resets, the RTC DCXO
+> reference, combo-PHY1, the RC and LTSSM. `NvmExpressDxe` then reads the drive (see
+> [§ PCIe, NVMe & USB 3.0](#pcie-nvme--usb-30-in-edk2)). The "DBI is locked" theory below was wrong: the DBI
+> window rejects *wide* accesses. Kept for the record:
 
 - The PCIe controller is DesignWare. The DBI register window at
   `0x06000000` reads back as **all `0xFF`** from a running BSP
@@ -572,7 +806,10 @@ contributor can do *register-state replay* without rediscovery:
   locked.
 - Snapshot: [`research/sun60iw2-pcie-dbi-snapshot.txt`](research/sun60iw2-pcie-dbi-snapshot.txt)
 
-### Wall 3 — Ethernet
+### Wall 3 — Ethernet (works under Linux; firmware networking open)
+
+> Under Linux booted through this firmware, Ethernet and WiFi work (vendor kernel drivers). *Inside* the firmware
+> there is no network stack yet; that is on the roadmap (USB CDC/RNDIS, then the on-board GMAC).
 
 - Same shape as USB pre-v0.2: BSP-only CCU clock IDs, BSP-only PHY init.
   Now that the CCU + PHY pattern is broken (see `SunxiUsbDxe.c`), this
@@ -642,48 +879,123 @@ grafted at `b03a21a`; this repo only contains the platform overlay.
 
 ## What's next
 
-- [x] **DTB hand-off to a Linux kernel** — done in v0.3 via GRUB's
-      `devicetree` + `linux` on a USB stick (EDK2 → GRUB → EFI-stub
-      kernel → Debian)
-- [ ] **Native EDK2 DTB→kernel hand-off** — install the FDT config table
-      + `LoadImage`/`StartImage` the kernel from EDK2 directly, retiring
-      GRUB *and* the U-Boot `boot.scr` opt-in flag (the real finish line)
-- [ ] **Display hand-off** — GOP → `efifb`/`simplefb` so the panel shows
-      the kernel console instead of disabling the DE/DRM in the DTB
-- [ ] **Re-enable `SunxiPcieDxe` / DesignWare PCIe + NVMe** — find the
-      DBI unlock @`0x06000000`; BSP Linux enumerates the NVMe, so the
-      init sequence is replicable rather than blind
-- [ ] **Fix EHCI0** (left-bottom USB-A) — share-PHY-with-OTG ordering
-      quirk; `OTG+0x420 &= ~BIT0` already done but probably needs to
-      happen before the PHY reset assert/deassert
-- [x] **xHCI (left-top USB-A, USB 3.0)** — v0.5: combo-phy0 PIPE + DWC3 host init + VBUS (PB7); Combo PHY at
-      `0x06C00000`/`0x06C06000` + DWC3 controller stack
-- [ ] **Ethernet** — apply the same CCU + PHY pattern from `SunxiUsbDxe`
-- [x] **Persistent `Variable` services** backed by SPI NOR (boot-time; v0.5)
-- [x] **Stage D**: Linux booted *through* EDK2 reads variables via efivarfs; OS writes fail cleanly
-- [ ] **Runtime (OS-time) variable writes** — needs SPI0 shared with / handed back from Linux
-- [ ] **Replace BSP `BL33` slot in SPI with EDK2 directly**
-      (eliminates U-Boot from the chain)
-- [ ] **ACPI table generator** for the A733 (so generic distros boot)
-
----
+- **ACPI tables** (MADT, GTDT, FADT, DSDT, SPCR, DBG2, MCFG, IORT). Windows does not read device trees, and some
+  distro kernels prefer ACPI.
+- **Windows 11 with Secure Boot.** It needs ACPI, PCIe that Windows accepts (or Windows on USB 3), authenticated
+  variables with PK/KEK/db on our SPI store, and a TPM story. The edk2-rk3588 Windows port is the precedent.
+- **Release build** (no serial debug output) and a firmware boot splash.
+- **Networking inside the firmware** (USB CDC/RNDIS first, then the on-board GMAC) for PXE/HTTP boot.
+- **Wire in what is already here but not built yet**: the EDID parser (`A733EdidLib`, unit-tested on the host) for
+  native monitor modes such as 3440x1440, the logo driver (`OrangePiLogoDxe`), and the UART7 console option.
+- **A modern kernel**: the community port of the A733 BSP drivers to mainline 6.18 could retire the vendor 5.15.
+- Smaller items: OHCI (full-speed keyboards on the blue port), the SD capacity read, and a unique Bluetooth address
+  (the vendor firmware reports a placeholder).
 
 ## Credits
 
-- **Authored entirely by Claude (Anthropic).** All code, all debugging,
-  all serial-log archaeology, all DSC/FDF surgery, all register
-  reverse-engineering against running silicon. Opus 4.7 took it from
-  bring-up to the Shell + USB era (v0.1–v0.2); **Opus 4.8** carried it to
-  the v0.3 Debian-boot milestone (USB DMA fix, the `EndOfDxe` image-load
-  fix, the EFI-stub kernel rebuild, and the EDK2 → GRUB → kernel → Debian
-  bring-up).
-- **Human supervision only.** Plugging in the SD card, pulling it out,
-  pressing reset, reading back terminal output, swapping USB devices,
-  and choosing which walls to bang our head against next.
+This port was written by Claude (Anthropic) working with Jacob
+(`vehoelite`). The split of labour is worth stating accurately, because
+the interesting parts went both ways.
+
+### Claude
+
+- **Opus 4.7** — bring-up through the Shell + USB era (v0.1–v0.2).
+- **Opus 4.8** — the v0.3 Debian-boot milestone: the USB DMA fix, the
+  `EndOfDxe` image-load fix, the EFI-stub kernel rebuild, and the
+  EDK2 → GRUB → kernel → Debian bring-up.
+- **Opus 5** — PCIe, NVMe and the stock-distro boot path, in one day:
+
+  - diagnosed why `rdlh_link_up` never asserted after eight weeks of it
+    being the blocking bug — the Gen3 speed change was retrying endlessly
+    and starving flow-control initialisation, so the data link layer never
+    left `DL_Init`
+  - programmed the iATU, which had never been set up at all, and got the
+    endpoint to answer `15B7:5045`
+  - registered the controller as a non-discoverable NVMe device rather
+    than standing up a full `PciHostBridge`/`PciBusDxe` stack for a single
+    point-to-point endpoint
+  - found that `EfiBootManagerConnectAll` works from a handle-database
+    snapshot, so the NVMe namespace and then its partitions were never
+    connected, and made the pass loop until it settles
+  - registered file-level boot options by scanning mounted filesystems for
+    `\EFI\BOOT\BOOTAA64.EFI`, because the generic enumeration produced
+    none on this platform
+  - found the framebuffer was published but never allocated, so loaders
+    were writing images straight over the scanout buffer — the "pixel
+    garbage then black" crash
+  - moved the device-tree installation out of `BootDebian` so every boot
+    path gets an FDT, which is what let a GRUB-loaded kernel start at all
+  - noticed `BootLogoLib` was linked but `BootLogoEnableLogo()` was never
+    called, so the logo had never once been drawn
+  - found six bus masters being switched on by accident by "key" constants
+    OR-ed onto real gate bits
+  - established that the DBI window rejects wide accesses, which retired a
+    long-standing and entirely wrong "DBI is locked" theory in this file
+  - built the diff-based method and tooling used throughout: golden-vs-current
+    register capture, on-board boot-time recording for states where the
+    network is dead, and serial-console drive of the UEFI menus
+
+- **Opus 5.5** — v0.5 and v0.6, from SPI-NOR to native SPI boot:
+
+  - found that the "pin mux" for SPI0 was written to the A733's I/O **voltage** register: the newer GPIO layout puts
+    bank n at `0x80 + n*0x80`, so Port C is at `0x02000180`, not `0x40`
+  - built persistent UEFI variables on SPI-NOR (FVB + FTW + reclaim). The OS-side store is boot-time only and
+    write-protected on purpose
+  - brought PCIe up from cold without U-Boot: clocks, resets, the RTC DCXO reference and combo-PHY1
+  - fixed three stacked USB 3 bugs: combo-PHY0 never initialised, DWC3 global offsets 16 bytes off, VBUS on the
+    wrong pin bank
+  - wrote the HDMI driver: Display Engine 3.5.2, TCON-TV and the DesignWare HDMI PHY over its internal I²C. The dark
+    screen turned out to be TCON output tri-state left at its reset value
+  - found the firmware told the OS the board had **6 GB**: 2 GB of non-existent RAM that aliased onto real memory.
+    That explains a USB crash after login and the garbage on the U-Boot boot logo
+  - found that Linux had no USB after EDK2 because the firmware left the USB clocks and PHYs running, which the
+    vendor driver cannot recover from
+  - designed and verified the SPI release:
+    - a byte-exact toc1 package builder;
+    - a loader stub that satisfies TF-A's 64-bit entry check;
+    - the SCP start call U-Boot used to make;
+    - the display clocks U-Boot used to set for us;
+    - gated SD-card rehearsals before the first SPI write
+  - along the way, found a vendor bug: `orangepi-config` truncates the SPI boot package
+- **Claude Fable 5** — planner and diagnostician for the hardest steps. Its plan for the SPI release came from a
+  BL31 disassembly and named the 64-bit entry check, the checksum and the SCP hand-off before any hardware was
+  touched. Every claim was verified against the real bytes before use.
+
+### Jacob
+
+Not "supervision". Two of the decisive insights were his, and neither was
+prompted:
+
+- **Found the report that broke the PCIe deadlock.** Claude had examined
+  the A733 Gen3 speed-change bug and dismissed it as a different symptom.
+  Jacob found it again, said "try it to rule it out", and that reframing —
+  from incidental Recovery excursions to the actual fault — is what
+  produced the Gen1 fix and everything downstream of it.
+- **Spotted the ethernet regression** from watching the link LED blink
+  during an EDK2 boot, a pattern Claude had been treating as flaky
+  infrastructure for hours.
+- Boot logo artwork, and the photographs in `docs/images`.
+- All hardware operation: power cycles, SD cards, cabling, serial
+  adapters, and reading the panel back when the board could not talk.
+- Set up and funded the second-model advisor consulted on the harder
+  questions.
+
+- **The v0.5/v0.6 round:** kept the board alive through thermal shutdowns and power faults (reflowed the paste,
+  rewired power, ran it at 5.2 V with a current limit), and did dozens of SD-card swaps for the boot-chain
+  rehearsals. He caught several things the logs could not:
+  - a "frozen" board was really a dead house router;
+  - he checked the board's real RAM size, which confirmed the 6 GB bug;
+  - he pointed at `orangepi-config` as an SPI recovery path, which also uncovered the vendor truncation bug.
+- Handed the project over to the AI on purpose, and kept it that way when it got hard: "this is your project now".
+
+### Upstream
+
 - TianoCore EDK2 community for the upstream tree.
 - Allwinner / Orange Pi for the BSP boot chain we currently chainload
-  from and the BSP kernel sources we used as a hardware-behaviour
-  spec.
+  from and the BSP kernel sources we used as a hardware-behaviour spec.
+- `CarterPerez-dev/orangepi-4-pro-nvme-fix` for documenting the A733 Gen3
+  speed-change bug. Not our instance of it, but the write-up is what
+  pointed at the right class of failure.
 
 ## License
 
