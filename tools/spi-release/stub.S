@@ -10,7 +10,7 @@
  *   1. prints "EDK2-STUB" on UART0 (0x02500000) as a progress marker,
  *   2. copies the unmodified EDK2 FD from item + 0x10000 to 0x41000000
  *      (the address the FD is built and validated for),
- *   3. jumps there with x0..x3 exactly as it received them.
+ *   3. jumps there with x0..x3 = 0 (no DTB; EDK2 uses its own memory map).
  * MMU and caches are off on entry from BL31, so a plain copy followed by an
  * I-cache invalidate is enough.
  *
@@ -88,10 +88,16 @@ _start:
         mov     w11, #'J'
         str     w11, [x9]
 
-        mov     x0, x19
-        mov     x1, x20
-        mov     x2, x21
-        mov     x3, x22
+        /*
+         * Without U-Boot nothing passes a DTB: boot0/BL31 leave x0 undefined.
+         * x0 = 0 makes EDK2's PrePi skip the DTB (FdtCheckHeader fails) and
+         * use its built-in memory PCDs. EDK2 never needs U-Boot's DTB: GRUB
+         * loads the OS device tree itself.
+         */
+        mov     x0, xzr
+        mov     x1, xzr
+        mov     x2, xzr
+        mov     x3, xzr
         ldr     x9, =0x41000000
         br      x9
 

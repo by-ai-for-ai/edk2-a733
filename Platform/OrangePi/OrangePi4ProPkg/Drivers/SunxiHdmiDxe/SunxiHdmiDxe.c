@@ -192,10 +192,19 @@ DeStage2 (
   mFb = PcdGet64 (PcdSunxiFramebufferBase);
 
   // DE clocks: PLL_DE 600 MHz (live 0xfd113100), DE clock + bus gate/reset.
-  MmioOr32 (CCU + 0x02e0, BIT31 | BIT30 | BIT29);
+  // Program the factors explicitly: with vendor U-Boot they were already set,
+  // but booted straight from boot0/ATF the PLL sits at its reset factors
+  // (seen 0xF1125600: N=0x56, output gate b27 off) and the DE never clocks.
+  // Order: factors with the output gate off -> enable/LDO/lock-enable ->
+  // wait for lock (b28, RO) -> output gate on.
+  MmioWrite32 (CCU + 0x02e0, (0xFD113100 & ~(UINT32)(BIT28 | BIT27)));
   Lock = Wait32 (CCU + 0x02e0, BIT28, BIT28, 1000, 10);
+  MmioOr32 (CCU + 0x02e0, BIT27);
   MmioWrite32 (CCU + 0x0a00, 0x80000000);
   MmioOr32 (CCU + 0x0a04, 0x00010001);
+  // RST_BUS_DE_SY (DE "system" block, DT rst_bus_de_sys): U-Boot released it;
+  // held in reset, the first DE_TOP access hangs the bus.
+  MmioOr32 (CCU + 0x0a74, BIT16);
   DEBUG ((DEBUG_ERROR, "HDMI: DE PLL lock=%u pll=%08x de=%08x bgr=%08x fb=%lx\n",
           Lock, MmioRead32 (CCU + 0x2e0), MmioRead32 (CCU + 0xa00), MmioRead32 (CCU + 0xa04), mFb));
 
@@ -283,6 +292,20 @@ SunxiHdmiDxeEntry (
   MmioOr32 (CCU + 0x168c, BIT0 | BIT16 | BIT17 | BIT18); // bus-hdmi-tv + MAIN/SUB/HDCP resets released
   MmioWrite32 (CCU + 0x1694, 0x80000000);          // hdcp-esm
   MmioOr32 (CCU + 0x1604, BIT0 | BIT16);           // bus-tcon-tv0 + reset
+  //
+  // TCON-TOP1 ("vo1@5510000") bus clock and resets. Vendor U-Boot always left
+  // these on, so the driver worked without them - until EDK2 booted straight
+  // from boot0/ATF (SPI release): TCON_TOP1 writes were then ignored and the
+  // next access hung the bus. From the DT node: clocks CLK_DPSS_TOP1 (0x16CC
+  // bit0) + CLK_VID_OUT1_AHB_GATE (0x05C0 bit4, already set by SunxiUsbDxe),
+  // resets RST_BUS_DPSS_TOP1 (0x16CC bit16) + RST_BUS_VIDEO_OUT1 (0x16EC bit16).
+  //
+  MmioOr32 (CCU + 0x16CC, BIT0 | BIT16);           // dpss-top1 gate + reset released
+  MmioOr32 (CCU + 0x16EC, BIT16);                  // video-out1 reset released
+  MmioOr32 (CCU + 0x16E4, BIT16);                  // video-out0 reset released (vendor path: 0x00010000)
+  // hdmi-sfr: the DesignWare controller's register-interface clock ("clk_hdmi_24M",
+  // parent sys24M). Without it the first DW register access hangs the bus.
+  MmioWrite32 (CCU + 0x1690, 0x80000000);
   MmioOr32 (RTC_CCU + 0x14, BIT17);                // live: set only while display is on
   // 3. HDMI resistor calibration source (hdmi_resistor_select = 1).
   MmioOr32 (SYSCFG + 0x160, BIT12);
