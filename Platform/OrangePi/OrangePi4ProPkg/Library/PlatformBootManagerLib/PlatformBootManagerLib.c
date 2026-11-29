@@ -838,6 +838,34 @@ PlatformBootManagerAfterConsole (
     //
     KeyStatus = EfiBootManagerGetBootManagerMenu (&BootMenu);
     if (!EFI_ERROR (KeyStatus)) {
+      //
+      // EfiBootManagerGetBootManagerMenu only recognises an option whose
+      // MemoryMapped(FV) path still resolves, so every build (new FV
+      // address) added another "BootManagerMenuApp". Keep the option it
+      // just returned and drop every other copy of the same FV file.
+      //
+      EFI_GUID  *MenuGuid = FvFileGuidOf (BootMenu.FilePath);
+      if (MenuGuid != NULL) {
+        EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+        UINTN                         Count;
+        UINTN                         I;
+        UINTN                         Removed = 0;
+        EFI_GUID                      *G;
+
+        Opts = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+        for (I = 0; I < Count; I++) {
+          G = FvFileGuidOf (Opts[I].FilePath);
+          if ((G != NULL) && CompareGuid (G, MenuGuid) &&
+              (Opts[I].OptionNumber != BootMenu.OptionNumber))
+          {
+            EfiBootManagerDeleteLoadOptionVariable (Opts[I].OptionNumber, LoadOptionTypeBoot);
+            Removed++;
+          }
+        }
+        EfiBootManagerFreeLoadOptions (Opts, Count);
+        DEBUG ((DEBUG_ERROR, "BootMgr: kept Boot%04x BootManagerMenuApp, removed %u stale copies\n",
+                (UINT32)BootMenu.OptionNumber, (UINT32)Removed));
+      }
       F7.ScanCode     = SCAN_F7;
       F7.UnicodeChar  = CHAR_NULL;
       F11.ScanCode    = SCAN_F11;

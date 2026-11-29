@@ -35,3 +35,27 @@ ln -sf /etc/systemd/system/a733-board-init.service $R/etc/systemd/system/sysinit
 printf 'aic8800_fdrv\naic8800_btlpm\n' > $R/etc/modules-load.d/aic8800.conf
 ls -l $R/etc/systemd/system/sysinit.target.wants/a733-board-init.service $R/usr/local/sbin/a733-board-init $R/etc/modules-load.d/aic8800.conf
 sync; umount $R; echo WRITTEN
+
+# ---- Bluetooth (AIC8800 on ttyS1), as vendor Debian does it --------------
+# Needs the vendor hciattach_opi (only libc) copied from the Orange Pi Debian.
+R=/mnt/u; mount /dev/nvme0n1p2 $R
+install -m 755 /usr/bin/hciattach_opi $R/usr/local/bin/hciattach_opi
+cat > $R/etc/systemd/system/a733-bluetooth.service <<'S'
+[Unit]
+Description=Orange Pi 4 Pro Bluetooth (AIC8800 on ttyS1) - same as vendor Debian
+After=a733-board-init.service systemd-modules-load.service
+Before=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c "for i in $(seq 1 30); do [ -e /proc/bluetooth/sleep/btwrite ] && break; sleep 1; done; echo 1 > /proc/bluetooth/sleep/btwrite"
+ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+S
+ln -sf /etc/systemd/system/a733-bluetooth.service $R/etc/systemd/system/multi-user.target.wants/a733-bluetooth.service
+sync; umount $R; echo BT-WRITTEN
