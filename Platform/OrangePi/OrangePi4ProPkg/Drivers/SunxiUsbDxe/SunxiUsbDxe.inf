@@ -36,3 +36,6 @@
 
 [Depex]
   TRUE
+
+[Guids]
+  gEfiEventExitBootServicesGuid

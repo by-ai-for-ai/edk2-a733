@@ -73,11 +73,11 @@ ArmPlatformInitialize (
 // Virtual memory map passed to ArmConfigureMmu() in SEC.
 // ---------------------------------------------------------------------------
 ARM_MEMORY_REGION_DESCRIPTOR  gVirtualMemoryTable[] = {
-  // DRAM (cached, normal memory) — 6 GB on Orange Pi 4 Pro
+  // DRAM (cached, normal memory) — 4 GB on this Orange Pi 4 Pro (boot0: 4096 M)
   {
     .PhysicalBase = A733_DRAM_BASE,
     .VirtualBase  = A733_DRAM_BASE,
-    .Length       = 0x180000000UL,                // 6 GB (matches PcdSystemMemorySize)
+    .Length       = 0x100000000UL,                // 4 GB (matches PcdSystemMemorySize)
     .Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
   },
   // Device registers (UART, GIC, CCU, PIO …)

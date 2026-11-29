@@ -209,7 +209,7 @@
   # TODO: adjust upper bound for your RAM variant (4/6/8/12 GB).
   #
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x40000000
-  gArmTokenSpaceGuid.PcdSystemMemorySize|0x180000000      # default 6 GB
+  gArmTokenSpaceGuid.PcdSystemMemorySize|0x100000000      # 4 GB: boot0 DRAM training reports "Actual DRAM SIZE =4096 M" (6 GB was a guess - RAM above 0x140000000 does not exist and aliases)
 
   #
   # Debug output level

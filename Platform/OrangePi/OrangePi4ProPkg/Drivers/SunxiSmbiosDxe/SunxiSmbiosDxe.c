@@ -12,7 +12,7 @@
     Type 3  Chassis
     Type 4  Processor (A733, 8 cores, octa-core ARMv8.2-A)
     Type 7  Cache (L1/L2 placeholder)
-    Type 16 Physical Memory Array (single 6 GB array)
+    Type 16 Physical Memory Array (single 4 GB array)
     Type 17 Memory Device          (single LPDDR4X stick)
     Type 19 Memory Array Mapped Address
     Type 32 System Boot Information
@@ -31,7 +31,7 @@
 #include <Library/PcdLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
-#define A733_MEMORY_SIZE_MB  (6 * 1024)   // 6 GB
+#define A733_MEMORY_SIZE_MB  (4 * 1024)   // 4 GB (boot0 DRAM training)
 
 //
 // Helper: append one SMBIOS record. Each record is a fixed structure
@@ -299,7 +299,7 @@ SunxiSmbiosEntryPoint (
   }
 
   //
-  // Type 16 - Physical Memory Array (single 6 GB LPDDR4X bank)
+  // Type 16 - Physical Memory Array (single 4 GB LPDDR5 bank)
   //
   {
     SMBIOS_TABLE_TYPE16  Type16;
@@ -354,7 +354,7 @@ SunxiSmbiosEntryPoint (
 
   //
   // Type 19 - Memory Array Mapped Address
-  // PcdSystemMemoryBase = 0x40000000, Size = 0x180000000 (6 GB).
+  // PcdSystemMemoryBase = 0x40000000, Size = 0x100000000 (4 GB).
   //
   {
     SMBIOS_TABLE_TYPE19  Type19;

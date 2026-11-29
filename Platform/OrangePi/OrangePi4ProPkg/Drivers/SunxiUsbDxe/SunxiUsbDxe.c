@@ -32,6 +32,7 @@
 #include <Library/IoLib.h>
 #include <Library/TimerLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
+#include <Guid/EventGroup.h>
 
 //
 // CCU - Allwinner A733 (sun60iw2) Clock Control Unit
@@ -872,6 +873,47 @@ Dwc3HostInit (
   return ((MmioRead32 (Op) & BIT1) == 0) && ((MmioRead32 (Op + 4) & BIT11) == 0);
 }
 
+//
+// OS hand-off. The vendor kernel's USB drivers (sunxi-ehci/ohci, dwc3 + the
+// combo-phy0 driver) expect to start from the state the vendor U-Boot leaves:
+// USB clocks gated, controllers and PHYs held in reset. That is what this
+// driver logs at entry (CCU 0x1300..0x135C = 0, 0x1340 = 0x80000000). Left
+// running, Linux timed out bringing them up ("xhci-hcd: can't setup: -110",
+// EHCI1 never saw the on-board hub) - USB worked under U-Boot, not under EDK2.
+//
+// Runs at TPL_CALLBACK, i.e. AFTER XhciDxe/EhciDxe's own TPL_NOTIFY
+// ExitBootServices handlers have halted and reset their controllers.
+// Only USB-private registers are touched: the shared SERDES clock/reset
+// (0x13C0/0x13C4, used by PCIe), SYSCFG rescal (HDMI), the bus gates and the
+// power domains are left as they are. No prints / allocation (EBS context).
+//
+STATIC EFI_EVENT  mUsbExitBsEvent;
+
+STATIC
+VOID
+EFIAPI
+SunxiUsbOnExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  // combo-phy0 (USB 3): hold PHY/PIPE/DP links in reset, stop the PLL clock,
+  // while its bus clocks are still running.
+  MmioAnd32 (C0_LINK_CTRL0, ~(UINT32)(BIT8 | BIT4 | BIT0));
+  MmioAnd32 (C0_LINK_CTRL3, ~(UINT32)(BIT0 | (0x3FU << 4)));
+  // USB3.1 subsystem: ACLK/HCLK off, USB2P0 PHY back in reset.
+  MmioAnd32 (SUBSYS_USB3P1_BGR, ~(UINT32)(BIT17 | BIT16 | BIT4));
+  // CCU, reverse order of SunxiUsbCcuInit: resets asserted, gates off.
+  MmioWrite32 (A733_CCU_BASE + CCU_USB2_RST_REG,       0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB2_MF_REG,        0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB2_SUSPEND_REG,   0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB2_U2_REF_REG,    0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB1_GATE_RST_REG,  0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB1_CLK_REG,       0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB0_GATE_RST_REG,  0x00000000);
+  MmioWrite32 (A733_CCU_BASE + CCU_USB_CLK_REG,        0x00000000);
+}
+
 EFI_STATUS
 EFIAPI
 SunxiUsbDxeEntry (
@@ -987,6 +1029,11 @@ SunxiUsbDxeEntry (
   // and low-speed devices like keyboards land here in Linux).
   // The Razer keyboard on this board is a full-speed device on
   // OHCI0 - it will not enumerate under UEFI without an OHCI driver.
+
+  Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_CALLBACK,
+                               SunxiUsbOnExitBootServices, NULL,
+                               &gEfiEventExitBootServicesGuid, &mUsbExitBsEvent);
+  DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: OS hand-off (USB back to reset) armed: %r\n", Status));
 
   return EFI_SUCCESS;
 }
