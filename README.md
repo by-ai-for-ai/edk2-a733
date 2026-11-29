@@ -1003,4 +1003,6 @@ prompted:
 
 ## License
 
-BSD-2-Clause-Patent (matches upstream EDK2).
+BSD-2-Clause-Patent ([LICENSE](LICENSE)), the same as upstream EDK2. The boot artwork is © Jacob George, used
+with permission. [LICENSING.md](LICENSING.md) lists every part of the firmware kits and the Ubuntu images: what is
+shipped, what is fetched on first boot instead, and where the kernel's GPL source is.
