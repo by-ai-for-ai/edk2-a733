@@ -418,7 +418,7 @@
     <LibraryClasses>
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
   }
-  MdeModulePkg/Application/UiApp/UiApp.inf {
+  Platform/OrangePi/OrangePi4ProPkg/Application/ByaiUiApp/UiApp.inf {
     <LibraryClasses>
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
   }

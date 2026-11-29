@@ -237,10 +237,10 @@ BootDebianEntry (
   EFI_HANDLE                 KernelHandle;
   EFI_LOADED_IMAGE_PROTOCOL  *KernelLi;
 
-  Print (L"BootDebian: looking for \\Image on a USB volume...\n");
+  DEBUG ((DEBUG_ERROR, "BootDebian: looking for \\Image on a USB volume...\n"));
   Status = FindBootVolume (&FsHandle, &Root);
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: no USB volume with \\Image (%r)\n", Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: no USB volume with \\Image (%r)\n", Status));
     return Status;
   }
 
@@ -250,7 +250,7 @@ BootDebianEntry (
   //
   Status = ReadFile (Root, DTB_FILE, &Dtb, &DtbSize);
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: read %s failed: %r\n", DTB_FILE, Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: read %s failed: %r\n", DTB_FILE, Status));
     Root->Close (Root);
     return Status;
   }
@@ -262,7 +262,7 @@ BootDebianEntry (
                    &DtbAddr
                    );
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: AllocatePages(DTB) failed: %r\n", Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: AllocatePages(DTB) failed: %r\n", Status));
     Root->Close (Root);
     return Status;
   }
@@ -270,18 +270,18 @@ BootDebianEntry (
   FreePool (Dtb);
   Status = gBS->InstallConfigurationTable (&mFdtTableGuid, (VOID *)(UINTN)DtbAddr);
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: InstallConfigurationTable(FDT) failed: %r\n", Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: InstallConfigurationTable(FDT) failed: %r\n", Status));
     Root->Close (Root);
     return Status;
   }
-  Print (L"BootDebian: FDT installed @ 0x%lx (%u bytes)\n", DtbAddr, (UINT32)DtbSize);
+  DEBUG ((DEBUG_ERROR, "BootDebian: FDT installed @ 0x%lx (%u bytes)\n", DtbAddr, (UINT32)DtbSize));
 
   //
   // 2. initrd -> Linux LoadFile2 on VenMedia(LINUX_EFI_INITRD_MEDIA_GUID).
   //
   Status = ReadFile (Root, INITRD_FILE, &mInitrdData, &mInitrdSize);
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: read %s failed: %r\n", INITRD_FILE, Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: read %s failed: %r\n", INITRD_FILE, Status));
     Root->Close (Root);
     return Status;
   }
@@ -293,11 +293,11 @@ BootDebianEntry (
                   NULL
                   );
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: install initrd LoadFile2 failed: %r\n", Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: install initrd LoadFile2 failed: %r\n", Status));
     Root->Close (Root);
     return Status;
   }
-  Print (L"BootDebian: initrd registered (%u bytes) via LoadFile2\n", (UINT32)mInitrdSize);
+  DEBUG ((DEBUG_ERROR, "BootDebian: initrd registered (%u bytes) via LoadFile2\n", (UINT32)mInitrdSize));
 
   //
   // 3. kernel -> LoadImage + cmdline + StartImage. (EndOfDxe is signaled by
@@ -322,7 +322,7 @@ BootDebianEntry (
           }
           mCmdlineOverride[I] = (CHAR16)(UINT8)C;
         }
-        Print (L"BootDebian: using \\cmdline.txt\n");
+        DEBUG ((DEBUG_ERROR, "BootDebian: using \\cmdline.txt\n"));
       }
       FreePool (Txt);
     }
@@ -330,14 +330,14 @@ BootDebianEntry (
 
   KernelDp = FileDevicePath (FsHandle, KERNEL_FILE);
   if (KernelDp == NULL) {
-    Print (L"BootDebian: FileDevicePath(\\Image) failed\n");
+    DEBUG ((DEBUG_ERROR, "BootDebian: FileDevicePath(\\Image) failed\n"));
     return EFI_OUT_OF_RESOURCES;
   }
   Status = gBS->LoadImage (FALSE, ImageHandle, KernelDp, NULL, 0, &KernelHandle);
   FreePool (KernelDp);
   Root->Close (Root);
   if (EFI_ERROR (Status)) {
-    Print (L"BootDebian: LoadImage(\\Image) failed: %r\n", Status);
+    DEBUG ((DEBUG_ERROR, "BootDebian: LoadImage(\\Image) failed: %r\n", Status));
     return Status;
   }
 
@@ -347,11 +347,11 @@ BootDebianEntry (
     KernelLi->LoadOptionsSize = (UINT32)((StrLen (KernelLi->LoadOptions) + 1) * sizeof (CHAR16));
   }
 
-  Print (L"BootDebian: starting kernel (cmdline: %s)\n",
-         (mCmdlineOverride != NULL) ? mCmdlineOverride : mCmdline);
+  DEBUG ((DEBUG_ERROR, "BootDebian: starting kernel (cmdline: %s)\n",
+         (mCmdlineOverride != NULL) ? mCmdlineOverride : mCmdline));
   Status = gBS->StartImage (KernelHandle, NULL, NULL);
 
   // Only reached if the kernel image returns instead of booting.
-  Print (L"BootDebian: kernel returned: %r\n", Status);
+  DEBUG ((DEBUG_ERROR, "BootDebian: kernel returned: %r\n", Status));
   return Status;
 }

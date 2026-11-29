@@ -646,6 +646,18 @@ PlatformBootManagerAfterConsole (
   // Enable loading of images from USB / other non-FV media (see note above).
   //
   SignalEndOfDxe ();
+
+  //
+  // Connect everything so block I/O, FAT, USB, NVMe etc. all attach;
+  // RefreshAllBootOption will then auto-create boot entries for any
+  // removable media containing \EFI\BOOT\BOOTAA64.EFI (the UEFI fallback path).
+  //
+  EfiBootManagerConnectAll ();
+  //
+  // Splash AFTER ConnectAll: only now is the HDMI GraphicsConsole part of
+  // ConOut, so the banner (and by-ai-for-ai.com) actually reaches the screen.
+  //
+  gST->ConOut->ClearScreen (gST->ConOut);
   Print (L"========================================================\r\n");
   Print (L" Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)\r\n");
   Print (L" Firmware: %s\r\n", (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString));
@@ -668,13 +680,6 @@ PlatformBootManagerAfterConsole (
     }
     Print (L"\r\n");
   }
-
-  //
-  // Connect everything so block I/O, FAT, USB, NVMe etc. all attach;
-  // RefreshAllBootOption will then auto-create boot entries for any
-  // removable media containing \EFI\BOOT\BOOTAA64.EFI (the UEFI fallback path).
-  //
-  EfiBootManagerConnectAll ();
   ListBlockDevices ();
 #if A733_KEY_TEST
   KeyboardProbe ();

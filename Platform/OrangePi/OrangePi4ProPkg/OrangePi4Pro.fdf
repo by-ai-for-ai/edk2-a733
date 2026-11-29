@@ -158,7 +158,7 @@
   INF  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
 
   INF  MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
-  INF  MdeModulePkg/Application/UiApp/UiApp.inf
+  INF  Platform/OrangePi/OrangePi4ProPkg/Application/ByaiUiApp/UiApp.inf
   INF  MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
   INF  MdeModulePkg/Universal/DriverHealthManagerDxe/DriverHealthManagerDxe.inf
   INF  MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
