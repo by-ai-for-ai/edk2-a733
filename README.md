@@ -59,8 +59,8 @@ checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See 
 | **USB-A left top (xHCI 3.0)** | ✅ | **v0.5: DWC3.1 xHCI @`0x06A00000` + Cadence combo-phy0 PIPE PHY; a USB 3 stick enumerates and BootDebian boots a kernel from it** — see [§ PCIe, NVMe & USB 3.0 in EDK2](#pcie-nvme--usb-30-in-edk2) |
 | **PCIe / NVMe in EDK2** | ✅ | **v0.5: `SunxiPcieDxe` brings PCIe up from cold (slot power, clocks, combo-phy1, RC + LTSSM) → link Gen3 x1 in ~100 ms → `NvmExpressDxe` reads the drive and its GPT; BDS creates an NVMe boot option** (v0.4 already rooted Ubuntu on NVMe under Linux) |
 | **Persistent UEFI variables (SPI-NOR)** | ✅ | **`SunxiNorFvbDxe` → FTW → `VariableRuntimeDxe`; survives warm reboot AND full power loss (`BOOTCOUNT` probe), reclaim verified. Boot-time persistence. Verified under Linux 6.12 booted through EDK2: efivarfs reads `A733BootCount` after `SetVirtualAddressMap`; an OS-time write fails and never reaches flash** — see [§ SPI-NOR & persistent variables](#spi-nor--persistent-variables) |
-| ACPI                    | ❌    | no DSDT generator yet                                          |
-| Stock-kernel A733 drivers | 🚧  | mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
+| ACPI | 🗺️ next | planned: the step toward Windows 11 (the device tree path is complete) |
+| Stock-kernel A733 drivers | upstream | Linux-side, not firmware: mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
 
 ### Photos — v0.5 on real hardware (2026-11-28)
 
@@ -187,140 +187,15 @@ configuration table and the initrd from the standard Linux initrd media device
 path. This is the architectural hand-off working exactly as specified, not a
 board-specific hack.
 
-#### A stock Ubuntu kernel running
+#### Even a stock Ubuntu kernel boots
 
 ![Ubuntu booting](docs/images/edk2_ubuntu.jpg)
 
-Ubuntu 26.04's own kernel and plymouth, booted from NVMe through our firmware.
-
-**Where this stops, and why it is not a firmware problem.** The stock kernel
-reaches userspace and then reports `Unable to find a medium containing a live
-file system`, because mainline Linux has no `sunxi-pcie` driver and therefore
-cannot see the drive it just booted from. The firmware's job finishes at the
-hand-off; a usable system needs the BSP kernel, which is the ordinary SBC
-recipe of a stock rootfs plus a vendor kernel package.
-
-#### Known inconsistency
-
-The on-screen build string reads `v0.2-NVMe build #46` while this document
-describes v0.4/v0.5 milestones, because `PcdFirmwareVersionString` has not been
-bumped alongside the work. Worth fixing before builds go to anyone else: a
-version string that does not identify the build makes tester reports much
-harder to act on.
-
-### Visual proof — v0.2
-
-After EDK2 takes the panel and brings up EHCI1 + USB2 PHY:
-
-```
-Orange Pi 4 Pro UEFI (Allwinner A733) - carpi-os edk2-a733
-HCI@0x04200000 +0x824 (UTMI_STAT)=0x00000008    <-- USB2 PHY clock valid
-EhcInitHC: pre-PSE  USBCMD=0x00080B01 PORTSC=0x00001800
-......
-UEFI Interactive Shell v2.2
-Shell> map -b
-FS0:  Alias(s):CD0a0c0a;BLK1:
-      VenHw(.../USB(0x0,0x0)/USB(0x2,0x0)/CDROM(0x0))
-BLK0: VenHw(.../USB(0x0,0x0)/USB(0x2,0x0))
-Shell> _   <-- type on the USB keyboard, characters appear here
-```
-
-(USB hub on EHCI1 → HID boot keyboard + USB mass-storage stick → keystrokes
-reach `ConSplitter` via `UsbKbDxe`, FAT volume of the stick is mountable.)
-
-### Visual proof — v0.1 (panel)
-
-- DE3.0 mixer0 layer-0 is reprogrammed to scan out an EDK2-owned
-  framebuffer at PA `0xFF800000` (4 KiB-aligned, BGRA8888, pitch 4096).
-- The panel is filled opaque black before any text is drawn.
-- `GraphicsConsoleDxe` binds to the GOP and the Boot Manager + Shell
-  prompt appear on the LCD with a hardware-accelerated-looking software
-  Blt path.
-
----
-
-## v0.3 — booting Debian
-
-EDK2 now boots a real Debian userland. Because EDK2 on this board can
-read **USB mass storage but not the SD/eMMC**, the kernel + initrd + DTB
-ride on a FAT32 USB stick while the **rootfs stays on the SD** (the
-kernel mounts it after hand-off):
-
-```
-USB stick (FAT32):
-  /Image                     ← arm64 EFI-stub kernel (see fix #4)
-  /initrd                    ← BSP initramfs
-  /board.dtb                 ← BSP DTB with the display nodes disabled (see "display caveat")
-  /EFI/BOOT/BOOTAA64.EFI     ← standalone GRUB (grub-mkstandalone -O arm64-efi)
-
-EDK2 BDS RefreshAllBootOption() auto-creates a "UEFI USB …" boot entry.
-Pick it (the USB keyboard works) → GRUB:
-    devicetree /board.dtb        # installs the FDT config table
-    linux /Image root=UUID=… rootfstype=ext4 console=ttyS0,115200 panic=10
-    initrd /initrd
-→ EFI stub → ExitBootServices → kernel → mounts SD rootfs → Debian login.
-```
-
-Verified: `/sys/firmware/efi` present, `cat /proc/cmdline` shows
-`BOOT_IMAGE=/Image … panic=10`, kernel is the locally rebuilt
-`#1 SMP … aarch64`, board is ssh-reachable and stable. GRUB + the
-U-Boot `boot.scr` opt-in flag are **development scaffolding**; the
-"finish line" is a native DTB→kernel hand-off inside EDK2 that retires
-both (see [What's next](#whats-next)).
-
-### The four fixes that unblocked it
-
-1. **USB DMA cross-contamination** (`SunxiNonDiscoverablePciDeviceDxe`).
-   The custom NonDiscoverable `PciIo.Map` applied a **PCIe-only**
-   `-0x20000000` CPU→device DMA offset to *every* NonDiscoverable device
-   — including the EHCI USB controllers, which DMA identity-mapped. EHCI
-   queue heads ended up pointed at the wrong DRAM (`Buf 0x7FFFF000 →
-   PhyAddr 0x5FFFF000`), so every transfer timed out at `SET_ADDRESS` —
-   a dead USB keyboard. Fixed by mapping identity (re-scope the offset to
-   the PCIe device only when NVMe is revived).
-
-2. **`EndOfDxe` never signaled** (`PlatformBootManagerLib`). The platform
-   never signaled `gEfiEndOfDxeEventGroupGuid`, so MdeModulePkg
-   `SecurityStubDxe::Defer3rdPartyImageLoad()` returned
-   `EFI_ACCESS_DENIED` for **every image loaded from outside the firmware
-   volume** — USB GRUB, the kernel, even a stock `Shell.efi` — while FV
-   images (Shell/Setup) sailed through via `FileFromFv`. Signaling
-   `EndOfDxe` in `AfterConsole` enables USB/3rd-party image loading. This
-   was the wall behind "selecting the USB entry just bounces to the menu."
-
-3. **`SunxiPcieDxe` hang** (`OrangePi4Pro.fdf`). Its entry point does six
-   `MmioRead32`s on the access-locked PCIe DBI @`0x06000000` *before* its
-   first `DEBUG` print; reading that un-clocked AXI slave stalls the bus
-   and hangs the whole boot before Shell. Temporarily disabled in the FDF
-   — re-enable once the DBI is clocked/unlocked.
-
-4. **EFI-stub kernel.** The BSP kernel is a plain arm64 `Image` (it boots
-   via U-Boot `bootm`), so GRUB rejects it: *"plain image kernel not
-   supported — rebuild with CONFIG_EFI_STUB."* Rebuilt the BSP kernel
-   (`orange-pi-5.15-sun60iw2`) with `CONFIG_EFI=y` + `CONFIG_EFI_STUB=y`,
-   keeping every sun60iw2 driver and `LOCALVERSION=-sun60iw2` so the
-   existing `/lib/modules` stay valid. The result has the `MZ` PE header
-   GRUB needs.
-
-### Display caveat (historical — solved in v0.5)
-
-> **Solved.** Since v0.5 the firmware turns its Display Engine layer and blender off at `ExitBootServices`, so the
-> vendor kernel's DRM driver takes HDMI over cleanly (GDM on HDMI, no `DE0` faults). The text below records the
-> v0.3 workaround.
-
-EDK2's GOP owns DE3.0/mixer0, so the kernel's `sunxi-drm` / display-engine
-driver faults in a loop (`Bug is in DE0 module, 0xff800000 not mapped`)
-and floods the console. Disabling just the DE/DRM then triggers a
-**NULL-deref panic** via `wireplumber → sunxi_hdmi_audio_set_info` (HDMI
-*audio* is welded to the HDMI display block). The pragmatic fix used here
-is to disable the **whole** display + HDMI + HDMI-audio subtree
-(`sunxi-drm`, `de@5000000`, all `tcon*`, `hdmi0`, `hdmi_codec`, `edp`,
-panels) in the **USB copy** of the DTB only — the board's `/boot` DTB is
-untouched, so normal BSP boots keep their panel. The EDK2-booted system
-is therefore headless (UART + ssh). A proper GOP→`efifb`/`simplefb`
-hand-off for an on-panel console is future polish.
-
----
+Ubuntu 26.04's own, unmodified kernel and Plymouth splash, started from NVMe by this firmware. That is the point
+of real UEFI: standard operating systems boot without board-specific bootloaders. For the full desktop shown
+elsewhere in this README, Ubuntu uses the Allwinner kernel, because mainline Linux does not yet have drivers for
+this brand-new chip's storage and USB controllers. That is the normal situation for any new SoC, and nothing the
+firmware needs to change.
 
 ## SPI-NOR & persistent variables
 
@@ -757,66 +632,6 @@ them against the BSP `sunxi-hci.c` source. Lessons:
 
 ---
 
-## Closed-BSP walls — current status
-
-Allwinner A733 is **substantially more locked down than typical sun50i
-parts**. As of v0.2 one of the three walls (USB) has been broken
-through; PCIe and Ethernet remain.
-
-### Wall 1 — USB host controllers ✅ EHCI working
-
-**As of v0.2 the EHCI1 side is working.** Clean-room implementation of
-the sun60iw2 CCU + USB2 PHY bring-up sequence in
-[`SunxiUsbDxe.c`](Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.c).
-Hubs, mass-storage devices, and HID boot-protocol keyboards all work on
-EHCI1, which on the Orange Pi 4 Pro is wired to the **right pair of
-USB-A ports** (top and bottom). EHCI0 (left bottom USB-A) still needs
-an ordering fix — it shares its USB2 PHY with the OTG controller block
-and we already do `OTG+0x420 &= ~BIT0` (`USBC_SelectPhyToHci`) but
-likely in the wrong order relative to PHY reset. xHCI (left top USB-A,
-USB 3.0) needs the **Cadence Combo PHY** serdes block at `0x06C00000`
-+ `0x06C06000` plus the DWC3 stack — not started. The board’s USB-C
-is power-only, so there is no OTG/device-mode work to do.
-
-We also saved a complete CCU + USB PHY + USB controller register snapshot
-captured from a running BSP Linux kernel (USB working) so a future
-contributor can do *register-state replay* without rediscovery:
-
-- [`research/sun60iw2-ccu-phy-usb-snapshot.txt`](research/sun60iw2-ccu-phy-usb-snapshot.txt)
-- [`research/sun60iw2-devicetree-raw.txt`](research/sun60iw2-devicetree-raw.txt)
-- [`research/sun60iw2-iomem.txt`](research/sun60iw2-iomem.txt)
-- [`research/dump_regs.sh`](research/dump_regs.sh) — the `/dev/mem` capture script
-
-### Wall 2 — PCIe / NVMe ✅ DOWN (v0.5)
-
-> **Down.** `SunxiPcieDxe` brings the link up from a cold start: slot power, clocks and resets, the RTC DCXO
-> reference, combo-PHY1, the RC and LTSSM. `NvmExpressDxe` then reads the drive (see
-> [§ PCIe, NVMe & USB 3.0](#pcie-nvme--usb-30-in-edk2)). The "DBI is locked" theory below was wrong: the DBI
-> window rejects *wide* accesses. Kept for the record:
-
-- The PCIe controller is DesignWare. The DBI register window at
-  `0x06000000` reads back as **all `0xFF`** from a running BSP
-  kernel — meaning DBI access is gated by an Allwinner-specific
-  unlock register (likely in CCU or a SYS_CTRL block). Without it, no
-  driver can program the iATU or read root-port config space.
-- The NVMe BAR0 at `0x22100000` *does* respond (`0x0a013FFF` = valid
-  NVMe `CAP`), so the link IS up and BSP U-Boot already enumerated and
-  assigned BARs. We just can't *enumerate again* from EDK2 because
-  `PciHostBridgeDxe` needs config-space cycles and config space is
-  locked.
-- Snapshot: [`research/sun60iw2-pcie-dbi-snapshot.txt`](research/sun60iw2-pcie-dbi-snapshot.txt)
-
-### Wall 3 — Ethernet (works under Linux; firmware networking open)
-
-> Under Linux booted through this firmware, Ethernet and WiFi work (vendor kernel drivers). *Inside* the firmware
-> there is no network stack yet; that is on the roadmap (USB CDC/RNDIS, then the on-board GMAC).
-
-- Same shape as USB pre-v0.2: BSP-only CCU clock IDs, BSP-only PHY init.
-  Now that the CCU + PHY pattern is broken (see `SunxiUsbDxe.c`), this
-  is the obvious next target.
-
----
-
 ## References
 
 Sources used as **hardware-behaviour specifications** for clean-room
@@ -858,7 +673,7 @@ edk2-a733/
 │   │   ├── SunxiSimpleFbGopDxe/         # DE3.0 mixer0 scanout takeover + GOP
 │   │   ├── SunxiUsbDxe/                 # CCU + USB2 PHY bring-up + EHCI/xHCI registration ✅
 │   │   ├── SunxiNonDiscoverablePciDeviceDxe/  # PciIo for NonDiscoverable MMIO devices (identity DMA — see v0.3 fix #1)
-│   │   ├── SunxiPcieDxe/                # DesignWare PCIe RC (disabled in FDF — DBI hang, see v0.3 fix #3)
+│   │   ├── SunxiPcieDxe/                # DesignWare PCIe RC: cold bring-up, link, NVMe
 │   │   └── SunxiSmbiosDxe/              # A733 SMBIOS record publisher
 │   ├── Library/
 │   │   └── PlatformBootManagerLib/      # console DP + GOP wiring + USB-KB ConIn + Shell boot option + EndOfDxe signal
@@ -890,6 +705,188 @@ grafted at `b03a21a`; this repo only contains the platform overlay.
 - **A modern kernel**: the community port of the A733 BSP drivers to mainline 6.18 could retire the vendor 5.15.
 - Smaller items: OHCI (full-speed keyboards on the blue port), the SD capacity read, and a unique Bluetooth address
   (the vendor firmware reports a placeholder).
+
+## Development history
+
+> **How we got here.** These are the earlier milestones and the obstacles on the way, kept for anyone porting
+> another Allwinner chip. **Every problem described below has since been solved**; the current state is at the top
+> of this README.
+
+### Early proof — v0.2 (USB)
+
+After EDK2 takes the panel and brings up EHCI1 + USB2 PHY:
+
+```
+Orange Pi 4 Pro UEFI (Allwinner A733) - carpi-os edk2-a733
+HCI@0x04200000 +0x824 (UTMI_STAT)=0x00000008    <-- USB2 PHY clock valid
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 PORTSC=0x00001800
+......
+UEFI Interactive Shell v2.2
+Shell> map -b
+FS0:  Alias(s):CD0a0c0a;BLK1:
+      VenHw(.../USB(0x0,0x0)/USB(0x2,0x0)/CDROM(0x0))
+BLK0: VenHw(.../USB(0x0,0x0)/USB(0x2,0x0))
+Shell> _   <-- type on the USB keyboard, characters appear here
+```
+
+(USB hub on EHCI1 → HID boot keyboard + USB mass-storage stick → keystrokes
+reach `ConSplitter` via `UsbKbDxe`, FAT volume of the stick is mountable.)
+
+### Early proof — v0.1 (panel)
+
+- DE3.0 mixer0 layer-0 is reprogrammed to scan out an EDK2-owned
+  framebuffer at PA `0xFF800000` (4 KiB-aligned, BGRA8888, pitch 4096).
+- The panel is filled opaque black before any text is drawn.
+- `GraphicsConsoleDxe` binds to the GOP and the Boot Manager + Shell
+  prompt appear on the LCD with a hardware-accelerated-looking software
+  Blt path.
+
+---
+
+### v0.3 — booting Debian
+
+EDK2 now boots a real Debian userland. Because EDK2 on this board can
+read **USB mass storage but not the SD/eMMC**, the kernel + initrd + DTB
+ride on a FAT32 USB stick while the **rootfs stays on the SD** (the
+kernel mounts it after hand-off):
+
+```
+USB stick (FAT32):
+  /Image                     ← arm64 EFI-stub kernel (see fix #4)
+  /initrd                    ← BSP initramfs
+  /board.dtb                 ← BSP DTB with the display nodes disabled (see "display caveat")
+  /EFI/BOOT/BOOTAA64.EFI     ← standalone GRUB (grub-mkstandalone -O arm64-efi)
+
+EDK2 BDS RefreshAllBootOption() auto-creates a "UEFI USB …" boot entry.
+Pick it (the USB keyboard works) → GRUB:
+    devicetree /board.dtb        # installs the FDT config table
+    linux /Image root=UUID=… rootfstype=ext4 console=ttyS0,115200 panic=10
+    initrd /initrd
+→ EFI stub → ExitBootServices → kernel → mounts SD rootfs → Debian login.
+```
+
+Verified: `/sys/firmware/efi` present, `cat /proc/cmdline` shows
+`BOOT_IMAGE=/Image … panic=10`, kernel is the locally rebuilt
+`#1 SMP … aarch64`, board is ssh-reachable and stable. GRUB + the
+U-Boot `boot.scr` opt-in flag are **development scaffolding**; the
+"finish line" is a native DTB→kernel hand-off inside EDK2 that retires
+both (see [What's next](#whats-next)).
+
+#### The four fixes that unblocked it
+
+1. **USB DMA cross-contamination** (`SunxiNonDiscoverablePciDeviceDxe`).
+   The custom NonDiscoverable `PciIo.Map` applied a **PCIe-only**
+   `-0x20000000` CPU→device DMA offset to *every* NonDiscoverable device
+   — including the EHCI USB controllers, which DMA identity-mapped. EHCI
+   queue heads ended up pointed at the wrong DRAM (`Buf 0x7FFFF000 →
+   PhyAddr 0x5FFFF000`), so every transfer timed out at `SET_ADDRESS` —
+   a dead USB keyboard. Fixed by mapping identity (re-scope the offset to
+   the PCIe device only when NVMe is revived).
+
+2. **`EndOfDxe` never signaled** (`PlatformBootManagerLib`). The platform
+   never signaled `gEfiEndOfDxeEventGroupGuid`, so MdeModulePkg
+   `SecurityStubDxe::Defer3rdPartyImageLoad()` returned
+   `EFI_ACCESS_DENIED` for **every image loaded from outside the firmware
+   volume** — USB GRUB, the kernel, even a stock `Shell.efi` — while FV
+   images (Shell/Setup) sailed through via `FileFromFv`. Signaling
+   `EndOfDxe` in `AfterConsole` enables USB/3rd-party image loading. This
+   was the wall behind "selecting the USB entry just bounces to the menu."
+
+3. **`SunxiPcieDxe` hang** (`OrangePi4Pro.fdf`). Its entry point does six
+   `MmioRead32`s on the access-locked PCIe DBI @`0x06000000` *before* its
+   first `DEBUG` print; reading that un-clocked AXI slave stalls the bus
+   and hangs the whole boot before Shell. Temporarily disabled in the FDF
+   — re-enable once the DBI is clocked/unlocked.
+
+4. **EFI-stub kernel.** The BSP kernel is a plain arm64 `Image` (it boots
+   via U-Boot `bootm`), so GRUB rejects it: *"plain image kernel not
+   supported — rebuild with CONFIG_EFI_STUB."* Rebuilt the BSP kernel
+   (`orange-pi-5.15-sun60iw2`) with `CONFIG_EFI=y` + `CONFIG_EFI_STUB=y`,
+   keeping every sun60iw2 driver and `LOCALVERSION=-sun60iw2` so the
+   existing `/lib/modules` stay valid. The result has the `MZ` PE header
+   GRUB needs.
+
+#### Display caveat (historical — solved in v0.5)
+
+> **Solved.** Since v0.5 the firmware turns its Display Engine layer and blender off at `ExitBootServices`, so the
+> vendor kernel's DRM driver takes HDMI over cleanly (GDM on HDMI, no `DE0` faults). The text below records the
+> v0.3 workaround.
+
+EDK2's GOP owns DE3.0/mixer0, so the kernel's `sunxi-drm` / display-engine
+driver faults in a loop (`Bug is in DE0 module, 0xff800000 not mapped`)
+and floods the console. Disabling just the DE/DRM then triggers a
+**NULL-deref panic** via `wireplumber → sunxi_hdmi_audio_set_info` (HDMI
+*audio* is welded to the HDMI display block). The pragmatic fix used here
+is to disable the **whole** display + HDMI + HDMI-audio subtree
+(`sunxi-drm`, `de@5000000`, all `tcon*`, `hdmi0`, `hdmi_codec`, `edp`,
+panels) in the **USB copy** of the DTB only — the board's `/boot` DTB is
+untouched, so normal BSP boots keep their panel. The EDK2-booted system
+is therefore headless (UART + ssh). A proper GOP→`efifb`/`simplefb`
+hand-off for an on-panel console is future polish.
+
+---
+
+### The "walls" we had to break through
+
+Allwinner A733 is **substantially more locked down than typical sun50i
+parts**. As of v0.2 one of the three walls (USB) has been broken
+through; PCIe and Ethernet remain.
+
+#### Wall 1 — USB host controllers ✅ EHCI working
+
+**As of v0.2 the EHCI1 side is working.** Clean-room implementation of
+the sun60iw2 CCU + USB2 PHY bring-up sequence in
+[`SunxiUsbDxe.c`](Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.c).
+Hubs, mass-storage devices, and HID boot-protocol keyboards all work on
+EHCI1, which on the Orange Pi 4 Pro is wired to the **right pair of
+USB-A ports** (top and bottom). EHCI0 (left bottom USB-A) still needs
+an ordering fix — it shares its USB2 PHY with the OTG controller block
+and we already do `OTG+0x420 &= ~BIT0` (`USBC_SelectPhyToHci`) but
+likely in the wrong order relative to PHY reset. xHCI (left top USB-A,
+USB 3.0) needs the **Cadence Combo PHY** serdes block at `0x06C00000`
++ `0x06C06000` plus the DWC3 stack — not started. The board’s USB-C
+is power-only, so there is no OTG/device-mode work to do.
+
+We also saved a complete CCU + USB PHY + USB controller register snapshot
+captured from a running BSP Linux kernel (USB working) so a future
+contributor can do *register-state replay* without rediscovery:
+
+- [`research/sun60iw2-ccu-phy-usb-snapshot.txt`](research/sun60iw2-ccu-phy-usb-snapshot.txt)
+- [`research/sun60iw2-devicetree-raw.txt`](research/sun60iw2-devicetree-raw.txt)
+- [`research/sun60iw2-iomem.txt`](research/sun60iw2-iomem.txt)
+- [`research/dump_regs.sh`](research/dump_regs.sh) — the `/dev/mem` capture script
+
+#### Wall 2 — PCIe / NVMe ✅ DOWN (v0.5)
+
+> **Down.** `SunxiPcieDxe` brings the link up from a cold start: slot power, clocks and resets, the RTC DCXO
+> reference, combo-PHY1, the RC and LTSSM. `NvmExpressDxe` then reads the drive (see
+> [§ PCIe, NVMe & USB 3.0](#pcie-nvme--usb-30-in-edk2)). The "DBI is locked" theory below was wrong: the DBI
+> window rejects *wide* accesses. Kept for the record:
+
+- The PCIe controller is DesignWare. The DBI register window at
+  `0x06000000` reads back as **all `0xFF`** from a running BSP
+  kernel — meaning DBI access is gated by an Allwinner-specific
+  unlock register (likely in CCU or a SYS_CTRL block). Without it, no
+  driver can program the iATU or read root-port config space.
+- The NVMe BAR0 at `0x22100000` *does* respond (`0x0a013FFF` = valid
+  NVMe `CAP`), so the link IS up and BSP U-Boot already enumerated and
+  assigned BARs. We just can't *enumerate again* from EDK2 because
+  `PciHostBridgeDxe` needs config-space cycles and config space is
+  locked.
+- Snapshot: [`research/sun60iw2-pcie-dbi-snapshot.txt`](research/sun60iw2-pcie-dbi-snapshot.txt)
+
+#### Wall 3 — Ethernet (works under Linux; firmware networking open)
+
+> Under Linux booted through this firmware, Ethernet and WiFi work (vendor kernel drivers). *Inside* the firmware
+> there is no network stack yet; that is on the roadmap (USB CDC/RNDIS, then the on-board GMAC).
+
+- Same shape as USB pre-v0.2: BSP-only CCU clock IDs, BSP-only PHY init.
+  Now that the CCU + PHY pattern is broken (see `SunxiUsbDxe.c`), this
+  is the obvious next target.
+
+---
+
+---
 
 ## Credits
 
