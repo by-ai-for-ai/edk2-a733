@@ -80,6 +80,18 @@ GOP driver that takes ownership of the DE3.0 mixer0 scanout pipeline.
 | ACPI                    | ❌    | no DSDT generator yet                                          |
 | Stock-kernel A733 drivers | 🚧  | mainline lacks MMC/PCIe/USB drivers for `sun60iw2`; v2 campaign mapped in [V2-DRIVER-PORTING-RECON.md](V2-DRIVER-PORTING-RECON.md) |
 
+### Photos — v0.5 on real hardware (2026-11-28)
+
+Phone photos of the HDMI monitor attached to an Orange Pi 4 Pro running this
+firmware. Only cropped, straightened and resized; metadata stripped.
+
+| | |
+|---|---|
+| ![EDK2 v0.5 splash on HDMI](docs/photos/v0.5-edk2-splash-hdmi.jpg) | **1. EDK2 on HDMI.** `SunxiHdmiDxe` drives the DE 3.5 → TCON-TV → DesignWare HDMI path and `SunxiSimpleFbGopDxe` exposes a real 1920×1080 GOP. Firmware v0.5 banner, setup / boot-menu hotkeys. |
+| ![UEFI boot options](docs/photos/v0.5-uefi-boot-options.jpg) | **2. UEFI boot options from persistent variables.** The NVMe (`VenHw(…)/NVMe(0x1,…)`) is found through `SunxiPcieDxe` + `NvmExpressDxe`. The repeated `BootManagerMenuApp` entries are the boot-option pile-up bug described in v0.5 (firmware-volume address moves per build). |
+| ![GRUB 2.14 from the NVMe](docs/photos/v0.5-grub-ubuntu-nvme.jpg) | **3. GRUB 2.14 loaded by EDK2 from the NVMe ESP**, with the Ubuntu 26.04.1 entry for the vendor 5.15 kernel rebuilt with `CONFIG_EFI_STUB`. |
+| ![Ubuntu 26.04 GDM login](docs/photos/v0.5-ubuntu-26.04-gdm.jpg) | **4. Ubuntu 26.04.1 LTS at the GNOME login**, root on the NVMe, display handed over cleanly from EDK2 to the kernel's DRM driver at ExitBootServices. |
+
 ### Visual proof — v0.2
 
 After EDK2 takes the panel and brings up EHCI1 + USB2 PHY:
