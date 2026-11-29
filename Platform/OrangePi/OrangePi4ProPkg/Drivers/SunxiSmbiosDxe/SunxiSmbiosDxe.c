@@ -29,9 +29,33 @@
 #include <Library/DebugLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/HobLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
-#define A733_MEMORY_SIZE_MB  (4 * 1024)   // 4 GB (boot0 DRAM training)
+//
+// Installed DRAM in MB: the sum of the system-memory resource HOBs, which
+// MemoryInitPeiLib builds from boot0's measured size (4, 8 or 16 GB).
+//
+STATIC
+UINT32
+A733DramMb (
+  VOID
+  )
+{
+  EFI_PEI_HOB_POINTERS  Hob;
+  UINT64                Total = 0;
+
+  for (Hob.Raw = GetHobList (); (Hob.Raw = GetNextHob (EFI_HOB_TYPE_RESOURCE_DESCRIPTOR, Hob.Raw)) != NULL;
+       Hob.Raw = GET_NEXT_HOB (Hob))
+  {
+    if (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY) {
+      Total += Hob.ResourceDescriptor->ResourceLength;
+    }
+  }
+  return (UINT32)(Total >> 20);
+}
+
+#define A733_MEMORY_SIZE_MB  (A733DramMb ())
 
 //
 // Helper: append one SMBIOS record. Each record is a fixed structure
@@ -299,7 +323,7 @@ SunxiSmbiosEntryPoint (
   }
 
   //
-  // Type 16 - Physical Memory Array (single 4 GB LPDDR5 bank)
+  // Type 16 - Physical Memory Array (one soldered LPDDR5 bank, size from boot0)
   //
   {
     SMBIOS_TABLE_TYPE16  Type16;
@@ -318,7 +342,7 @@ SunxiSmbiosEntryPoint (
   }
 
   //
-  // Type 17 - Memory Device (LPDDR4X soldered)
+  // Type 17 - Memory Device (LPDDR5, soldered)
   //
   {
     SMBIOS_TABLE_TYPE17  Type17;
@@ -335,7 +359,7 @@ SunxiSmbiosEntryPoint (
     Type17.FormFactor = MemoryFormFactorChip;
     Type17.DeviceLocator = 1;
     Type17.BankLocator   = 2;
-    Type17.MemoryType    = MemoryTypeLpddr4;
+    Type17.MemoryType    = MemoryTypeLpddr5;        // boot0: DRAM type 9 = LPDDR5
     Type17.Speed         = 3200;
     Type17.ConfiguredMemoryClockSpeed = 3200;
     Type17.Manufacturer  = 3;
@@ -347,14 +371,14 @@ SunxiSmbiosEntryPoint (
     Strs[1] = "BANK0";
     Strs[2] = "Unknown";
     Strs[3] = "0000000000000000";
-    Strs[4] = "LPDDR4X-3200";
+    Strs[4] = "LPDDR5";
 
     AddRecord (Smbios, &Type17, sizeof (Type17), Strs, 5, &MemDeviceHandle);
   }
 
   //
   // Type 19 - Memory Array Mapped Address
-  // PcdSystemMemoryBase = 0x40000000, Size = 0x100000000 (4 GB).
+  // DRAM from 0x40000000, contiguous, size as measured by boot0.
   //
   {
     SMBIOS_TABLE_TYPE19  Type19;
@@ -362,7 +386,7 @@ SunxiSmbiosEntryPoint (
     UINT64               Size;
 
     Base = PcdGet64 (PcdSystemMemoryBase);
-    Size = PcdGet64 (PcdSystemMemorySize);
+    Size = (UINT64)A733_MEMORY_SIZE_MB << 20;
 
     ZeroMem (&Type19, sizeof (Type19));
     Type19.Hdr.Type   = EFI_SMBIOS_TYPE_MEMORY_ARRAY_MAPPED_ADDRESS;

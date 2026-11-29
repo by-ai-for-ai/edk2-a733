@@ -5,7 +5,7 @@
 An **open-source UEFI firmware implementation** — EDK2/TianoCore — for the
 **Allwinner A733** SoC as found on the **Orange Pi 4 Pro** single-board computer.
 Licensed BSD-2-Clause-Patent, the same as upstream TianoCore. Public repository:
-`https://github.com/vehoelite/edk2-a733`.
+`https://github.com/by-ai-for-ai/edk2-a733` (moved from vehoelite/beg0fthend; old links redirect).
 
 ## Why it exists
 
@@ -51,8 +51,9 @@ GPL-licensed reference sources are kept **out of this tree** (in `/tmp/ubref/`,
 
 ## Board access
 
-`ssh orangepi@192.168.0.201` (`.207` is the WiFi fallback). Serial console is
-**UART7** via a CH341 USB adapter at 115200 — note the vendor's own boot uses
+`ssh orangepi@<board>` (Debian on SD = hostname `orangepi4pro`, Ubuntu on NVMe =
+`byai-a733`). Serial console is **UART0** (115200) via a CP2102 adapter; UART7 support
+exists in history but the tested build uses UART0 — note the vendor's own boot uses
 `console=ttyS0` on unmuxed pins and is **silent by design**, so "no serial output"
 does not mean "hung."
 
@@ -72,11 +73,9 @@ does not mean "hung."
 - eMMC is **disabled in the DTB deliberately** — the plug-in module is dead and
   probing it cost 35s every boot. It is not corrupted firmware.
 
-## Current open problem
+## Current state (2026-11-29)
 
-PCIe reaches **L0 and stays there** (98.6% of 200k LTSSM samples, no Detect/Polling)
-with **zero AER errors in either direction**, yet **flow-control credits never appear**,
-so `rdlh_link_up` never asserts and the DLCMSM never leaves `DL_Init`. Reaching L0
-requires a bidirectional TS1/TS2 exchange, so the endpoint is demonstrably alive.
-See `research/a733-pcie-nvme-bringup.md` for the hypotheses already eliminated by
-measurement — please do not re-test those.
+v0.6 boots **natively from SPI-NOR** (boot ROM -> boot0 -> ATF -> stub -> EDK2), no SD card and
+no U-Boot, into an Ubuntu 26.04.1 desktop (USB, Ethernet, WiFi, Bluetooth, 8 CPUs, reboot and
+power-off). PCIe/NVMe has been solved since v0.5. The SPI release tooling is in `tools/spi-release/`;
+the user kit is in `release/v0.6/`. Next: ACPI, toward Windows 11 with Secure Boot. See README.md.

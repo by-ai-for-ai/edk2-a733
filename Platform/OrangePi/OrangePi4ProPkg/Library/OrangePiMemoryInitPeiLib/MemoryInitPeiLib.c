@@ -222,6 +222,29 @@ MemoryPeim (
   }
 
   //
+  // RAM above the boot window (8 and 16 GB boards). EDK2 runs entirely inside
+  // PcdSystemMemorySize (4 GB, present on every variant); whatever boot0
+  // measured beyond that (MemoryTable[0].Length, set by
+  // ArmPlatformGetVirtualMemoryMap from boot0's DRAM parameters) becomes
+  // ordinary system memory for the OS.
+  //
+  {
+    UINT64  Dram = MemoryTable[0].Length;
+    UINT64  Boot = PcdGet64 (PcdSystemMemorySize);
+
+    DEBUG ((DEBUG_ERROR, "DRAM: boot0 measured %lu MB, firmware window %lu MB\n",
+            Dram >> 20, Boot >> 20));
+    if (Dram > Boot) {
+      BuildResourceDescriptorHob (
+        EFI_RESOURCE_SYSTEM_MEMORY,
+        ResourceAttributes,
+        PcdGet64 (PcdSystemMemoryBase) + Boot,
+        Dram - Boot
+        );
+    }
+  }
+
+  //
   // TF-A (BL31) lives in DRAM at 0x48000000 (boot0: "monitor_base =
   // 0x48000000"; boot0 also stages the SCP image at 0x48100000) and the
   // vendor DT reserves 16 MiB there. Nothing told UEFI, so EDK2, GRUB or the

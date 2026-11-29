@@ -34,6 +34,37 @@ _start:
         str     w11, [x9]
         b       1b
 3:
+.ifdef DUMP_HEADER
+        /*
+         * Diagnostic build only (as --defsym DUMP_HEADER=1): print the item
+         * header words +0x30..+0xFF as hex, to find what boot0 wrote there
+         * at run time (e.g. the DRAM parameters / size).
+         */
+        adr     x10, .Lstart
+        sub     x10, x10, #0x1000
+        mov     x13, #0x30
+20:     tst     x13, #0xf
+        b.ne    21f
+        mov     w11, #'\n'
+        bl      .Lputc
+        mov     w11, #'+'
+        bl      .Lputc
+        mov     w14, w13                /* print the offset as 2 hex digits */
+        mov     w15, #4
+        bl      .Lhex
+        mov     w11, #':'
+        bl      .Lputc
+21:     mov     w11, #' '
+        bl      .Lputc
+        ldr     w14, [x10, x13]
+        mov     w15, #28
+        bl      .Lhex
+        add     x13, x13, #4
+        cmp     x13, #0x100
+        b.lo    20b
+        mov     w11, #'\n'
+        bl      .Lputc
+.endif
         adr     x10, .Lstart            /* local label: resolved by the assembler (a
                                          * global would need a linker; it silently became +0) */
         sub     x10, x10, #0x1000       /* item base */
@@ -123,6 +154,27 @@ _start:
         mov     x3, xzr
         ldr     x9, =0x41000000
         br      x9
+
+.ifdef DUMP_HEADER
+/* putc: w11 = char, x9 = UART base; clobbers w12 */
+.Lputc: ldr     w12, [x9, #0x14]
+        tbz     w12, #5, .Lputc
+        str     w11, [x9]
+        ret
+/* hex: print w14 from bit w15 down to bit 0 in nibbles; clobbers w11, w12, w15, w16, x17 */
+.Lhex:  mov     x17, x30
+22:     lsr     w16, w14, w15
+        and     w16, w16, #0xf
+        cmp     w16, #10
+        add     w11, w16, #'0'
+        add     w12, w16, #('a' - 10)
+        csel    w11, w11, w12, lo
+        bl      .Lputc
+        subs    w15, w15, #4
+        b.ge    22b
+        mov     x30, x17
+        ret
+.endif
 
         .balign 8
 fd_size:

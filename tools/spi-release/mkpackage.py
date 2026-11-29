@@ -80,7 +80,10 @@ def build_package(header, items):
 def assemble_stub():
     obj = os.path.join(HERE, 'stub.o')
     binf = os.path.join(HERE, 'stub.bin')
-    subprocess.run(['aarch64-linux-gnu-as', '-o', obj, os.path.join(HERE, 'stub.S')], check=True)
+    defs = []
+    for d in filter(None, os.environ.get('STUB_DEFSYM', '').split(',')):   # e.g. STUB_DEFSYM=DUMP_HEADER=1
+        defs += ['--defsym', d]
+    subprocess.run(['aarch64-linux-gnu-as'] + defs + ['-o', obj, os.path.join(HERE, 'stub.S')], check=True)
     subprocess.run(['aarch64-linux-gnu-objcopy', '-O', 'binary', obj, binf], check=True)
     stub = open(binf, 'rb').read()
     os.remove(obj); os.remove(binf)

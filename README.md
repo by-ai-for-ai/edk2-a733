@@ -328,7 +328,7 @@ BROM → BOOT0 → TF-A BL31 (v2.5) → BSP U-Boot 2018.07 → EDK2 BL33 @ 0x410
 ## Hardware
 
 - **SoC**: Allwinner A733 (`sun60iw2p1`) — 6× Cortex-A55 + 2× Cortex-A76, AArch64
-- **Memory**: 4 GB LPDDR5 on the tested board (boot0 DRAM training: "Actual DRAM SIZE = 4096 M"). The firmware currently assumes 4 GB; 8 and 16 GB boards boot but use only 4 GB until RAM size detection lands.
+- **Memory**: 4 GB LPDDR5 on the tested board (boot0 DRAM training: "Actual DRAM SIZE = 4096 M"). The firmware reads the size boot0 measured at power-on (its DRAM parameter block, `para2[31:16]` MB), so 8 and 16 GB boards get all their RAM; EDK2 itself runs in the first 4 GB, which every variant has. Verified on the 4 GB board; anything unexpected falls back to 4 GB.
 - **UART0**: NS16550, MMIO `0x02500000`, register stride 4, 115200 8N1
 - **GICv3**:
   - Distributor: `0x03400000`, size `0x10000`

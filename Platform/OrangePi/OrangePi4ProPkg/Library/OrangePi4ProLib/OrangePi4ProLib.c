@@ -91,10 +91,54 @@ ARM_MEMORY_REGION_DESCRIPTOR  gVirtualMemoryTable[] = {
   { 0, 0, 0, 0 },
 };
 
+//
+// DRAM size as measured by boot0 at this power-on.
+//
+// boot0 trains the DRAM and writes its parameter block into the header of
+// the image it loads at 0x4A000000 (our SPI-release item, or vendor U-Boot):
+// +0x04 "uboot" magic, +0x30 DRAM clock (MHz), +0x34 DRAM type
+// (8 = LPDDR4, 9 = LPDDR5), +0x48 para1, +0x4C para2, whose bits [31:16]
+// are the size in MB (boot0 prints "DRAM SIZE =4096 MBytes ...
+// para2 = 10001001"). Verified on hardware by dumping the item header.
+//
+// Only trusted when the header is clearly boot0's. Anything else (e.g. an
+// image copied to 0x4A000000 after boot0 ran) falls back to the
+// PcdSystemMemorySize boot window, which every variant has (4 GB).
+//
+UINT64
+A733DramSizeFromBoot0 (
+  VOID
+  )
+{
+  volatile UINT32  *Hdr = (volatile UINT32 *)(UINTN)0x4A000000;
+  UINT32           Type;
+  UINT32           Mb;
+
+  if ((Hdr[1] != 0x6F6F6275) || ((Hdr[2] & 0xFF) != 0x74)) {      // "uboo" "t"
+    return PcdGet64 (PcdSystemMemorySize);
+  }
+  Type = Hdr[0x34 / 4];
+  Mb   = Hdr[0x4C / 4] >> 16;
+  if ((Type < 3) || (Type > 9) || (Mb < 1024) || (Mb > 16384) || ((Mb % 512) != 0)) {
+    return PcdGet64 (PcdSystemMemorySize);
+  }
+  return (UINT64)Mb << 20;
+}
+
 VOID
 ArmPlatformGetVirtualMemoryMap (
   OUT ARM_MEMORY_REGION_DESCRIPTOR  **VirtualMemoryMap
   )
 {
+  //
+  // Map all the DRAM boot0 found (8/16 GB boards extend past 0x140000000).
+  // EDK2 itself stays inside the PcdSystemMemorySize window; the extra RAM
+  // is handed to the OS by MemoryInitPeiLib.
+  //
+  UINT64  Dram = A733DramSizeFromBoot0 ();
+
+  if (Dram > gVirtualMemoryTable[0].Length) {
+    gVirtualMemoryTable[0].Length = Dram;
+  }
   *VirtualMemoryMap = gVirtualMemoryTable;
 }
