@@ -28,6 +28,7 @@
   BaseMemoryLib
   MemoryAllocationLib
   DevicePathLib
+  PrintLib
   PcdLib
   UefiBootServicesTableLib
   UefiRuntimeServicesTableLib

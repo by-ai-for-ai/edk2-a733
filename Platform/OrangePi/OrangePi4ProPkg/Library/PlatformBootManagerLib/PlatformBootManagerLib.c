@@ -17,6 +17,7 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DevicePathLib.h>
+#include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/SerialIo.h>
@@ -406,6 +407,78 @@ KeyboardProbe (
 }
 #endif
 
+//
+// Boot-menu names for our own devices. SunxiMmcDxe publishes the SD slot under
+// a vendor hardware device path, which the generic BDS can only call
+// "UEFI Misc Device". Name it "SD card (<size>)" instead.
+//
+STATIC CONST EFI_GUID  mSunxiMmcDpGuid = {
+  0x7b9c3e1a, 0x2d4f, 0x4a6b, { 0x9c, 0x8e, 0x1f, 0x0a, 0x3b, 0x5c, 0x7d, 0x9e }
+};
+
+STATIC
+BOOLEAN
+IsSunxiMmcPath (
+  IN EFI_DEVICE_PATH_PROTOCOL  *Dp
+  )
+{
+  return (Dp != NULL) && (DevicePathType (Dp) == HARDWARE_DEVICE_PATH) &&
+         (DevicePathSubType (Dp) == HW_VENDOR_DP) &&
+         CompareGuid (&((VENDOR_DEVICE_PATH *)Dp)->Guid, &mSunxiMmcDpGuid);
+}
+
+STATIC
+CHAR16 *
+EFIAPI
+A733BootDescription (
+  IN EFI_HANDLE    Handle,
+  IN CONST CHAR16  *DefaultDescription
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Dp;
+  EFI_BLOCK_IO_PROTOCOL     *BlockIo;
+  UINT64                    Gb = 0;
+  CHAR16                    *Desc;
+
+  Dp = DevicePathFromHandle (Handle);
+  if (!IsSunxiMmcPath (Dp)) {
+    return NULL;                          // not ours: keep the default
+  }
+  if (!EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo))) {
+    Gb = DivU64x32 (MultU64x32 (BlockIo->Media->LastBlock + 1, BlockIo->Media->BlockSize), 1024 * 1024 * 1024);
+  }
+  Desc = AllocateZeroPool (64 * sizeof (CHAR16));
+  if (Desc != NULL) {
+    UnicodeSPrint (Desc, 64 * sizeof (CHAR16), L"SD card (%lu GB)", Gb);
+  }
+  return Desc;
+}
+
+//
+// Drop boot options created before the SD card had a proper name, so the
+// refresh that follows recreates them as "SD card (...)".
+//
+STATIC
+VOID
+RenameStaleSdOptions (
+  VOID
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+  UINTN                         Count;
+  UINTN                         I;
+
+  Opts = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  for (I = 0; I < Count; I++) {
+    if (IsSunxiMmcPath (Opts[I].FilePath) && (Opts[I].Description != NULL) &&
+        (StrnCmp (Opts[I].Description, L"SD card", 7) != 0))
+    {
+      EfiBootManagerDeleteLoadOptionVariable (Opts[I].OptionNumber, LoadOptionTypeBoot);
+    }
+  }
+  EfiBootManagerFreeLoadOptions (Opts, Count);
+}
+
 VOID
 EFIAPI
 PlatformBootManagerBeforeConsole (
@@ -418,6 +491,8 @@ PlatformBootManagerBeforeConsole (
   EFI_HANDLE                *Handles;
   UINTN                      Index;
   EFI_DEVICE_PATH_PROTOCOL  *GopDp;
+
+  EfiBootManagerRegisterBootDescriptionHandler (A733BootDescription);
 
   //
   // Serial console is always present.
@@ -766,6 +841,7 @@ PlatformBootManagerAfterConsole (
 #if A733_USB_WRITE_TEST
   UsbWriteProbe ();
 #endif
+  RenameStaleSdOptions ();
   EfiBootManagerRefreshAllBootOption ();
 
   //

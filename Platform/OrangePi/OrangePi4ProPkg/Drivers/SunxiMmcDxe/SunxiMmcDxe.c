@@ -1,25 +1,16 @@
 /** @file
-  SunxiMmcDxe — minimal EFI_BLOCK_IO driver for the Allwinner A733 SMHC0
-  controller (the SD card slot, Linux mmcblk1).
+  SunxiMmcDxe - EFI_BLOCK_IO driver for the Allwinner A733 SMHC0 controller
+  (the SD card slot).
 
-  This is a deliberately small "state-replay" driver: the SD card and the
-  SMHC0 controller have already been fully initialised by the BSP U-Boot that
-  hands off to us (BL33). We do NOT re-run the SD identification sequence
-  (CMD0/CMD8/ACMD41/CMD2/CMD3/CMD7/...) — we simply re-use the controller in
-  its running state and issue block reads. That keeps the driver tiny and
-  avoids re-implementing the full SD spec just to read a few files from /boot.
+  Self-sufficient: it cold-initialises the controller (clocks, reset, pins,
+  2x timing mode) and identifies the card itself (CMD0/8, ACMD41, CMD2/3/9/7,
+  ACMD6 4-bit), reading the real capacity from the card's CSD. It needs no
+  U-Boot state, so it works when EDK2 boots straight from SPI-NOR.
+  Data path: PIO through the FIFO, CMD17/CMD18 with auto-stop, CMD12 recovery
+  and retries on transient errors. An 8 MB read self-test runs at boot.
+  Card clock: 400 kHz for identification, 12 MHz for data (24 MHz source).
 
-  Reads use PIO (CPU reads the 32-bit FIFO) rather than IDMAC, so there are no
-  DMA descriptors and no cache-coherency dance — the CPU writes straight into
-  the caller's buffer.
-
-  Card facts (probed from Linux on the running board):
-    - SMHC0 register base : 0x04020000
-    - Capacity            : 1000243200 x 512-byte sectors (LastBlock 1000243199)
-    - High-capacity (SDXC): block-addressed, so CMD arg == LBA
-
-  Copyright (c) 2026, carpi-os contributors.
-  SPDX-License-Identifier: BSD-2-Clause-Patent
+  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Uefi.h>
@@ -27,6 +18,7 @@
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
+#include <Library/TimerLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiLib.h>
@@ -141,6 +133,8 @@ typedef struct {
   EFI_BLOCK_IO_PROTOCOL       BlockIo;
   EFI_BLOCK_IO_MEDIA          Media;
   UINTN                       RegBase;
+  BOOLEAN                     HighCapacity;   // SDHC/SDXC: block addressing
+  UINT32                      Rca;
 } SUNXI_MMC_PRIVATE;
 
 #define SUNXI_MMC_FROM_BLOCKIO(a) \
@@ -243,7 +237,7 @@ MmcReadBurst (
   //
   // Issue the read command. Argument is the LBA (high-capacity card).
   //
-  MmcWrite (Priv, SMHC_CARG, (UINT32)Lba);
+  MmcWrite (Priv, SMHC_CARG, Priv->HighCapacity ? (UINT32)Lba : (UINT32)(Lba * MMC_BLOCK_SIZE));
 
   Cmd = (Multi ? MMC_CMD_READ_MULTIPLE_BLOCK : MMC_CMD_READ_SINGLE_BLOCK)
         | SMHC_CMD_RESP_EXPIRE
@@ -311,6 +305,335 @@ MmcReadBurst (
   return EFI_SUCCESS;
 }
 
+//
+// ---------------------------------------------------------------------------
+// Cold initialisation: no U-Boot needed (native SPI boot).
+//
+// Hardware facts (vendor DT sdmmc@4020000 + sun60iw2 clock/reset tables, used
+// as data): SMHC0 module clock CCU 0x0D00 (b31 gate, b26:24 mux 0 = 24 MHz,
+// N/M dividers), bus gate 0x0D0C b0, reset 0x0D0C b16, msi-lite1 0x059C b0,
+// store AHB gate 0x05C0 b24 and store MBUS gate 0x05E0 b30 (both written
+// together with their key values). Pins PF0-PF5 function 2 (sdc0), pull-up;
+// card power vmmc = PMIC dc1sw2, regulator-always-on (no PMIC writes here).
+// ---------------------------------------------------------------------------
+//
+#define A733_CCU                 0x02002000UL
+#define A733_PIO_PF              (0x02000000UL + 0x80UL + 5UL * 0x80UL)   // bank F
+#define A733_PIO_POW_MOD_SEL     0x02000040UL
+
+#define SMHC_RESP0               0x20
+#define SMHC_RESP1               0x24
+#define SMHC_RESP2               0x28
+#define SMHC_RESP3               0x2C
+#define SMHC_NTSR                0x5C
+#define SMHC_CLKCR_CARD_ON       (1U << 16)
+#define SMHC_CMD_SEND_INIT_SEQ   (1U << 15)
+#define SMHC_CMD_UPCLK_ONLY      (1U << 21)
+#define SMHC_CMD_STOP_ABORT      (1U << 14)
+#define SMHC_STATUS_CARD_PRESENT (1U << 8)
+
+//
+// Clocking as the vendor driver runs this controller (v5p3x): "2x timing
+// mode" (NTSR bit 31), controller divider 0, so card clock = module clock / 2.
+// The module clock (CCU 0x0D00) comes from the 24 MHz oscillator via M.
+//
+#define SD_CCU_IDENT             (BIT31 | 29)   // 24 MHz / 30 = 800 kHz -> 400 kHz card clock
+#define SD_CCU_TRANSFER          (BIT31 | 0)    // 24 MHz            -> 12 MHz card clock
+
+STATIC
+EFI_STATUS
+MmcUpdateClock (
+  IN SUNXI_MMC_PRIVATE  *Priv
+  )
+{
+  UINTN  Spin;
+
+  MmcWrite (Priv, SMHC_CMDR, SMHC_CMD_START | SMHC_CMD_UPCLK_ONLY | SMHC_CMD_WAIT_PRE_OVER);
+  for (Spin = 0; Spin < 100000; Spin++) {
+    if ((MmcRead (Priv, SMHC_CMDR) & SMHC_CMD_START) == 0) {
+      MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+      return EFI_SUCCESS;
+    }
+    MicroSecondDelay (10);
+  }
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: clock update timed out\n"));
+  return EFI_TIMEOUT;
+}
+
+STATIC
+EFI_STATUS
+MmcSetClock (
+  IN SUNXI_MMC_PRIVATE  *Priv,
+  IN UINT32             CcuValue
+  )
+{
+  EFI_STATUS  Status;
+
+  MmcWrite (Priv, SMHC_CLKCR, MmcRead (Priv, SMHC_CLKCR) & ~SMHC_CLKCR_CARD_ON);
+  Status = MmcUpdateClock (Priv);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  MmioWrite32 (A733_CCU + 0x0D00, CcuValue);                    // module clock
+  MicroSecondDelay (100);
+  MmcWrite (Priv, SMHC_CLKCR, MmcRead (Priv, SMHC_CLKCR) & ~0xFFU);   // divider 0
+  Status = MmcUpdateClock (Priv);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  MmcWrite (Priv, SMHC_CLKCR, MmcRead (Priv, SMHC_CLKCR) | SMHC_CLKCR_CARD_ON);
+  return MmcUpdateClock (Priv);
+}
+
+//
+// Send one command (no data phase). Flags: SMHC_CMD_RESP_EXPIRE / _LONG_RESPONSE
+// / _CHECK_CRC. Resp[0] = bits 127:96 of a long response (RESP3), as in the
+// SD specification's register layout.
+//
+STATIC
+EFI_STATUS
+MmcCommand (
+  IN  SUNXI_MMC_PRIVATE  *Priv,
+  IN  UINT32             Index,
+  IN  UINT32             Arg,
+  IN  UINT32             Flags,
+  OUT UINT32             *Resp     OPTIONAL
+  )
+{
+  UINT32  Rint;
+  UINTN   Spin;
+
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  MmcWrite (Priv, SMHC_CARG, Arg);
+  MmcWrite (Priv, SMHC_CMDR, SMHC_CMD_START | SMHC_CMD_WAIT_PRE_OVER | Flags | (Index & 0x3F));
+  for (Spin = 0; ; Spin++) {
+    Rint = MmcRead (Priv, SMHC_RINT);
+    if ((Rint & SMHC_RINT_ERROR_MASK) != 0) {
+      MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+      return (Rint & SMHC_RINT_RESP_TIMEOUT) ? EFI_TIMEOUT : EFI_DEVICE_ERROR;
+    }
+    if ((Rint & SMHC_RINT_COMMAND_DONE) != 0) {
+      break;
+    }
+    if (Spin >= 100000) {            // ~1 s
+      return EFI_TIMEOUT;
+    }
+    MicroSecondDelay (10);
+  }
+  if (Resp != NULL) {
+    if ((Flags & SMHC_CMD_LONG_RESPONSE) != 0) {
+      Resp[0] = MmcRead (Priv, SMHC_RESP3);
+      Resp[1] = MmcRead (Priv, SMHC_RESP2);
+      Resp[2] = MmcRead (Priv, SMHC_RESP1);
+      Resp[3] = MmcRead (Priv, SMHC_RESP0);
+    } else {
+      Resp[0] = MmcRead (Priv, SMHC_RESP0);
+    }
+  }
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  return EFI_SUCCESS;
+}
+
+#define R1   (SMHC_CMD_RESP_EXPIRE | SMHC_CMD_CHECK_CRC)
+#define R2   (SMHC_CMD_RESP_EXPIRE | SMHC_CMD_LONG_RESPONSE | SMHC_CMD_CHECK_CRC)
+#define R3   (SMHC_CMD_RESP_EXPIRE)             // OCR: no CRC
+
+STATIC
+EFI_STATUS
+SunxiMmcColdInit (
+  IN OUT SUNXI_MMC_PRIVATE  *Priv
+  )
+{
+  EFI_STATUS  Status;
+  UINT32      Resp[4];
+  UINT32      Ocr;
+  UINTN       Try;
+  BOOLEAN     V2;
+  UINT64      Blocks;
+  UINTN       Spin;
+
+  //
+  // 1. Clocks and reset. Bus gate + reset off, module clock = 24 MHz, then on.
+  //
+  MmioWrite32 (A733_CCU + 0x05C0, MmioRead32 (A733_CCU + 0x05C0) | 0x010000FF | BIT24);   // store AHB (key)
+  MmioWrite32 (A733_CCU + 0x05E0, MmioRead32 (A733_CCU + 0x05E0) | 0x41055800 | BIT30);   // store MBUS (key)
+  MmioOr32 (A733_CCU + 0x059C, BIT0);                                                       // msi-lite1
+  MmioAnd32 (A733_CCU + 0x0D0C, ~(UINT32)(BIT0 | BIT16));
+  MmioWrite32 (A733_CCU + 0x0D00, BIT31);                 // gate on, mux 0 (24 MHz), N = M = 0
+  MicroSecondDelay (10);
+  MmioOr32 (A733_CCU + 0x0D0C, BIT16);                    // release reset
+  MmioOr32 (A733_CCU + 0x0D0C, BIT0);                     // bus gate on
+  MicroSecondDelay (10);
+
+  //
+  // 2. Pins PF0-PF5 -> function 2 (sdc0) with pull-up. PF6 (card detect) input.
+  //
+  MmioAndThenOr32 (A733_PIO_PF + 0x00, ~(UINT32)0x0FFFFFFF, 0x00222222);
+  MmioAndThenOr32 (A733_PIO_PF + 0x30, ~(UINT32)0x00003FFF, 0x00001555);
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: cold init: PF cfg0=%08x pull=%08x dat=%08x pow_mod_sel=%08x\n",
+          MmioRead32 (A733_PIO_PF + 0x00), MmioRead32 (A733_PIO_PF + 0x30),
+          MmioRead32 (A733_PIO_PF + 0x10), MmioRead32 (A733_PIO_POW_MOD_SEL)));
+
+  //
+  // 3. Controller: soft reset, PIO via AHB, no interrupts, max timeouts,
+  //    2x timing mode, 1-bit bus, identification clock.
+  //
+  MmcWrite (Priv, SMHC_GCTRL, SMHC_GCTRL_HW_RESET);
+  for (Spin = 0; (MmcRead (Priv, SMHC_GCTRL) & SMHC_GCTRL_HW_RESET) != 0; Spin++) {
+    if (Spin > 10000) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: controller reset timed out\n"));
+      return EFI_DEVICE_ERROR;
+    }
+    MicroSecondDelay (10);
+  }
+  MmcWrite (Priv, SMHC_GCTRL, SMHC_GCTRL_ACCESS_BY_AHB);
+  MmcWrite (Priv, SMHC_IMASK, 0);
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  MmcWrite (Priv, SMHC_TMOUT, 0xFFFFFFFF);
+  MmcWrite (Priv, SMHC_NTSR, MmcRead (Priv, SMHC_NTSR) | BIT31);       // 2x timing mode
+  MmcWrite (Priv, SMHC_WIDTH, 0);
+  Status = MmcSetClock (Priv, SD_CCU_IDENT);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: controller up, STATUS=%08x (card present bit8=%u)\n",
+          MmcRead (Priv, SMHC_STATUS), (MmcRead (Priv, SMHC_STATUS) >> 8) & 1));
+
+  //
+  // 4. SD identification.
+  //
+  MmcCommand (Priv, 0, 0, SMHC_CMD_SEND_INIT_SEQ, NULL);        // GO_IDLE (+80 clocks)
+  MicroSecondDelay (1000);
+  Status = MmcCommand (Priv, 8, 0x1AA, R1, Resp);               // SEND_IF_COND
+  V2 = (!EFI_ERROR (Status) && ((Resp[0] & 0xFFF) == 0x1AA));
+  for (Try = 0; Try < 1000; Try++) {                            // up to ~1 s
+    Status = MmcCommand (Priv, 55, 0, R1, Resp);                // APP_CMD
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: no card (CMD55: %r)\n", Status));
+      return EFI_NO_MEDIA;
+    }
+    Status = MmcCommand (Priv, 41, (V2 ? BIT30 : 0) | 0x00FF8000, R3, &Ocr);   // SD_SEND_OP_COND
+    if (!EFI_ERROR (Status) && ((Ocr & BIT31) != 0)) {
+      break;
+    }
+    MicroSecondDelay (1000);
+  }
+  if ((Ocr & BIT31) == 0) {
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: card never left busy (OCR=%08x)\n", Ocr));
+    return EFI_DEVICE_ERROR;
+  }
+  Priv->HighCapacity = (BOOLEAN)((Ocr & BIT30) != 0);
+  Status = MmcCommand (Priv, 2, 0, R2, Resp);                   // ALL_SEND_CID
+  if (EFI_ERROR (Status)) { return Status; }
+  Status = MmcCommand (Priv, 3, 0, R1, Resp);                   // SEND_RELATIVE_ADDR
+  if (EFI_ERROR (Status)) { return Status; }
+  Priv->Rca = Resp[0] & 0xFFFF0000;
+  Status = MmcCommand (Priv, 9, Priv->Rca, R2, Resp);           // SEND_CSD
+  if (EFI_ERROR (Status)) { return Status; }
+  if ((Resp[0] >> 30) == 1) {                                   // CSD 2.0 (SDHC/SDXC)
+    UINT32  CSize = ((Resp[1] & 0x3F) << 16) | (Resp[2] >> 16);
+    Blocks = ((UINT64)CSize + 1) * 1024;
+  } else {                                                      // CSD 1.0 (SDSC)
+    UINT32  ReadBlLen = (Resp[1] >> 16) & 0xF;
+    UINT32  CSize     = ((Resp[1] & 0x3FF) << 2) | (Resp[2] >> 30);
+    UINT32  CSizeMult = (Resp[2] >> 15) & 0x7;
+    Blocks = (((UINT64)CSize + 1) << (CSizeMult + 2)) << ReadBlLen;
+    Blocks /= MMC_BLOCK_SIZE;
+  }
+  Status = MmcCommand (Priv, 7, Priv->Rca, R1, Resp);           // SELECT_CARD
+  if (EFI_ERROR (Status)) { return Status; }
+  for (Spin = 0; (MmcRead (Priv, SMHC_STATUS) & SMHC_STATUS_CARD_BUSY) != 0 && Spin < 100000; Spin++) {
+    MicroSecondDelay (10);
+  }
+  Status = MmcCommand (Priv, 55, Priv->Rca, R1, Resp);
+  if (!EFI_ERROR (Status)) {
+    Status = MmcCommand (Priv, 6, 2, R1, Resp);                 // SET_BUS_WIDTH 4-bit
+  }
+  if (!EFI_ERROR (Status)) {
+    MmcWrite (Priv, SMHC_WIDTH, 1);
+  } else {
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: 4-bit bus not accepted (%r), staying 1-bit\n", Status));
+  }
+  MmcCommand (Priv, 16, MMC_BLOCK_SIZE, R1, Resp);              // SET_BLOCKLEN (SDSC)
+  Status = MmcSetClock (Priv, SD_CCU_TRANSFER);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  Priv->Media.LastBlock = Blocks - 1;
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: card ready: %a, %lu blocks (%lu MB), RCA %04x, %u-bit\n",
+          Priv->HighCapacity ? "SDHC/SDXC" : "SDSC", Blocks, Blocks >> 11, Priv->Rca >> 16,
+          MmcRead (Priv, SMHC_WIDTH) ? 4 : 1));
+  return EFI_SUCCESS;
+}
+
+//
+// Recover after a failed transfer: stop the card (CMD12, R1b), reset the FIFO
+// and DMA state, clear the status bits and wait until the card is idle.
+//
+STATIC UINTN  mRetries;     // statistics for the self-test / log
+
+STATIC
+VOID
+MmcRecover (
+  IN SUNXI_MMC_PRIVATE  *Priv
+  )
+{
+  UINTN  Spin;
+
+  MmcWrite (Priv, SMHC_GCTRL, MmcRead (Priv, SMHC_GCTRL) | SMHC_GCTRL_FIFO_RESET | SMHC_GCTRL_DMA_RESET);
+  for (Spin = 0; (MmcRead (Priv, SMHC_GCTRL) & (SMHC_GCTRL_FIFO_RESET | SMHC_GCTRL_DMA_RESET)) != 0 && Spin < 10000; Spin++) {
+    MicroSecondDelay (10);
+  }
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  MmcCommand (Priv, 12, 0, R1 | SMHC_CMD_STOP_ABORT, NULL);     // STOP_TRANSMISSION
+  for (Spin = 0; (MmcRead (Priv, SMHC_STATUS) & SMHC_STATUS_CARD_BUSY) != 0 && Spin < 100000; Spin++) {
+    MicroSecondDelay (10);
+  }
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+}
+
+//
+// A read that survives transient errors: up to 3 attempts of the whole burst,
+// then block-by-block, each block with up to 3 attempts.
+//
+STATIC
+EFI_STATUS
+MmcReadRetry (
+  IN  SUNXI_MMC_PRIVATE  *Priv,
+  IN  UINT64             Lba,
+  IN  UINTN              Count,
+  OUT UINT32             *Buffer
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Try;
+  UINTN       Block;
+
+  for (Try = 0; Try < 3; Try++) {
+    Status = MmcReadBurst (Priv, Lba, Count, Buffer);
+    if (!EFI_ERROR (Status)) {
+      return EFI_SUCCESS;
+    }
+    mRetries++;
+    MmcRecover (Priv);
+  }
+  for (Block = 0; Block < Count; Block++) {
+    for (Try = 0; Try < 3; Try++) {
+      Status = MmcReadBurst (Priv, Lba + Block, 1, Buffer + Block * (MMC_BLOCK_SIZE / sizeof (UINT32)));
+      if (!EFI_ERROR (Status)) {
+        break;
+      }
+      mRetries++;
+      MmcRecover (Priv);
+    }
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: LBA %lu unreadable after retries: %r\n", Lba + Block, Status));
+      return Status;
+    }
+  }
+  return EFI_SUCCESS;
+}
+
 /**
   EFI_BLOCK_IO_PROTOCOL.ReadBlocks — chunk the request into bursts.
 **/
@@ -355,7 +678,7 @@ SunxiMmcReadBlocks (
   Ptr = (UINT8 *)Buffer;
   while (Blocks > 0) {
     Chunk = (Blocks > MAX_BLOCKS_PER_XFER) ? MAX_BLOCKS_PER_XFER : Blocks;
-    Status = MmcReadBurst (Priv, (UINT64)Lba, Chunk, (UINT32 *)Ptr);
+    Status = MmcReadRetry (Priv, (UINT64)Lba, Chunk, (UINT32 *)Ptr);
     if (EFI_ERROR (Status)) {
       return Status;
     }
@@ -418,8 +741,7 @@ SunxiMmcDxeEntry (
   // NOTE: this port runs with PcdDebugPrintErrorLevel = 0x80000000, so ONLY
   // DEBUG_ERROR survives to the serial console. Bring-up/self-test lines use
   // DEBUG_ERROR deliberately (same convention as SunxiUsbDxe) so they show.
-  DEBUG ((DEBUG_ERROR, "SunxiMmc: init (SMHC0 @ 0x%lx, %lu sectors)\n",
-    (UINT64)SMHC0_BASE, (UINT64)(SD_LAST_BLOCK + 1)));
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: init (SMHC0 @ 0x%lx)\n", (UINT64)SMHC0_BASE));
 
   Priv = AllocateZeroPool (sizeof (SUNXI_MMC_PRIVATE));
   if (Priv == NULL) {
@@ -447,6 +769,17 @@ SunxiMmcDxeEntry (
   Priv->BlockIo.FlushBlocks = SunxiMmcFlushBlocks;
 
   //
+  // Identify the card ourselves (no dependence on what U-Boot left behind):
+  // this also gives the real capacity from the card's CSD.
+  //
+  Status = SunxiMmcColdInit (Priv);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: no usable SD card (%r)\n", Status));
+    FreePool (Priv);
+    return Status;
+  }
+
+  //
   // Self-test: read LBA 0 and confirm the MBR boot signature (0x55AA).
   // This proves we can actually pull data off the SD before we install the
   // protocol the rest of the boot path will rely on.
@@ -472,6 +805,25 @@ SunxiMmcDxeEntry (
       "SunxiMmc: MBR signature mismatch — continuing anyway\n"));
   }
   FreePool (Probe);
+
+  //
+  // Read self-test: 8 MB from the start of the card, reported on serial, so
+  // timing problems show up on every boot without needing the OS.
+  //
+  {
+    UINT32      *Buf = AllocatePool (MAX_BLOCKS_PER_XFER * MMC_BLOCK_SIZE);
+    UINTN       Done;
+    EFI_STATUS  TestStatus = EFI_SUCCESS;
+
+    if (Buf != NULL) {
+      mRetries = 0;
+      for (Done = 0; Done < 16384 && !EFI_ERROR (TestStatus); Done += MAX_BLOCKS_PER_XFER) {
+        TestStatus = MmcReadRetry (Priv, Done, MAX_BLOCKS_PER_XFER, Buf);
+      }
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: self-test 8 MB read: %r, %u retries\n", TestStatus, (UINT32)mRetries));
+      FreePool (Buf);
+    }
+  }
 
   //
   // Publish BlockIo + a device path so PartitionDxe can enumerate p1.

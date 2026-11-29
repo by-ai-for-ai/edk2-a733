@@ -34,6 +34,7 @@
   MemoryAllocationLib
   DebugLib
   IoLib
+  TimerLib
   DevicePathLib
 
 [Protocols]
