@@ -140,6 +140,7 @@ menuentry "Ubuntu 26.04 ($FLAVOR) - Orange Pi 4 Pro (EDK2)" {
 EOF
 done
 sync; umount $M/boot/efi $M; losetup -d $LOOP
+[ "${NO_XZ:-0}" = 1 ] && { ls -lh $IMG; echo "NO_XZ=1: not compressed"; exit 0; }   # compress elsewhere (faster PC)
 echo "== 5. compress"
 xz -T0 -6 -k -f $IMG
 ls -lh $IMG $IMG.xz; sha256sum $IMG.xz
