@@ -1,0 +1,7 @@
+#!/bin/sh
+# NetworkManager dispatcher: when a connection comes up and the AIC8800 WiFi/BT
+# firmware is not installed yet, start the fetch now (no reboot needed).
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+case "$2" in up|connectivity-change) ;; *) exit 0 ;; esac
+[ -f /usr/lib/firmware/aic8800d80/fmacfw_8800d80_u02.bin ] && [ -x /usr/local/bin/hciattach_opi ] && exit 0
+systemctl is-active --quiet a733-wifi-firmware.service || systemctl start --no-block a733-wifi-firmware.service

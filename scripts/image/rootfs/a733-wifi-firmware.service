@@ -4,9 +4,11 @@ Wants=network-online.target
 After=network-online.target a733-board-init.service
 
 [Service]
-Type=oneshot
+# Type=exec: runs in the background, so a board with no network is never held up
+# at boot. Retried at every boot and whenever a network connection comes up
+# (NetworkManager dispatcher 90-a733-wifi-firmware), until the files are installed.
+Type=exec
 ExecStart=/usr/local/sbin/a733-wifi-firmware
-TimeoutStartSec=15min
 
 [Install]
 WantedBy=multi-user.target
