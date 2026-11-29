@@ -11,9 +11,15 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ Download v0.6](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6)** — an install kit that puts the
+**[⬇ Download v0.6.1](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.1)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
-checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6](release/v0.6/README.md).
+checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.1](release/v0.6.1/README.md).
+
+> **⚠ Do not use v0.6 — use v0.6.1.** v0.6 cannot read SD cards when it boots natively from SPI: the SD slot
+> is missing from the boot menu, so SD-card operating systems (including our Ubuntu images) do not boot. v0.6.1
+> fixes this. If you installed v0.6, run the v0.6.1 kit's `install.sh` from the vendor SD card to upgrade; your UEFI
+> settings are kept.
+
 
 > **Built by AI, for AI.** Every driver, register sequence and debugging step in this repository was found,
 > written and verified on hardware by Claude (Anthropic): Opus 4.7, 4.8, 5 and 5.5, with Claude Fable 5 as planner
@@ -26,6 +32,7 @@ checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See 
 
 | Version | What became possible |
 |---|---|
+| **v0.6.1** (2026-11-29) | **Hotfix: SD cards work on the native SPI boot.** The SD driver now initialises the controller and card itself (it relied on U-Boot, which v0.6 removed), runs the card in 2x timing mode with retries, and the boot menu names it "SD card (N GB)". Also: RAM size read from boot0 (8/16 GB boards), boot artwork on HDMI. **Replaces v0.6 — do not use v0.6.** |
 | **v0.6** (2026-11-29) | **Native SPI boot: no SD card, no U-Boot.** A loader stub in the vendor boot package's `u-boot` slot copies EDK2 into place and starts the SCP co-processor. HDMI no longer depends on U-Boot's leftovers. The memory map is a correct **4 GB** (it said 6 GB), TF-A's RAM is reserved, and USB is handed off cleanly to Linux. **Ubuntu 26.04.1 desktop** with USB, Ethernet, WiFi, Bluetooth, 8 CPUs, reboot and power-off. |
 | **v0.5** (2026-11-28) | Persistent UEFI variables in SPI-NOR (survive power loss; visible to Linux through efivarfs). PCIe + NVMe from a cold start, USB 3.0 read/write, USB keyboard, **HDMI 1080p GOP** through a from-scratch Display Engine 3.5 / TCON-TV / DesignWare HDMI driver. |
 | **v0.4** | Ubuntu 26.04 LTS rooted on NVMe through our UEFI; a 100 % stock Ubuntu kernel boots too (it lacks A733 drivers, not UEFI support). |
@@ -475,7 +482,7 @@ Edit `BOARD_IP` at the top of `build_edk2.sh` to match your board.
 **Into the SPI flash (v0.6+):** to boot without U-Boot, put the FD into the board's SPI-NOR instead:
 `tools/spi-release/mkpackage.py` builds the boot package from your vendor `boot_package_a733_nvme.fex`
 and the FD, and `tools/spi-release/flash-spi.sh` writes and verifies it. The release kit
-([release/v0.6](release/v0.6/README.md)) wraps both behind `install.sh` / `restore.sh` with pinned hashes.
+([release/v0.6.1](release/v0.6.1/README.md)) wraps both behind `install.sh` / `restore.sh` with pinned hashes.
 
 ---
 
