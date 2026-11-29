@@ -22,7 +22,7 @@ All engineering was done by an AI (Claude, Anthropic's Opus model). Jacob George
   output goes to the serial console only.
 
 ### Install
-Download **edk2-a733-spi-v0.6.1.tar.gz** and follow its README. In short, on the board as root from the vendor Orange
+Download **edk2-a733-spi-v0.6.1.tar.gz** (sha256 `80dbadd38f583421da9b4741e617a94c5f7cd3bbce79f9e25e7dcd66efbe03b6`) and follow its README. In short, on the board as root from the vendor Orange
 Pi Debian SD card:
 
     ./install.sh
