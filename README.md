@@ -88,6 +88,7 @@ firmware. Only cropped, straightened and resized; metadata stripped.
 
 | | |
 |---|---|
+| ![Native SPI boot, SD slot empty](docs/photos/v0.6-native-spi-boot-no-sd.jpg) | **0. Native SPI boot (2026-11-29).** The board in hand with the **SD slot empty**: boot ROM -> SPI boot0 -> ATF -> EDK2 -> GRUB -> Ubuntu. GNOME Disks lists only the NVMe and the 17 MB SPI-NOR (`/dev/mtdblock0`); with an SD card it also lists "SD Card Reader". (Background removed; nothing else edited.) |
 | ![EDK2 v0.5 splash on HDMI](docs/photos/v0.5-edk2-splash-hdmi.jpg) | **1. EDK2 on HDMI.** `SunxiHdmiDxe` drives the DE 3.5 → TCON-TV → DesignWare HDMI path and `SunxiSimpleFbGopDxe` exposes a real 1920×1080 GOP. Firmware v0.5 banner, setup / boot-menu hotkeys. |
 | ![UEFI boot options](docs/photos/v0.5-uefi-boot-options.jpg) | **2. UEFI boot options from persistent variables.** The NVMe (`VenHw(…)/NVMe(0x1,…)`) is found through `SunxiPcieDxe` + `NvmExpressDxe`. The repeated `BootManagerMenuApp` entries are the boot-option pile-up bug described in v0.5 (firmware-volume address moves per build). |
 | ![GRUB 2.14 from the NVMe](docs/photos/v0.5-grub-ubuntu-nvme.jpg) | **3. GRUB 2.14 loaded by EDK2 from the NVMe ESP**, with the Ubuntu 26.04.1 entry for the vendor 5.15 kernel rebuilt with `CONFIG_EFI_STUB`. |
