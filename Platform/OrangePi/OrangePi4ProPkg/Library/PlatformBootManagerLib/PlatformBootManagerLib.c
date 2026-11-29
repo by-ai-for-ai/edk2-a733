@@ -639,15 +639,16 @@ DumpBootOptions (
   CHAR16                        *DpStr;
 
   BootOptions = EfiBootManagerGetLoadOptions (&BootOptionCount, LoadOptionTypeBoot);
-  Print (L"Discovered %u boot option(s):\r\n", (UINT32)BootOptionCount);
+  DEBUG ((DEBUG_ERROR, "Discovered %u boot option(s):\n", (UINT32)BootOptionCount));
   for (Index = 0; Index < BootOptionCount; Index++) {
     DpStr = ConvertDevicePathToText (BootOptions[Index].FilePath, FALSE, FALSE);
-    Print (
-      L"  Boot%04x  %s  ->  %s\r\n",
+    DEBUG ((
+      DEBUG_ERROR,
+      "  Boot%04x  %s  ->  %s\n",
       BootOptions[Index].OptionNumber,
       BootOptions[Index].Description != NULL ? BootOptions[Index].Description : L"<no name>",
       DpStr != NULL ? DpStr : L"<no path>"
-      );
+      ));
     if (DpStr != NULL) {
       FreePool (DpStr);
     }
@@ -905,5 +906,6 @@ PlatformBootManagerWaitCallback (
   UINT16  TimeoutRemain
   )
 {
-  Print (L".");
+  // Silent: the boot screen shows the artwork; progress goes to serial.
+  DEBUG ((DEBUG_ERROR, "."));
 }
