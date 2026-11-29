@@ -221,6 +221,15 @@ MemoryPeim (
     ASSERT (Found);
   }
 
+  //
+  // TF-A (BL31) lives in DRAM at 0x48000000 (boot0: "monitor_base =
+  // 0x48000000"; boot0 also stages the SCP image at 0x48100000) and the
+  // vendor DT reserves 16 MiB there. Nothing told UEFI, so EDK2, GRUB or the
+  // kernel's EFI stub could allocate over the secure monitor (PSCI CPU_ON,
+  // reset, power-off). Reserve it for the whole boot and for the OS.
+  //
+  BuildMemoryAllocationHob (0x48000000, SIZE_16MB, EfiReservedMemoryType);
+
   // Build Memory Allocation Hob
   InitMmu (MemoryTable);
 
