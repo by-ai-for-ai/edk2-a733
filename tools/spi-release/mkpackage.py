@@ -87,8 +87,8 @@ def assemble_stub():
     return stub
 
 
-def build_edk2_item(fd, ref_uboot_item):
-    stub = bytearray(assemble_stub())
+def build_edk2_item(fd, ref_uboot_item, stub_bin=None):
+    stub = bytearray(stub_bin if stub_bin is not None else assemble_stub())
     i = stub.find(b'\r\nEDK2-STUB')
     assert i > 8
     fd_len = align(len(fd), 16)
@@ -140,8 +140,13 @@ def selftest(ref_pkg):
 
 
 def main():
+    stub_bin = None
+    if '--stub' in sys.argv:                 # prebuilt stub.bin: no cross assembler needed
+        i = sys.argv.index('--stub'); stub_bin = open(sys.argv[i + 1], 'rb').read(); del sys.argv[i:i + 2]
+    if '--dump-stub' in sys.argv:             # release builds: write the assembled stub
+        i = sys.argv.index('--dump-stub'); open(sys.argv[i + 1], 'wb').write(assemble_stub()); print('stub written'); return
     if len(sys.argv) < 3:
-        print('usage: mkpackage.py <vendor boot_package_a733_nvme.fex> <EDK2 .fd> [out.pkg]')
+        print('usage: mkpackage.py [--stub stub.bin] <vendor boot_package_a733_nvme.fex> <EDK2 .fd> [out.pkg]')
         sys.exit(2)
     ref = open(sys.argv[1], 'rb').read()
     if not selftest(ref):
@@ -150,7 +155,7 @@ def main():
     names = [n for n, _, _ in items]
     assert names == ['u-boot', 'monitor', 'scp'], names
     fd = open(sys.argv[2], 'rb').read()
-    edk2_item = build_edk2_item(fd, items[0][2])
+    edk2_item = build_edk2_item(fd, items[0][2], stub_bin)
     pkg = build_package(header, [(items[0][0], items[0][1], edk2_item), items[1], items[2]])
     # Gate B: parse back and re-verify every checksum
     h2, it2, valid2, stored2 = parse_package(pkg)
