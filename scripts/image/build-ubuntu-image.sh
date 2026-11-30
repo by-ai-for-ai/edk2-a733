@@ -90,6 +90,12 @@ chroot $R bash -euxc "
   apt-get update
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
+  if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
+    if apt-get -s purge gdm3 gnome-shell | grep -E '^Purg (xubuntu|xfce4-session|lightdm)'; then echo 'ABORT: would remove XFCE'; exit 1; fi
+    apt-get -y purge gdm3 gnome-shell; apt-get -y autoremove --purge
+    echo /usr/sbin/lightdm > /etc/X11/default-display-manager
+    ln -sf /lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service
+  fi
   depmod -a $KVER
   echo 'orangepi4pro' > /etc/hostname
   printf '127.0.0.1 localhost\n127.0.1.1 orangepi4pro\n' > /etc/hosts
