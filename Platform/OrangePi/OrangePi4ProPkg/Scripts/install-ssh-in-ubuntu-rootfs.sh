@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 set -e
 R=/mnt/nvme
 mountpoint -q $R || mount /dev/nvme0n1p1 $R

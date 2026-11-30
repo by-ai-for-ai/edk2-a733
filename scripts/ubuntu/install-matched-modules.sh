@@ -1,3 +1,4 @@
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # run as root on the board's Debian: install matched modules into Ubuntu on NVMe
 set -e
 K=5.15.147-sun60iw2; R=/mnt/u

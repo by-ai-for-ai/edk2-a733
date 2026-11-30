@@ -1,3 +1,4 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /*
  * arm32_stub.S - ARM32 entry trampoline for AArch64 EDK2 under AArch32 U-Boot
  *

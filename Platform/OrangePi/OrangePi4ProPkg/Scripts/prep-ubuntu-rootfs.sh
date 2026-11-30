@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 SP='sshpass -p orangepi ssh -o StrictHostKeyChecking=no -o ConnectTimeout=15 orangepi@192.168.0.207'
 $SP 'R=/mnt/nvme; \
   echo "=== 1. fstab ==="; \

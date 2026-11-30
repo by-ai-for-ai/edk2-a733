@@ -1,3 +1,4 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /** @file
   SunxiHdmiDxe - Allwinner A733 HDMI bring-up, stage 1: a solid colour from the
   DesignWare HDMI 2.0 TX "force video" generator, at CEA 1920x1080p60.

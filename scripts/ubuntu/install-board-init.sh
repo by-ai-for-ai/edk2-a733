@@ -1,3 +1,4 @@
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 set -e
 R=/mnt/u; mountpoint -q $R && umount $R; mount /dev/nvme0n1p2 $R
 grep -q byai-a733 $R/etc/hostname

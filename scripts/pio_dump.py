@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 """Read-only dump of A733 PIO registers via /dev/mem (run as root on the board).
 
 A733 "NCAT3" layout (upstream pinctrl-sunxi.c, A733_BANK_OFFSET/MEM_SIZE):

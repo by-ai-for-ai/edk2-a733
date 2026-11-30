@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # First boot of a fresh image: grow the root partition to fill the disk,
 # create SSH host keys, unblock Bluetooth/WiFi. Runs once.
 set -u

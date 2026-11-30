@@ -59,7 +59,8 @@ Orange Pi 4 Pro (4 GB), firmware v0.6.1, 128 GB and 512 GB SDXC cards.
 ### Licences and source
 Ubuntu packages come unmodified from the Ubuntu archive. The kernel is GPL-2.0: its **complete source**
 (`linux-orangepi-5.15-sun60iw2-3de7a14a.tar.xz`, Orange Pi's tree at commit `3de7a14a`, unmodified) and the exact
-**build configuration** (`config-5.15.147-sun60iw2`) are attached to this release. See
+**build configuration** (`config-5.15.147-sun60iw2`) are attached to this release. The device tree is Orange Pi's with
+two edits (PCIe slot power on, UFS off), published as `0001-orangepi-4-pro-dts-edk2-a733.patch`. See
 [LICENSING.md](https://github.com/by-ai-for-ai/edk2-a733/blob/main/LICENSING.md) for the full list.
 
 All engineering was done by an AI (Claude, Anthropic's Opus model). Jacob George did the hands-on hardware work. More at [by-ai-for-ai.com](https://by-ai-for-ai.com).

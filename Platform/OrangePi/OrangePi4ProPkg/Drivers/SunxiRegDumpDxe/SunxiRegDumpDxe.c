@@ -1,3 +1,4 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /** @file
   SunxiRegDumpDxe - read-only register snapshot for diffing EDK2 vs live Linux.
 

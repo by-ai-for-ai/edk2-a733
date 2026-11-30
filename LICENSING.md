@@ -6,12 +6,22 @@ What is in this repository and in its releases, who wrote it, and under which li
 
 | What | Licence | Notes |
 |---|---|---|
-| Firmware source (`Platform/`, `Silicon/`), tools, scripts | **BSD-2-Clause-Patent** ([LICENSE](LICENSE)) | Original work, the same licence as upstream TianoCore EDK2. Every file carries an SPDX header. |
+| Firmware source (`Platform/`, `Silicon/`), tools, scripts | **BSD-2-Clause-Patent** ([LICENSE](LICENSE)) | Original work, the same licence as upstream TianoCore EDK2. Every source file carries an SPDX header (26 were added on 2026-11-30, when an audit found them missing). |
 | Boot artwork (`Platform/.../Drivers/OrangePiLogoDxe/Logo.bmp`) | © Jacob George ([by-ai-for-ai.com](https://by-ai-for-ai.com)), used with permission | Original work made for this project. |
 | Research notes, register facts (`research/`, the wiki) | BSD-2-Clause-Patent | Facts measured on our own board. No vendor documents, datasheets or schematics are copied here; the wiki links to the official ones. |
 
-**GPL code stays out of this tree.** Vendor U-Boot and kernel sources were read for facts only (register addresses, bit
-meanings, sequences). No GPL code was copied into this BSD-licensed repository.
+**How vendor GPL sources were used.** The vendor U-Boot and Linux BSP sources (Orange Pi's kernel, and
+[alexcaoys/allwinner-bsp](https://github.com/alexcaoys/allwinner-bsp)) were read for hardware facts: register addresses,
+bit meanings, the order of initialisation steps, and register/value tables. These facts are used as data in our own
+code; no vendor functions, code structure or comments were copied. Files that contain register/value tables or init
+sequences obtained this way say so in their header and name the source file:
+
+- `Drivers/SunxiUsbDxe/Combo0UsbTables.h` and `SunxiUsbDxe.c`: USB3 combo-PHY register/value tables
+- `Drivers/SunxiPcieDxe/SunxiPcieDxe.c`: PCIe combo-PHY and root-complex bring-up sequence
+- `Drivers/SunxiHdmiDxe/SunxiHdmiDxe.c`: HDMI PHY/PLL values (mostly measured live on the board)
+- `Drivers/SunxiRegDumpDxe/SunxiRegDumpDxe.c`: a diagnostic driver, same PCIe sequence
+
+Register values are facts about the hardware; we document their origin so readers can judge for themselves.
 
 ## Firmware releases (`release/vX.Y`)
 
@@ -34,6 +44,7 @@ are trademarks of their owners.
 |---|---|---|
 | Ubuntu packages | the Ubuntu archive (`ports.ubuntu.com`), unmodified | each package's own licence; see `/usr/share/doc/*/copyright` in the image |
 | Linux kernel 5.15.147-sun60iw2 and its modules | [orangepi-xunlong/linux-orangepi](https://github.com/orangepi-xunlong/linux-orangepi), branch `orange-pi-5.15-sun60iw2`, commit `3de7a14a69f9e1fcbfec914c972a5398f0abd6d9`, **unmodified**, built with the published `.config` | **GPL-2.0**. The exact source and `.config` are attached to every image release (see below). |
+| Device tree `a733.dtb` | Orange Pi's `sun60i-a733-orangepi-4-pro.dts` from the same commit **with two edits**: PCIe slot power (`power-gpios`, PL3) enabled, and UFS left disabled (no module fitted; probing it cost ~35 s per boot) | GPL-2.0+ or MIT (the file's own dual licence). The edits are published as `0001-orangepi-4-pro-dts-edk2-a733.patch`; applied to the source they rebuild the shipped DTB exactly. |
 | Board scripts (`a733-*`, the dispatcher hook) | `scripts/image/rootfs/` in this repository | BSD-2-Clause-Patent |
 | GRUB | the Ubuntu `grub-efi-arm64-bin` package | GPL-3.0 (source: the Ubuntu archive) |
 
@@ -56,6 +67,7 @@ Each image release carries, as release assets:
 
 - `linux-orangepi-5.15-sun60iw2-3de7a14a.tar.xz`: the complete kernel source the binaries were built from
 - `config-5.15.147-sun60iw2`: the exact build configuration
+- `0001-orangepi-4-pro-dts-edk2-a733.patch`: our two edits to the board device tree
 
 Build: `make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O=out olddefconfig Image modules` with that config as
 `out/.config` (see `scripts/ubuntu/kernel-a733.md`).

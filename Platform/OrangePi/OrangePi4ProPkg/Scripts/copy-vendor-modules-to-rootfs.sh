@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # Run as root on BSP. Copies the vendor kernel modules + firmware into the NVMe Ubuntu rootfs.
 set -e
 R=/mnt/nvme

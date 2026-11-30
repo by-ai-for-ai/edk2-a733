@@ -1,3 +1,4 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 //
 // Cadence combo-phy0 USB3 parameter tables (A733). Register/value pairs are
 // hardware facts taken from the vendor BSP sunxi-cadence-combophy.c

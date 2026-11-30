@@ -1,3 +1,4 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /** @file
   SunxiPcieDxe - Allwinner A733 PCIe root complex (DesignWare v300 "sunxi-pcie-
   v300-rc") + Cadence combo-phy1 bring-up, and hand-off of the NVMe drive in the

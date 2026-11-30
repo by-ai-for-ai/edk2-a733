@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # runs as root on the board via: sudo su -c
 set -e
 mount /dev/mmcblk1p2 /mnt/esp 2>/dev/null || true

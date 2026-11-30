@@ -1,3 +1,4 @@
+## Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 ## @file
 #  SunxiSmbiosDxe — publishes SMBIOS Type 0/1/2/3/4/7/16/17/19/32 records
 #  for the Allwinner A733 (Orange Pi 4 Pro). Without this the EDK2 Front

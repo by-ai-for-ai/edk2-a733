@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # Orange Pi 4 Pro (A733) board bring-up, the same steps the vendor Debian does
 # (/usr/lib/orangepi/orangepi-hardware-optimization, orangepi4pro):
 # PB8 (gpio40) powers the on-board USB hub; USB0 runs in host mode.

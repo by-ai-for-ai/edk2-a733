@@ -1,3 +1,4 @@
+## Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 ## @file
 #  SunxiNorFvbDxe - EFI_FIRMWARE_VOLUME_BLOCK2 over the A733 SPI-NOR (XMC
 #  XM25QU128C) for persistent UEFI variables. Boot-time persistence: writes go

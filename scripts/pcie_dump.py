@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 """Read-only /dev/mem dump of every register block A733 PCIe depends on.
 
 Run as root on the board while Linux has PCIe/NVMe up; the same ranges are

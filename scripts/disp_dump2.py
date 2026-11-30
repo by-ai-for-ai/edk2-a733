@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 """Targeted read-only capture of named A733 display register blocks (Fable plan
 s.3). HDMI DW controller registers are byte-wide; read them byte by byte."""
 import mmap, os, struct

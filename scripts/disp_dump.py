@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 """Read-only snapshot of the A733 display blocks that are safe to read in full
 while Linux drives HDMI (all powered + clocked). Not DE/HDMI windows (holes)."""
 import mmap, os, struct, sys

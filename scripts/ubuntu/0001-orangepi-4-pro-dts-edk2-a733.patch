@@ -1,0 +1,28 @@
+# Our two edits to Orange Pi's sun60i-a733-orangepi-4-pro.dts (linux-orangepi 3de7a14a), as shipped in the
+# Ubuntu image's a733.dtb. The DTS is dual-licensed GPL-2.0+ OR MIT; this patch is offered under the same terms.
+# Apply with: git apply (from the kernel source root).
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 4468cc2e6..e56acd7aa 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -1649,7 +1649,7 @@ &serdes {
+ };
+ 
+ &pcie_rc {
+-	//power-gpios =  <&r_pio PL 3 GPIO_ACTIVE_HIGH>;
++	power-gpios =  <&r_pio PL 3 GPIO_ACTIVE_HIGH>;	/* edk2-a733: PCIe slot power (NVMe) */
+ 	reset-gpios = <&pio PD 22 GPIO_ACTIVE_HIGH>;
+ 	wake-gpios = <&pio PD 21 GPIO_ACTIVE_HIGH>;
+ 	pcie1v8-supply = <&reg_bldo1>;
+@@ -3822,10 +3822,5 @@ vinc50:vinc@5835000 {
+ 		status = "disabled";
+ 	};
+ };
+-&ufs {
+-       vcc-supply = <&reg_dldo6>;
+-       vccq-supply = <&reg_dcdc8>;
+-       vccq2-supply = <&reg_dcdc8>;
+-       status = "okay";
+-};
++/* edk2-a733: UFS left disabled - no module fitted, probing it cost ~35 s per boot */
+ 
