@@ -68,6 +68,9 @@ rm -rf $R/usr/lib/firmware/aic8800d80
 install -m 755 $HERE/rootfs/a733-wifi-firmware $R/usr/local/sbin/a733-wifi-firmware
 mkdir -p $R/etc/NetworkManager/dispatcher.d
 install -m 755 $HERE/rootfs/90-a733-wifi-firmware $R/etc/NetworkManager/dispatcher.d/90-a733-wifi-firmware
+# Ethernet jack LEDs (Linux 6.18+ only; a no-op on the 5.15 BSP kernel, which sets them itself).
+install -m 755 $HERE/rootfs/a733-ethernet-leds $R/usr/local/sbin/a733-ethernet-leds
+install -m 755 $HERE/rootfs/90-a733-ethernet-leds $R/etc/NetworkManager/dispatcher.d/90-a733-ethernet-leds
 # hciattach_opi (Orange Pi binary, GPL-2.0) is fetched on first boot as well, not shipped.
 rm -f $R/usr/local/bin/hciattach_opi
 install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init

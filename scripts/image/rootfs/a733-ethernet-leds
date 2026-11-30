@@ -1,0 +1,21 @@
+#!/bin/sh
+# Orange Pi 4 Pro: give the Ethernet jack its vendor LED behaviour under Linux 6.18+
+# (green = link at any speed, orange = blinks on traffic), offloaded to the YT8531.
+# The PHY joins its netdev only when the interface opens, so this runs after link-up
+# (NetworkManager dispatcher) and re-binds the netdev trigger each time. Idempotent.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+modprobe -q ledtrig-netdev 2>/dev/null
+for led in /sys/class/leds/stmmac-*:green:lan /sys/class/leds/stmmac-*:amber:lan; do
+	[ -d "$led" ] || continue
+	echo none > "$led/trigger" 2>/dev/null
+	echo netdev > "$led/trigger" 2>/dev/null || continue
+	[ -f "$led/link" ] || continue
+	for m in link rx tx link_10 link_100 link_1000 half_duplex full_duplex; do
+		[ -f "$led/$m" ] && echo 0 > "$led/$m" 2>/dev/null
+	done
+	case "$led" in
+	*:green:lan) echo 1 > "$led/link" ;;
+	*:amber:lan) echo 1 > "$led/rx"; echo 1 > "$led/tx" ;;
+	esac
+	echo "$led: $(cat "$led/offloaded" 2>/dev/null || echo ?) $(cat "$led/device_name" 2>/dev/null)"
+done

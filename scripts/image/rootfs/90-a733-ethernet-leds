@@ -1,0 +1,6 @@
+#!/bin/sh
+# NetworkManager dispatcher: set the Ethernet jack LEDs once a wired link is up.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+[ "$2" = up ] || exit 0
+[ -e "/sys/class/net/$1/phydev" ] || exit 0
+exec /usr/local/sbin/a733-ethernet-leds

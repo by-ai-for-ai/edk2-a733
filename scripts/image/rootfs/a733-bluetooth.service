@@ -6,7 +6,9 @@ Wants=bluetooth.service
 
 [Service]
 Type=simple
-ExecStartPre=/bin/sh -c "for i in $(seq 1 30); do [ -e /proc/bluetooth/sleep/btwrite ] && break; sleep 1; done; echo 1 > /proc/bluetooth/sleep/btwrite"
+# 5.15 BSP kernel: wake the chip through the vendor btlpm driver. Linux 6.18+: the board DT's rfkill-gpio has
+# already released bt_rst_n (PM2), so there is nothing to wait for.
+ExecStartPre=/bin/sh -c "case $(uname -r) in *sun60iw2*) for i in $(seq 1 30); do [ -e /proc/bluetooth/sleep/btwrite ] && break; sleep 1; done; echo 1 > /proc/bluetooth/sleep/btwrite ;; *) rfkill unblock bluetooth 2>/dev/null; true ;; esac"
 ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic
 Restart=on-failure
 RestartSec=3
