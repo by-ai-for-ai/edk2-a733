@@ -8,5 +8,9 @@ G=/sys/class/gpio
 echo out > $G/gpio40/direction
 echo 1   > $G/gpio40/value
 R=/sys/devices/platform/soc@3000000/10.usbc0/otg_role
-[ -w $R ] && echo usb_host > $R || true
+# Vendor bug (Orange Pi 5.15 BSP usbc0_platform.c set_otg_role): the role helpers sprintf() a 35-byte status
+# message into the WRITE buffer, which the kernel sizes to what we write. Writing plain "usb_host" (16-byte
+# buffer) overran the kernel heap on every boot. The driver only compares the first 8 characters, so pad the
+# write to 64 bytes: the message then fits. (Fixed in the kernel itself in by-ai-for-ai/linux-a733.)
+[ -w $R ] && printf 'usb_host%56s\n' '' > $R || true
 exit 0

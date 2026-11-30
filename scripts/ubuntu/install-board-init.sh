@@ -12,7 +12,8 @@ G=/sys/class/gpio
 echo out > $G/gpio40/direction
 echo 1   > $G/gpio40/value
 R=/sys/devices/platform/soc@3000000/10.usbc0/otg_role
-[ -w $R ] && echo usb_host > $R || true           # USB0 / USB3 port as host
+# Pad to 64 bytes: the vendor driver sprintf()s a 35-byte message into the write buffer (heap overrun otherwise).
+[ -w $R ] && printf 'usb_host%56s\n' '' > $R || true   # USB0 / USB3 port as host
 exit 0
 S
 chmod 755 $R/usr/local/sbin/a733-board-init
