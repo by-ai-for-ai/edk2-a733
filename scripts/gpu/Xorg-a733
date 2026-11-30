@@ -1,0 +1,15 @@
+#!/bin/sh
+# Orange Pi 4 Pro: start Xorg with the PowerVR-capable Mesa in /opt/mesa-26.3, so glamor (Xorg's GL acceleration,
+# which provides DRI3) runs on the GPU: kmsro pairs the sunxi-drm display controller with the powervr GPU through
+# zink. Falls back to the stock Xorg if that Mesa is not installed.
+M=/opt/mesa-26.3; L=$M/lib/aarch64-linux-gnu
+if [ -e "$L/libgallium-26.3.1.so" ] && [ -e /dev/dri/renderD128 ]; then
+	export LD_LIBRARY_PATH=$L
+	export GBM_BACKENDS_PATH=$L/gbm
+	export LIBGL_DRIVERS_PATH=$L/dri
+	export __EGL_VENDOR_LIBRARY_FILENAMES=$M/share/glvnd/egl_vendor.d/50_mesa.json
+	export MESA_LOADER_DRIVER_OVERRIDE=sun4i-drm
+	export VK_DRIVER_FILES=$M/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json
+	export PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+fi
+exec /usr/lib/xorg/Xorg "$@"
