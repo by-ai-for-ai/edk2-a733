@@ -110,6 +110,13 @@ chroot $R bash -euxc "
 "
 umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
 
+# NetworkManager must own the network devices. GNOME's ubuntu-settings ships this netplan file; XFCE has no
+# equivalent (the Xubuntu installer writes it), so without it every device stays 'unmanaged' and nothing connects.
+if ! grep -qs 'renderer: NetworkManager' $R/usr/lib/netplan/*.yaml $R/etc/netplan/*.yaml; then
+  printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > $R/etc/netplan/01-network-manager-all.yaml
+  chmod 600 $R/etc/netplan/01-network-manager-all.yaml
+fi
+
 cat > $R/etc/fstab <<EOF
 UUID=$ROOT_UUID  /          ext4  errors=remount-ro  0 1
 UUID=${ESP_ID:0:4}-${ESP_ID:4:4}  /boot/efi  vfat  umask=0077  0 1
