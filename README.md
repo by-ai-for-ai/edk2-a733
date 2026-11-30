@@ -15,7 +15,7 @@ and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else 
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.1](release/v0.6.1/README.md).
 
-**[⬇ Ubuntu 26.04 images (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.11.30)**: ready-to-flash SD-card
+**[⬇ Ubuntu 26.04 images (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.11.30-r2)**: ready-to-flash SD-card
 images that boot through this firmware (needs v0.6.1). Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
 
 > **⚠ Do not use v0.6 — use v0.6.1.** v0.6 cannot read SD cards when it boots natively from SPI: the SD slot
