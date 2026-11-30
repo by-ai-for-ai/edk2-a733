@@ -1,0 +1,24 @@
+#!/bin/sh
+# Orange Pi 4 Pro: give the AIC8800 Bluetooth controller this board's own address.
+# hciattach_opi programs the fixed default 10:11:12:13:14:15 on the AIC path (and ignores a command-line
+# address). The board's unique address comes from sunxi-addr (derived from the SoC chip ID); write it with
+# the AIC vendor command (OGF 0x3f, OCF 0x070, address bytes reversed - the same command hciattach_opi
+# sends), then cycle hci0 so the kernel and BlueZ re-read it. Runs after the controller is attached.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+a=$(cat /sys/class/addr_mgt/addr_bt 2>/dev/null) || exit 0
+echo "$a" | grep -Eq '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$' || exit 0
+# hci0 appears once hciattach_opi has loaded the firmware; bluetoothd may only power it up much later
+# (57 s into boot on Ubuntu 26.04), so bring it up here instead of waiting for that.
+for i in $(seq 1 60); do hciconfig hci0 >/dev/null 2>&1 && break; sleep 1; done
+hciconfig hci0 >/dev/null 2>&1 || exit 0
+hciconfig hci0 up 2>/dev/null || true
+set -- $(echo "$a" | tr ':' ' ')
+# hci0 reports UP before the controller has finished starting; a write that early is lost. Settle, then
+# write, re-read and retry.
+for try in 1 2 3; do
+	sleep 3
+	hciconfig hci0 | grep -qi "BD Address: $a" && exit 0
+	hcitool -i hci0 cmd 0x3f 0x070 0x$6 0x$5 0x$4 0x$3 0x$2 0x$1 >/dev/null || continue
+	hciconfig hci0 down && hciconfig hci0 up
+done
+hciconfig hci0 | grep -qi "BD Address: $a" || echo "a733-bt-addr: controller kept its default address" >&2
