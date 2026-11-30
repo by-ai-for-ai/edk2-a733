@@ -427,32 +427,7 @@ IsSunxiMmcPath (
          CompareGuid (&((VENDOR_DEVICE_PATH *)Dp)->Guid, &mSunxiMmcDpGuid);
 }
 
-STATIC
-CHAR16 *
-EFIAPI
-A733BootDescription (
-  IN EFI_HANDLE    Handle,
-  IN CONST CHAR16  *DefaultDescription
-  )
-{
-  EFI_DEVICE_PATH_PROTOCOL  *Dp;
-  EFI_BLOCK_IO_PROTOCOL     *BlockIo;
-  UINT64                    Gb = 0;
-  CHAR16                    *Desc;
-
-  Dp = DevicePathFromHandle (Handle);
-  if (!IsSunxiMmcPath (Dp)) {
-    return NULL;                          // not ours: keep the default
-  }
-  if (!EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo))) {
-    Gb = DivU64x32 (MultU64x32 (BlockIo->Media->LastBlock + 1, BlockIo->Media->BlockSize), 1024 * 1024 * 1024);
-  }
-  Desc = AllocateZeroPool (64 * sizeof (CHAR16));
-  if (Desc != NULL) {
-    UnicodeSPrint (Desc, 64 * sizeof (CHAR16), L"SD card (%lu GB)", Gb);
-  }
-  return Desc;
-}
+// The SD-slot name handler lives in A733BootDescriptionLib (linked into BdsDxe, the F11 menu and Setup).
 
 //
 // Drop boot options created before the SD card had a proper name, so the
@@ -492,7 +467,6 @@ PlatformBootManagerBeforeConsole (
   UINTN                      Index;
   EFI_DEVICE_PATH_PROTOCOL  *GopDp;
 
-  EfiBootManagerRegisterBootDescriptionHandler (A733BootDescription);
 
   //
   // Serial console is always present.

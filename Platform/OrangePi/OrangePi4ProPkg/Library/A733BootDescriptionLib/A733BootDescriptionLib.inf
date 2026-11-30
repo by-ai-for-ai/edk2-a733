@@ -1,0 +1,29 @@
+## Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+#  NULL library: names the A733 SD slot "SD card (<size> GB)" in every module that builds boot-option names.
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = A733BootDescriptionLib
+  FILE_GUID                      = 9E2B4C71-3A85-4D06-B1F2-7C3D5E8A9014
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = NULL|DXE_DRIVER UEFI_APPLICATION
+  CONSTRUCTOR                    = A733BootDescriptionLibConstructor
+
+[Sources]
+  A733BootDescriptionLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DevicePathLib
+  MemoryAllocationLib
+  PrintLib
+  UefiBootManagerLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid

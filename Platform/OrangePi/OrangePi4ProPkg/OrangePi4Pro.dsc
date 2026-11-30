@@ -419,10 +419,12 @@
   #
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
     <LibraryClasses>
+      NULL|Platform/OrangePi/OrangePi4ProPkg/Library/A733BootDescriptionLib/A733BootDescriptionLib.inf
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
   }
   Platform/OrangePi/OrangePi4ProPkg/Application/ByaiUiApp/UiApp.inf {
     <LibraryClasses>
+      NULL|Platform/OrangePi/OrangePi4ProPkg/Library/A733BootDescriptionLib/A733BootDescriptionLib.inf
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
   }
   MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
@@ -446,6 +448,7 @@
   #
   MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf {
     <LibraryClasses>
+      NULL|Platform/OrangePi/OrangePi4ProPkg/Library/A733BootDescriptionLib/A733BootDescriptionLib.inf
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
   }
   MdeModulePkg/Universal/DriverHealthManagerDxe/DriverHealthManagerDxe.inf {
