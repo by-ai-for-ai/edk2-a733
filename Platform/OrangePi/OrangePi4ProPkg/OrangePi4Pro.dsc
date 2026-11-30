@@ -228,7 +228,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi 4 Pro EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.6.1"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.6.2"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -362,6 +362,8 @@
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.inf
+  # Board power: switch on the Ethernet PHY rail (AXP8191 DC1SW1) so any OS finds the PHY powered.
+  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPmicDxe/SunxiPmicDxe.inf
 
   #
   # SD card: SMHC0 @ 0x04020000. State-replay BlockIo driver (PIO reads) so

@@ -1,0 +1,24 @@
+## Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+#  SunxiPmicDxe: switch on the Ethernet PHY's 3.3 V rail (AXP8191 DC1SW1) for the OS. See SunxiPmicDxe.c.
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SunxiPmicDxe
+  FILE_GUID                      = 3C1E7A52-8D04-4B6F-9A21-6E5F0B7C4D18
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SunxiPmicEntryPoint
+
+[Sources]
+  SunxiPmicDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  DebugLib
+  IoLib
+  TimerLib
+  UefiDriverEntryPoint
+
+[Depex]
+  TRUE
