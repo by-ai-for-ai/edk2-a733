@@ -27,7 +27,7 @@ Orange Pi 4 Pro (4 GB), vendor image Orange Pi 1.0.6. The PHY rail is switched o
 with no manual steps; power-off works. Standby draw after power-off ~0.085 A.
 
 ### Install
-Download **edk2-a733-spi-v0.6.2.tar.gz** and follow its README; on the board, as root, from the vendor Orange Pi
+Download **edk2-a733-spi-v0.6.2.tar.gz** (sha256 `1b527a4d410799332f792ab5a158035b416c54bd1674a9a3084dfaa8b47b4847`) and follow its README; on the board, as root, from the vendor Orange Pi
 Debian SD card:
 
     ./install.sh
