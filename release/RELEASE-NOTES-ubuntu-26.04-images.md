@@ -41,9 +41,14 @@ plus [`hciattach_opi_arm64`](https://github.com/orangepi-xunlong/orangepi-build/
 The board installs them from the card at boot, after checking the same pinned checksums.
 
 ### Tested on hardware
-Orange Pi 4 Pro (4 GB), firmware v0.6.1, 128 GB and 512 GB SDXC cards: boot from SD to the desktop on HDMI (a 3440x1440
-monitor), Ethernet, WiFi, Bluetooth, USB keyboard and mouse, clock sync, first-boot resize. The offline path was tested
-by blocking GitHub: boot finished in 19 s, and WiFi/Bluetooth came up about 6 s after the network returned.
+Orange Pi 4 Pro (4 GB), firmware v0.6.1, 128 GB and 512 GB SDXC cards.
+- **GNOME:** boot from SD to the desktop on HDMI (a 3440x1440 monitor), Ethernet, WiFi, Bluetooth, USB keyboard and
+  mouse, clock sync, first-boot resize. Offline path tested by blocking GitHub: boot finished in 19 s, and WiFi/Bluetooth
+  came up about 6 s after the network returned, with no reboot.
+- **XFCE:** first boot with **no network at all**, to the XFCE desktop on LightDM; once Ethernet came up, the firmware
+  was fetched and WiFi/Bluetooth turned on by themselves; clock sync and first-boot resize. This test found that
+  NetworkManager managed no devices on XFCE; the fix (the netplan file GNOME gets from `ubuntu-settings`) was verified
+  on the board and is built into this image.
 
 ### Known limitations
 - The kernel is Orange Pi's 5.15 BSP kernel; mainline Linux has no drivers for the A733's controllers yet. `apt` is
