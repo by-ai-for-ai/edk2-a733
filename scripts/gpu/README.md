@@ -26,6 +26,10 @@ upstream, MR !46329 marks it conformant). Until distributions ship it:
    runs on the PowerVR GPU through kmsro + zink and DRI3 is enabled; apps then need no `MESA_VK_WSI_DEBUG=sw`, but
    FIFO presentation stalls (open issue: vblank delivery measured fine at 60 Hz, mailbox mode runs at 78 fps, so the
    wait is in Present-complete handling between the GPU client and glamor).
+   Root cause found (strace of Xorg during FIFO presentation): glamor-on-zink allocates GPU buffers continuously -
+   ~700 `DRM_IOCTL_PVR_CREATE_BO` in 8 s at ~30 ms each, with matching VM map/unmap and GEM close churn, i.e. ~20
+   allocations per frame. Sync ioctls are numerous but fast. Next: find why zink does not reuse buffers on pvr, and
+   why pvr buffer creation costs ~30 ms (likely synchronous zeroing).
 
 `vk-present-probe.c`: minimal xcb + Vulkan swapchain test that prints every VkResult and the presented frame rate
 (`gcc -O1 -o probe vk-present-probe.c -lvulkan -lxcb -lm`).
