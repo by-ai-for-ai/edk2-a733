@@ -11,7 +11,7 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ Download v0.6.2](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.2)** — an install kit that puts the
+**[⬇ Download v0.6.3](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.3)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.3](release/v0.6.3/README.md). **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
