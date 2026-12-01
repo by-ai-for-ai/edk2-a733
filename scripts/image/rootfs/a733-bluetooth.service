@@ -14,6 +14,10 @@ ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic
 # The board's own address (hciattach_opi programs a fixed default on the AIC path). Fails if hci0 will not come
 # up, so the service restarts: reset the chip again and re-attach.
 ExecStartPost=/usr/local/sbin/a733-bt-addr
+# A good start (reset + firmware + address) takes ~8 s. When the controller comes up wedged, the kernel's init blocks
+# and the address step never finishes: give up after 30 s so Restart= resets the chip and attaches again (instead of
+# waiting for the 90 s default; observed: wedged at boot, healthy after one restart).
+TimeoutStartSec=30
 Restart=on-failure
 RestartSec=3
 
