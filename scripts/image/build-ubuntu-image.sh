@@ -95,6 +95,9 @@ chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
+  # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
+  apt-get install -y systemd-zram-generator
+  printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
     if apt-get -s purge gdm3 gnome-shell | grep -E '^Purg (xubuntu|xfce4-session|lightdm)'; then echo 'ABORT: would remove XFCE'; exit 1; fi
