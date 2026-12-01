@@ -31,6 +31,11 @@ images that boot through this firmware (needs v0.6.1). Unofficial; WiFi/Bluetoot
 > BSD-2-Clause-Patent. Only hardware *facts* (addresses, register values, sequences as data tables) came from the
 > BSP, never its code.
 
+<p align="center"><img src="docs/photos/gpu-6.18-about.jpg" width="720"
+alt="GNOME Settings, System Details: firmware v0.6.3, Linux 6.18.65-a733, graphics zink Vulkan 1.2 (PowerVR B-Series BXM-4-64 MC1)"></p>
+<p align="center"><sub>2026-12-01: this firmware (v0.6.3) booting <a href="https://github.com/by-ai-for-ai/linux-a733">Linux 6.18</a>
+with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
+
 ## Milestones
 
 | Version | What became possible |
