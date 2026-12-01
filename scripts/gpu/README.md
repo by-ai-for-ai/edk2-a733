@@ -1,6 +1,25 @@
 # GPU acceleration on Linux 6.18 (Orange Pi 4 Pro, Imagination BXM-4-64)
 
-Status 2026-11-30, tested on hardware:
+Status 2026-12-01, tested on hardware (Linux 6.18.65 from by-ai-for-ai/linux-a733, Ubuntu 26.04 GNOME):
+
+| Layer | Status |
+|---|---|
+| Kernel `powervr` driver + firmware `rogue_36.56.104.183_v1.fw` | binds at boot, `/dev/dri/renderD128` |
+| Vulkan 1.2 (Mesa 26.3.1, PowerVR open driver) | works, no environment variables |
+| OpenGL 3.2 / GLES via Zink | works, "Accelerated: yes", for Wayland and X11 (Xwayland) apps |
+| GNOME login screen + desktop (Wayland) | composited on the GPU, no environment variables |
+| Xorg desktop (XFCE) on the GPU | still stutters (glamor re-allocates buffers every frame); stays on software |
+
+**How:** build and install Mesa with
+[linux-a733/mesa/build-mesa.sh](https://github.com/by-ai-for-ai/linux-a733/tree/main/mesa) (into `/usr/local`, next
+to Ubuntu's untouched Mesa 26.0). It applies two patches (the `sunxi-drm` dril entry; BXM-4-64 conformant, Mesa MR
+!46329) and also builds the Broadcom Vulkan driver: Ubuntu's 26.0 copy leaks a handle to the display device on any
+non-Broadcom board, which made GDM fail with "No GPUs found" (logind EBUSY).
+
+`build-mesa.sh` in this directory is the earlier, opt-in build into `/opt` (needs the environment variables below);
+kept for reference. Earlier notes:
+
+(2026-11-30)
 
 | Layer | Status |
 |---|---|
