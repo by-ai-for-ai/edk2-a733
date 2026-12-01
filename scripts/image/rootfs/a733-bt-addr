@@ -11,14 +11,28 @@ echo "$a" | grep -Eq '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$' || exit 0
 # (57 s into boot on Ubuntu 26.04), so bring it up here instead of waiting for that.
 for i in $(seq 1 60); do hciconfig hci0 >/dev/null 2>&1 && break; sleep 1; done
 hciconfig hci0 >/dev/null 2>&1 || exit 0
-hciconfig hci0 up 2>/dev/null || true
+# Bring hci0 up. Its first power-up can fail while the controller is still starting (seen on 6.18: the
+# script then wrote into a DOWN device - "Network is down" - and left Bluetooth off), so retry it.
+bt_up() {
+	for u in 1 2 3 4 5; do
+		hciconfig hci0 | grep -q "UP RUNNING" && return 0
+		hciconfig hci0 up 2>/dev/null && return 0
+		sleep 2
+	done
+	return 1
+}
+bt_up
 set -- $(echo "$a" | tr ':' ' ')
 # hci0 reports UP before the controller has finished starting; a write that early is lost. Settle, then
-# write, re-read and retry.
-for try in 1 2 3; do
+# write, re-read and retry - bringing the controller back up first if it is down.
+for try in 1 2 3 4; do
 	sleep 3
-	hciconfig hci0 | grep -qi "BD Address: $a" && exit 0
+	hciconfig hci0 | grep -qi "BD Address: $a" && break
+	bt_up || continue
 	hcitool -i hci0 cmd 0x3f 0x070 0x$6 0x$5 0x$4 0x$3 0x$2 0x$1 >/dev/null || continue
-	hciconfig hci0 down && hciconfig hci0 up
+	hciconfig hci0 down; bt_up
 done
+# Whatever happened above, leave the controller up for bluetoothd.
+bt_up || echo "a733-bt-addr: hci0 would not come up" >&2
 hciconfig hci0 | grep -qi "BD Address: $a" || echo "a733-bt-addr: controller kept its default address" >&2
+exit 0
