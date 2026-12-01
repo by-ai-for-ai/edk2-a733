@@ -79,6 +79,7 @@ install -m 755 $HERE/rootfs/a733-firstboot $R/usr/local/sbin/a733-firstboot
 cp $HERE/rootfs/*.service $R/etc/systemd/system/
 cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
 install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-gpu-name.rules
+mkdir -p $R/etc/systemd/system.conf.d && install -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/etc/systemd/system.conf.d/60-a733-watchdog.conf   # reset by itself if the board ever hangs
 mkdir -p $R/etc/X11/xorg.conf.d && install -m 644 $HERE/rootfs/20-a733-display.conf $R/etc/X11/xorg.conf.d/20-a733-display.conf
 printf 'aic8800_fdrv\naic8800_btlpm\n' > $R/etc/modules-load.d/aic8800.conf
 cat > $R/etc/apt/preferences.d/no-generic-kernel <<'EOF'
