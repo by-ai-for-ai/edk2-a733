@@ -33,6 +33,6 @@ for try in 1 2 3 4; do
 	hciconfig hci0 down; bt_up
 done
 # Whatever happened above, leave the controller up for bluetoothd.
-bt_up || echo "a733-bt-addr: hci0 would not come up" >&2
+bt_up || { echo "a733-bt-addr: hci0 would not come up" >&2; exit 1; }
 hciconfig hci0 | grep -qi "BD Address: $a" || echo "a733-bt-addr: controller kept its default address" >&2
 exit 0

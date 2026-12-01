@@ -75,6 +75,7 @@ install -m 755 $HERE/rootfs/90-a733-ethernet-leds $R/etc/NetworkManager/dispatch
 rm -f $R/usr/local/bin/hciattach_opi
 install -m 755 $HERE/rootfs/a733-board-init $R/usr/local/sbin/a733-board-init
 install -m 755 $HERE/rootfs/a733-bt-addr $R/usr/local/sbin/a733-bt-addr
+install -m 755 $HERE/rootfs/a733-bt-reset $R/usr/local/sbin/a733-bt-reset
 install -m 755 $HERE/rootfs/a733-firstboot $R/usr/local/sbin/a733-firstboot
 cp $HERE/rootfs/*.service $R/etc/systemd/system/
 cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Orange Pi 4 Pro: start the AIC8800 Bluetooth controller from a clean state before hciattach.
+# A warm reboot does not power-cycle the chip; re-downloading firmware into a controller that is still running the
+# previous boot's firmware sometimes leaves it wedged (every HCI command times out, then "hardware error 0x00").
+# On Linux 6.18+ the board DT drives the chip's reset line (bt_rst_n, PM2) through rfkill-gpio ("aic8800-bt"):
+# hold it in reset briefly, then release. On the 5.15 BSP kernel, wake it through the vendor btlpm driver instead.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+case $(uname -r) in
+*sun60iw2*)
+	for i in $(seq 1 30); do [ -e /proc/bluetooth/sleep/btwrite ] && break; sleep 1; done
+	echo 1 > /proc/bluetooth/sleep/btwrite
+	;;
+*)
+	for r in /sys/class/rfkill/rfkill*; do
+		[ "$(cat "$r/name" 2>/dev/null)" = aic8800-bt ] || continue
+		echo 1 > "$r/soft"; sleep 0.5
+		echo 0 > "$r/soft"; sleep 0.5
+	done
+	rfkill unblock bluetooth 2>/dev/null
+	;;
+esac
+exit 0
