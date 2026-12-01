@@ -1,0 +1,4 @@
+# Allwinner A733: name the integrated GPU (Imagination PowerVR BXM-4-64) for switcheroo-control, so GNOME
+# Settings -> About shows it instead of "Unknown Graphics Controller" (platform GPUs have no PCI-database name).
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="powervr", ENV{SWITCHEROO_CONTROL_VENDOR_NAME}="Imagination", ENV{SWITCHEROO_CONTROL_PRODUCT_NAME}="PowerVR BXM-4-64"
+SUBSYSTEM=="platform", DRIVER=="powervr", ENV{SWITCHEROO_CONTROL_VENDOR_NAME}="Imagination", ENV{SWITCHEROO_CONTROL_PRODUCT_NAME}="PowerVR BXM-4-64"
