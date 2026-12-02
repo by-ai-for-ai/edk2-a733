@@ -15,8 +15,9 @@ and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else 
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.4](release/v0.6.4/README.md). **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
-**[⬇ Ubuntu 26.04 images (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.11.30-r2)**: ready-to-flash SD-card
-images that boot through this firmware (needs v0.6.1). Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
+**[⬇ Ubuntu 26.04 images r3 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.02-r3)**: ready-to-flash SD-card
+images that boot through this firmware (needs v0.6.4). **Linux 6.18 with the GPU working**, no setup; Orange Pi's 5.15 kernel stays
+in the boot menu as a fallback. Includes `a733-config`. Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
 
 ### Update the firmware from Linux: `a733-config`
 
@@ -33,6 +34,10 @@ Updates need **no vendor image**: the vendor parts (ATF, SCP firmware) are taken
 flash, only the EDK2 part is replaced, and nothing is written unless the result is byte-identical to the package that
 release was tested with. boot0 and your UEFI settings are never touched. Works on the vendor 5.15 kernel and on
 [Linux 6.18](https://github.com/by-ai-for-ai/linux-a733) (v0.1.1+, which enables the SPI flash).
+
+**Is the desktop using the GPU?** On GNOME, Settings > System > About names the graphics: "Imagination PowerVR
+BXM-4-64". On XFCE (or any desktop), open a terminal and run `glxinfo -B`: the "OpenGL renderer" line should name
+the PowerVR GPU (through Zink). If it says `llvmpipe`, the desktop is drawing in software.
 
 > **⚠ Do not use v0.6 — use v0.6.1.** v0.6 cannot read SD cards when it boots natively from SPI: the SD slot
 > is missing from the boot menu, so SD-card operating systems (including our Ubuntu images) do not boot. v0.6.1
