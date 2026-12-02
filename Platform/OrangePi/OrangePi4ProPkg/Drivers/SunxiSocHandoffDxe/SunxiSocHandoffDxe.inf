@@ -1,0 +1,23 @@
+## Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+#  SunxiSocHandoffDxe: A733 SoC settings the OS expects the bootloader to have made. See SunxiSocHandoffDxe.c.
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SunxiSocHandoffDxe
+  FILE_GUID                      = 668C4BCD-95CC-4EAC-9117-1BABCD1F543D
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SunxiSocHandoffEntryPoint
+
+[Sources]
+  SunxiSocHandoffDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  DebugLib
+  IoLib
+  UefiDriverEntryPoint
+
+[Depex]
+  TRUE
