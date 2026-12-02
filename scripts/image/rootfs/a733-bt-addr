@@ -34,5 +34,10 @@ for try in 1 2 3 4; do
 done
 # Whatever happened above, leave the controller up for bluetoothd.
 bt_up || { echo "a733-bt-addr: hci0 would not come up" >&2; exit 1; }
-hciconfig hci0 | grep -qi "BD Address: $a" || echo "a733-bt-addr: controller kept its default address" >&2
+hciconfig hci0 | grep -qi "BD Address: $a" || { echo "a733-bt-addr: controller kept its default address" >&2; exit 0; }
+# bluetoothd reads the address once, when the controller appears. If the attach needed retries, bluetoothd
+# was already running and still shows 10:11:12:13:14:15 (seen on 6.18), so restart it to pick up the new one.
+if systemctl is-active -q bluetooth.service && ! bluetoothctl list 2>/dev/null | grep -qi "$a"; then
+	systemctl try-restart --no-block bluetooth.service
+fi
 exit 0

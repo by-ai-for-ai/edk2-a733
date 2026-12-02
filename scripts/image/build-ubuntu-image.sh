@@ -119,7 +119,7 @@ chroot $R bash -euxc "
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
-  apt-get install -y whiptail python3 curl   # a733-config
+  apt-get install -y whiptail python3 curl mesa-utils   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
@@ -176,7 +176,7 @@ chroot $M grub-install --target=arm64-efi --removable --no-nvram --efi-directory
   --boot-directory=/boot/efi/boot >/dev/null
 for d in dev proc sys; do umount $M/$d; done
 CMD="root=UUID=$ROOT_UUID rootwait rootfstype=ext4 quiet splash plymouth.ignore-serial-consoles video=HDMI-A-1:e console=ttyS0,115200 console=tty1"
-CMD618="root=PARTUUID=$ROOT_PARTUUID rootwait rootfstype=ext4 quiet console=ttyS0,115200 console=tty1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil video=HDMI-A-1:e"
+CMD618="root=PARTUUID=$ROOT_PARTUUID rootwait rootfstype=ext4 quiet splash plymouth.ignore-serial-consoles console=ttyS0,115200 console=tty1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil video=HDMI-A-1:e"
 for G in $M/boot/efi/boot/grub/grub.cfg $M/boot/efi/EFI/BOOT/grub.cfg; do
   mkdir -p $(dirname $G)
   cat > $G <<EOF
