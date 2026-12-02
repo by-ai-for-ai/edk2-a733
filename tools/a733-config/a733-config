@@ -1,0 +1,204 @@
+#!/bin/bash
+# a733-config - manage the edk2-a733 UEFI firmware in the Orange Pi 4 Pro's SPI flash.
+#
+#   a733-config                  menu (whiptail), like Orange Pi's orangepi-config
+#   a733-config status           running firmware, what is in the flash, backups
+#   a733-config backup [file]    save the whole 16 MB flash (read twice, compared)
+#   a733-config update [kit]     install the latest release from GitHub, or a kit
+#                                (edk2-a733-spi-vX.tar.gz or its unpacked directory)
+#   a733-config restore <file>   write back a backup made here or by install.sh
+#                                (/root/spi-before-*.bin) or a vendor boot_package.fex
+#   add --yes to skip the confirmation question
+#
+# An update needs no vendor image: the boot package already in the flash supplies the
+# vendor parts (ATF, SCP firmware, SCP device tree), only the EDK2 part is replaced, and
+# the result must be byte-identical to the package that release was tested with.
+# boot0 (0x0-0x3FFFF) and the UEFI variable store (0xF00000+) are never written.
+#
+# Works on the vendor 5.15 kernel (64 KB erase blocks) and on Linux 6.18 (4 KB).
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+set -euo pipefail
+
+REPO=by-ai-for-ai/edk2-a733
+BACKUPS=/var/lib/a733-config
+BOOT0_SHA=977e6a764720491225e3f65402e9b2fab9a0c357fac7b0cb81bee20d6258d03f  # SPI boot0, first 0x3a000 bytes (Orange Pi 1.0.6)
+VENDOR_PKG_SHA=e626234a6eb9420ac29f515dd6acc543e7f0876e3dc086eec2fe221a50cc54f2
+# Boot packages each release produces on this board (from install.sh RESULT_SHA).
+declare -A KNOWN=(
+  [21f1969865aaf77638c4507bd2810400a9e37f9442ae97d016bc13af48302aa6]="edk2-a733 v0.6 (has an SD-card bug: update!)"
+  [01152ee04d6a8593eee164c072b1fd3b04eac026709e264a69cdce78b7870187]="edk2-a733 v0.6.1"
+  [aaaf4a1db8dc660650820b29e7016dafd1bd69f34e9c30eb2a4313d9c206697b]="edk2-a733 v0.6.2"
+  [c4968cd51cb73567e9ad23593f9d3c343438e2742e2bd090014f9e112edd040a]="edk2-a733 v0.6.3"
+  [a4bc756f813973a0235ce2f0297972d131d94a3f4237489f09b516f6f656cb36]="edk2-a733 v0.6.4"
+  [$VENDOR_PKG_SHA]="Orange Pi vendor U-Boot (1.0.6)"
+)
+YES=0
+ARGS=()
+for a in "$@"; do [ "$a" = --yes ] && YES=1 || ARGS+=("$a"); done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+
+die() { echo "a733-config: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || die "run as root (sudo a733-config $*)"; }
+need_mtd() {
+  read -r _ size es _ < <(grep '^mtd0:' /proc/mtd) || true
+  [ "${size:-}" = 01000000 ] && { [ "$es" = 00010000 ] || [ "$es" = 00001000 ]; } ||
+    die "no 16 MB SPI-NOR at mtd0. On Linux 6.18 you need linux-a733 v0.1.1 or later (SPI enabled)."
+  command -v python3 >/dev/null && command -v flash_erase >/dev/null && command -v mtd_debug >/dev/null ||
+    die "needs python3 and mtd-utils (apt install mtd-utils)"
+}
+confirm() {
+  [ $YES = 1 ] && return 0
+  read -r -p "$1 [y/N] " r; [ "$r" = y ] || [ "$r" = Y ] || die "cancelled, nothing written"
+}
+
+# read_flash <out>: two full reads that must agree
+read_flash() {
+  local t; t=$(mktemp)
+  dd if=/dev/mtd0ro of="$1" bs=64k status=none
+  dd if=/dev/mtd0ro of="$t" bs=64k status=none
+  cmp -s "$1" "$t" || { rm -f "$t"; die "two reads of the flash differ, not continuing"; }
+  rm -f "$t"
+}
+# pkg_of <flash.bin> <out.fex>: the boot package at 0x40000, valid_len bytes
+pkg_of() {
+  python3 - "$1" "$2" <<'EOF'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+if d[0x40000:0x4000d] != b'sunxi-package':
+    sys.exit("no boot package at 0x40000")
+vl = struct.unpack_from('<I', d, 0x40024)[0]
+if not 0 < vl <= 0xF00000 - 0x40000:
+    sys.exit("implausible package length %#x" % vl)
+open(sys.argv[2], 'wb').write(d[0x40000:0x40000 + vl])
+EOF
+}
+name_of() { local s; s=$(sha256sum "$1" | cut -d' ' -f1); echo "${KNOWN[$s]:-unknown package (sha256 ${s:0:16}...)}"; }
+
+cmd_status() {
+  echo "Running firmware : $(cat /sys/class/dmi/id/bios_vendor 2>/dev/null || echo ?) $(cat /sys/class/dmi/id/bios_version 2>/dev/null)"
+  if [ "$(id -u)" != 0 ]; then echo "(run as root to inspect the flash)"; return 0; fi
+  need_mtd
+  local T; T=$(mktemp -d)
+  read_flash "$T/flash.bin"
+  local b0; b0=$(head -c $((0x3a000)) "$T/flash.bin" | sha256sum | cut -d' ' -f1)
+  [ "$b0" = "$BOOT0_SHA" ] && echo "boot0            : Orange Pi 1.0.6 (tested)" || echo "boot0            : NOT the tested one (${b0:0:16}...)"
+  if pkg_of "$T/flash.bin" "$T/pkg.fex" 2>/dev/null; then
+    echo "In the SPI flash : $(name_of "$T/pkg.fex")"
+  else
+    echo "In the SPI flash : no boot package at 0x40000"
+  fi
+  echo "Flash erase size : $(( 0x$(awk '$1=="mtd0:"{print $3}' /proc/mtd) / 1024 )) KB"
+  echo "Backups          : $(ls -1 $BACKUPS/*.bin /root/spi-before-*.bin 2>/dev/null | wc -l) (in $BACKUPS and /root)"
+  rm -rf "$T"
+}
+
+cmd_backup() {
+  need_root; need_mtd
+  mkdir -p $BACKUPS; chmod 700 $BACKUPS
+  local f=${1:-$BACKUPS/spi-$(date +%Y%m%d-%H%M%S).bin}
+  read_flash "$f"
+  sha256sum "$f" | tee "$f.sha256"
+  echo "Saved the whole 16 MB flash to $f"
+}
+
+# fetch_kit <dest dir>: newest release kit from GitHub
+fetch_kit() {
+  local d=$1 url
+  command -v curl >/dev/null || die "needs curl"
+  url=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
+        python3 -c 'import json,sys; r=json.load(sys.stdin); print(next(a["browser_download_url"] for a in r["assets"] if a["name"].startswith("edk2-a733-spi-") and a["name"].endswith(".tar.gz")))') ||
+    die "could not find the latest release on github.com/$REPO"
+  echo "Downloading $url"
+  curl -fsSL -o "$d/kit.tar.gz" "$url"
+  tar -C "$d" -xzf "$d/kit.tar.gz"
+}
+
+cmd_update() {
+  need_root; need_mtd
+  local T; T=$(mktemp -d); trap 'rm -rf "${T:-}"' RETURN
+  local K
+  if [ -z "${1:-}" ]; then fetch_kit "$T"; K=$(ls -d "$T"/edk2-a733-spi-*/ | head -1)
+  elif [ -d "$1" ]; then K=$1
+  elif [ -f "$1" ]; then tar -C "$T" -xzf "$1"; K=$(ls -d "$T"/edk2-a733-spi-*/ | head -1)
+  else die "no such kit: $1"; fi
+  K=${K%/}
+  for f in ORANGEPI4PRO_EFI.fd stub.bin mkpackage.py flash-spi.sh install.sh SHA256SUMS; do
+    [ -f "$K/$f" ] || die "kit is missing $f"; done
+  (cd "$K" && sha256sum -c --quiet SHA256SUMS) || die "kit files do not match its SHA256SUMS"
+  local want; want=$(grep -oE '^RESULT_SHA=[0-9a-f]{64}' "$K/install.sh" | cut -d= -f2)
+  [ -n "$want" ] || die "kit has no pinned RESULT_SHA"
+  local ver; ver=$(basename "$K" | sed 's/^edk2-a733-spi-//')
+
+  read_flash "$T/flash.bin"
+  [ "$(head -c $((0x3a000)) "$T/flash.bin" | sha256sum | cut -d' ' -f1)" = "$BOOT0_SHA" ] ||
+    die "boot0 in the flash is not the one this firmware was tested with"
+  pkg_of "$T/flash.bin" "$T/cur.fex"
+  echo "Now in the flash : $(name_of "$T/cur.fex")"
+  [ "$(sha256sum "$T/cur.fex" | cut -d' ' -f1)" = "$want" ] && { echo "Already $ver. Nothing to do."; return 0; }
+
+  # Vendor parts (ATF, SCP, SCP DTB) come from the package already in the flash.
+  python3 "$K/mkpackage.py" --stub "$K/stub.bin" "$T/cur.fex" "$K/ORANGEPI4PRO_EFI.fd" "$T/new.fex" >/dev/null ||
+    die "could not build the new boot package (nothing written)"
+  [ "$(sha256sum "$T/new.fex" | cut -d' ' -f1)" = "$want" ] ||
+    die "the built package differs from the one $ver was tested with (nothing written)"
+  echo "Built            : $ver, byte-identical to the tested package"
+  confirm "Write $ver to the SPI flash now?"
+  bash "$K/flash-spi.sh" "$T/new.fex" any | grep -v "remove the SD card"
+  mkdir -p $BACKUPS; cp /root/spi-before-*.bin $BACKUPS/ 2>/dev/null || true
+  echo "Done. Reboot to start $ver."
+}
+
+cmd_restore() {
+  need_root; need_mtd
+  local src=${1:?usage: a733-config restore <backup.bin | boot_package.fex>}
+  [ -f "$src" ] || die "no such file: $src"
+  local T; T=$(mktemp -d); trap 'rm -rf "${T:-}"' RETURN
+  if [ "$(stat -c %s "$src")" = 16777216 ]; then
+    [ "$(head -c $((0x3a000)) "$src" | sha256sum | cut -d' ' -f1)" = "$BOOT0_SHA" ] ||
+      die "this backup's boot0 differs from the tested one; not using it"
+    pkg_of "$src" "$T/pkg.fex"
+  else
+    head -c 13 "$src" | grep -q sunxi-package || die "$src is neither a 16 MB backup nor a boot package"
+    cp "$src" "$T/pkg.fex"
+  fi
+  echo "Will write       : $(name_of "$T/pkg.fex")"
+  confirm "Write it to the SPI flash now?"
+  local fs=/usr/local/lib/a733-config/flash-spi.sh
+  [ -f "$fs" ] || fs=$(dirname "$(readlink -f "$0")")/../spi-release/flash-spi.sh
+  [ -f "$fs" ] || die "flash-spi.sh not found"
+  bash "$fs" "$T/pkg.fex" any | grep -v "remove the SD card"
+  echo "Done. Reboot to start it."
+}
+
+menu() {
+  command -v whiptail >/dev/null || { cmd_status; echo; echo "(install whiptail for the menu, or see: a733-config --help)"; return; }
+  [ "$(id -u)" = 0 ] || die "the menu needs root: sudo a733-config"
+  while true; do
+    local c
+    c=$(whiptail --title "a733-config: Orange Pi 4 Pro firmware" --menu \
+      "Firmware: $(cat /sys/class/dmi/id/bios_version 2>/dev/null)" 16 70 6 \
+      status  "What is running and what is in the flash" \
+      update  "Install the latest edk2-a733 release" \
+      backup  "Save the whole flash to a file" \
+      restore "Write back a backup or a vendor package" \
+      quit    "Exit" 3>&1 1>&2 2>&3) || break
+    case $c in
+      status) cmd_status | tee /dev/tty >/dev/null; read -r -p "Press Enter" _ ;;
+      update) (cmd_update) || true; read -r -p "Press Enter" _ ;;
+      backup) (cmd_backup) || true; read -r -p "Press Enter" _ ;;
+      restore) f=$(whiptail --inputbox "File to write back:" 10 70 "$(ls -1t $BACKUPS/*.bin /root/spi-before-*.bin 2>/dev/null | head -1)" 3>&1 1>&2 2>&3) &&
+               { (cmd_restore "$f") || true; read -r -p "Press Enter" _; } ;;
+      *) break ;;
+    esac
+  done
+}
+
+case "${1:-menu}" in
+  menu) menu ;;
+  status) cmd_status ;;
+  backup) shift; cmd_backup "$@" ;;
+  update) shift; cmd_update "$@" ;;
+  restore) shift; cmd_restore "$@" ;;
+  -h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (see a733-config --help)" ;;
+esac
