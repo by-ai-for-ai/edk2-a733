@@ -12,10 +12,16 @@ PKG=$1; REF=${2:-any}
 MTD=/dev/mtd0; OFF=$((0x40000)); BLK=$((0x10000)); VARS=$((0xF00000))
 W=$(mktemp -d)
 
-grep -q '^mtd0: 01000000 00010000' /proc/mtd || { echo "ABORT: unexpected /proc/mtd"; cat /proc/mtd; exit 1; }
+# The vendor 5.15 kernel reports 64 KB erase blocks; Linux 6.18 (CONFIG_MTD_SPI_NOR_USE_4K_SECTORS) reports 4 KB.
+# flash_erase counts in the device's own erase size, so take it from /proc/mtd.
+read -r _ MTDSIZE ES _ < <(grep '^mtd0:' /proc/mtd) || true
+[ "${MTDSIZE:-}" = 01000000 ] && { [ "$ES" = 00010000 ] || [ "$ES" = 00001000 ]; } || {
+  echo "ABORT: unexpected /proc/mtd (want a 16 MB mtd0 with 4 KB or 64 KB erase blocks)"; cat /proc/mtd; exit 1; }
+ES=$((0x$ES))
 head -c 13 "$PKG" | grep -q sunxi-package || { echo "ABORT: not a sunxi-package"; exit 1; }
 LEN=$(stat -c %s "$PKG"); END=$((OFF + LEN)); NB=$(( (LEN + BLK - 1) / BLK ))
 [ $((OFF + NB * BLK)) -le $VARS ] || { echo "ABORT: package would reach the variable store"; exit 1; }
+NE=$(( NB * BLK / ES ))   # erase blocks covering the same 64 KB-aligned region
 
 echo "== 1. backup + identity check"
 dd if=${MTD}ro of=$W/before.bin bs=64k status=none
@@ -28,8 +34,8 @@ if [ "$REF" != any ]; then   # the variable store changes every boot: compare be
   echo "   flash below 0xF00000 matches the reference backup"
 fi
 
-echo "== 2. erase $NB blocks at $(printf %#x $OFF)"
-flash_erase $MTD $OFF $NB
+echo "== 2. erase $((NB * BLK / 1024)) KB ($NE x $((ES / 1024)) KB blocks) at $(printf %#x $OFF)"
+flash_erase $MTD $OFF $NE
 
 echo "== 3. write $LEN bytes"
 mtd_debug write $MTD $OFF $LEN "$PKG"

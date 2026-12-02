@@ -11,9 +11,9 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ Download v0.6.3](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.3)** — an install kit that puts the
+**[⬇ Download v0.6.4](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.4)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
-checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.3](release/v0.6.3/README.md). **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
+checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.4](release/v0.6.4/README.md). **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
 **[⬇ Ubuntu 26.04 images (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.11.30-r2)**: ready-to-flash SD-card
 images that boot through this firmware (needs v0.6.1). Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
@@ -40,7 +40,8 @@ with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
 
 | Version | What became possible |
 |---|---|
-| **v0.6.3** (2026-11-30) | **The SD card is "SD card (N GB)" everywhere**: in the F11 boot menu, Setup and the boot manager (v0.6.2 still showed "UEFI Misc Device" in some of them). Recommended version; includes everything in v0.6.2. |
+| **v0.6.4** (2026-12-02) | **Setup has Boot Manager, Device Manager and Boot Maintenance Manager**, and the install kit works from Linux 6.18 (4 KB SPI-NOR erase blocks). Recommended version; includes everything in v0.6.3. |
+| v0.6.3 (2026-11-30) | The SD card is "SD card (N GB)" everywhere: in the F11 boot menu, Setup and the boot manager (v0.6.2 still showed "UEFI Misc Device" in some of them). |
 | **v0.6.2** (2026-11-30) | **The firmware powers the board's Ethernet PHY** (AXP8191 DC1SW1, off at every hand-off) through a new, deliberately narrow PMIC driver, so Linux 6.18 and other non-vendor kernels get Ethernet. Required for kernels newer than the 5.15 BSP. |
 | **v0.6.1** (2026-11-29) | **Hotfix: SD cards work on the native SPI boot.** The SD driver now initialises the controller and card itself (it relied on U-Boot, which v0.6 removed), runs the card in 2x timing mode with retries, and the boot menu names it "SD card (N GB)". Also: RAM size read from boot0 (8/16 GB boards), boot artwork on HDMI. **Replaces v0.6 — do not use v0.6.** |
 | **v0.6** (2026-11-29) | **Native SPI boot: no SD card, no U-Boot.** A loader stub in the vendor boot package's `u-boot` slot copies EDK2 into place and starts the SCP co-processor. HDMI no longer depends on U-Boot's leftovers. The memory map is a correct **4 GB** (it said 6 GB), TF-A's RAM is reserved, and USB is handed off cleanly to Linux. **Ubuntu 26.04.1 desktop** with USB, Ethernet, WiFi, Bluetooth, 8 CPUs, reboot and power-off. |
