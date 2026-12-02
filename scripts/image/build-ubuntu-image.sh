@@ -5,6 +5,10 @@
 # that boots through the edk2-a733 UEFI firmware (EDK2 -> GRUB -> kernel).
 # Run as root ON THE BOARD (arm64, native) from a working Ubuntu or Debian.
 #
+#   A618=<dir>  (env) Linux 6.18 from a linux-a733 release (default $OUT/linux-a733): Image-<v>, the DTB,
+#            modules-<v>.tar.xz, mesa-*-a733-arm64.tar.xz, plus powervr/rogue_36.56.104.183_v1.fw and
+#            LICENSE.powervr (Imagination: "Redistributable", unmodified binary with its notice).
+#            6.18 becomes the default boot entry; the vendor 5.15 kernel stays as the second entry.
 #   bsp.tar  board support: kernel, dtb, matched modules (all GPL). Made by
 #            `build-ubuntu-image.sh bsp` from a running, working system (see collect_bsp).
 #            The AIC8800 firmware and hciattach_opi are NOT in it and NOT in the image:
@@ -18,6 +22,8 @@
 set -euo pipefail
 FLAVOR=${1:?usage: build-ubuntu-image.sh <gnome|xfce|bsp> [bsp.tar]}
 KVER=5.15.147-sun60iw2
+KVER618=6.18.65-a733
+ROOT_PARTUUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0002   # fixed: Linux 6.18 boots without an initrd, root=PARTUUID
 SUITE=resolute
 MIRROR=http://ports.ubuntu.com/ubuntu-ports
 OUT=/var/tmp/a733-img
@@ -44,6 +50,11 @@ case $FLAVOR in
 esac
 BSP=${2:-$OUT/bsp-$KVER.tar}
 [ -f "$BSP" ] || { echo "missing $BSP (run: build-ubuntu-image.sh bsp)"; exit 1; }
+A618=${A618:-$OUT/linux-a733}
+for f in Image-$KVER618 sun60i-a733-orangepi-4-pro.dtb modules-$KVER618.tar.xz LICENSE.powervr powervr/rogue_36.56.104.183_v1.fw; do
+  [ -f "$A618/$f" ] || { echo "missing $A618/$f (linux-a733 release assets + GPU firmware)"; exit 1; }; done
+MESA_TAR=$(ls $A618/mesa-*-a733-arm64.tar.xz | head -1); [ -f "$MESA_TAR" ] || { echo "missing Mesa tarball in $A618"; exit 1; }
+echo "1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2  $A618/powervr/rogue_36.56.104.183_v1.fw" | sha256sum -c --quiet
 
 W=$OUT/$FLAVOR; R=$W/rootfs
 umount -R $R 2>/dev/null || true
@@ -83,6 +94,15 @@ install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-g
 mkdir -p $R/etc/systemd/system.conf.d && install -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/etc/systemd/system.conf.d/60-a733-watchdog.conf   # reset by itself if the board ever hangs
 mkdir -p $R/etc/X11/xorg.conf.d && install -m 644 $HERE/rootfs/20-a733-display.conf $R/etc/X11/xorg.conf.d/20-a733-display.conf
 printf 'aic8800_fdrv\naic8800_btlpm\n' > $R/etc/modules-load.d/aic8800.conf
+# Linux 6.18 (linux-a733): modules, Mesa with the PowerVR fixes (/usr/local only), GPU firmware + its licence.
+rm -rf $R/usr/lib/modules/$KVER618
+tar -C $R -xpJf $A618/modules-$KVER618.tar.xz
+tar -C $R -xpJf "$MESA_TAR"
+install -D -m 644 $A618/powervr/rogue_36.56.104.183_v1.fw $R/usr/lib/firmware/powervr/rogue_36.56.104.183_v1.fw
+install -D -m 644 $A618/LICENSE.powervr $R/usr/share/doc/a733-powervr-firmware/LICENSE.powervr
+# a733-config: firmware status/backup/update/restore (like orangepi-config)
+install -m 755 $HERE/../../tools/a733-config/a733-config $R/usr/local/sbin/a733-config
+install -D -m 755 $HERE/../../tools/spi-release/flash-spi.sh $R/usr/local/lib/a733-config/flash-spi.sh
 cat > $R/etc/apt/preferences.d/no-generic-kernel <<'EOF'
 # The A733 needs the vendor 5.15 kernel shipped in this image (mainline has no drivers yet).
 Package: linux-image-* linux-modules-* linux-generic* linux-headers-* linux-image linux-virtual* flash-kernel
@@ -99,6 +119,7 @@ chroot $R bash -euxc "
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
+  apt-get install -y whiptail python3 curl   # a733-config
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
@@ -108,6 +129,8 @@ chroot $R bash -euxc "
     ln -sf /lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service
   fi
   depmod -a $KVER
+  depmod -a $KVER618
+  ldconfig
   echo 'orangepi4pro' > /etc/hostname
   printf '127.0.0.1 localhost\n127.0.1.1 orangepi4pro\n' > /etc/hosts
   locale-gen en_US.UTF-8; update-locale LANG=en_US.UTF-8
@@ -138,7 +161,7 @@ echo "== 4. disk image"
 ROOT_MB=$(( $(du -sm $R | cut -f1) * 13 / 10 + 512 ))
 IMG=$OUT/ubuntu-26.04-orangepi4pro-edk2-$FLAVOR.img
 rm -f $IMG; truncate -s $(( ROOT_MB + 512 + 2 ))M $IMG
-sgdisk -Z -n1:2048:+512M -t1:ef00 -c1:EFI -n2:0:0 -t2:8300 -c2:ubuntu-root $IMG >/dev/null
+sgdisk -Z -n1:2048:+512M -t1:ef00 -c1:EFI -n2:0:0 -t2:8300 -c2:ubuntu-root -u2:$ROOT_PARTUUID $IMG >/dev/null
 LOOP=$(losetup -Pf --show $IMG)
 mkfs.vfat -F32 -n UBUNTU-EFI -i $ESP_ID ${LOOP}p1 >/dev/null
 mkfs.ext4 -q -L ubuntu-root -U $ROOT_UUID ${LOOP}p2
@@ -146,17 +169,24 @@ M=$W/mnt; mkdir -p $M; mount ${LOOP}p2 $M; mkdir -p $M/boot/efi; mount ${LOOP}p1
 cp -a $R/. $M/
 cp $W/bsp/boot/vmlinuz-a733 $W/bsp/boot/a733.dtb $M/boot/efi/
 cp $R/boot/initrd.img-$KVER $M/boot/efi/initrd-a733
+install -m 644 $A618/Image-$KVER618 $M/boot/efi/vmlinuz-618
+install -m 644 $A618/sun60i-a733-orangepi-4-pro.dtb $M/boot/efi/opi4pro-618.dtb
 for d in dev proc sys; do mount --bind /$d $M/$d; done
 chroot $M grub-install --target=arm64-efi --removable --no-nvram --efi-directory=/boot/efi \
   --boot-directory=/boot/efi/boot >/dev/null
 for d in dev proc sys; do umount $M/$d; done
 CMD="root=UUID=$ROOT_UUID rootwait rootfstype=ext4 quiet splash plymouth.ignore-serial-consoles video=HDMI-A-1:e console=ttyS0,115200 console=tty1"
+CMD618="root=PARTUUID=$ROOT_PARTUUID rootwait rootfstype=ext4 quiet console=ttyS0,115200 console=tty1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil video=HDMI-A-1:e"
 for G in $M/boot/efi/boot/grub/grub.cfg $M/boot/efi/EFI/BOOT/grub.cfg; do
   mkdir -p $(dirname $G)
   cat > $G <<EOF
 set timeout=3
 set default=0
-menuentry "Ubuntu 26.04 ($FLAVOR) - Orange Pi 4 Pro (EDK2)" {
+menuentry "Ubuntu 26.04 ($FLAVOR) - Linux 6.18, GPU (by-ai-for-ai/linux-a733)" {
+    linux /vmlinuz-618 $CMD618
+    devicetree /opi4pro-618.dtb
+}
+menuentry "Ubuntu 26.04 ($FLAVOR) - vendor Linux 5.15 (fallback)" {
     linux /vmlinuz-a733 $CMD
     initrd /initrd-a733
     devicetree /a733.dtb

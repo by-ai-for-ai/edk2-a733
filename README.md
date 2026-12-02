@@ -18,6 +18,22 @@ checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See 
 **[⬇ Ubuntu 26.04 images (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.11.30-r2)**: ready-to-flash SD-card
 images that boot through this firmware (needs v0.6.1). Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
 
+### Update the firmware from Linux: `a733-config`
+
+Like Orange Pi's `orangepi-config`, but for this firmware. It is on our Ubuntu images (from r3); on any other system
+see [tools/a733-config](tools/a733-config/README.md).
+
+    sudo a733-config            # menu
+    sudo a733-config status     # running firmware version and what is in the SPI flash
+    sudo a733-config update     # install the latest release from GitHub
+    sudo a733-config backup     # save the whole 16 MB flash
+    sudo a733-config restore <file>
+
+Updates need **no vendor image**: the vendor parts (ATF, SCP firmware) are taken from the boot package already in the
+flash, only the EDK2 part is replaced, and nothing is written unless the result is byte-identical to the package that
+release was tested with. boot0 and your UEFI settings are never touched. Works on the vendor 5.15 kernel and on
+[Linux 6.18](https://github.com/by-ai-for-ai/linux-a733) (v0.1.1+, which enables the SPI flash).
+
 > **⚠ Do not use v0.6 — use v0.6.1.** v0.6 cannot read SD cards when it boots natively from SPI: the SD slot
 > is missing from the boot menu, so SD-card operating systems (including our Ubuntu images) do not boot. v0.6.1
 > fixes this. If you installed v0.6, run the v0.6.1 kit's `install.sh` from the vendor SD card to upgrade; your UEFI
