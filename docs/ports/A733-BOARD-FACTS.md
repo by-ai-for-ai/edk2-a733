@@ -68,3 +68,18 @@ Sources (facts only, no code copied):
   host (no official draw figure). Bandwidth: 1080p120 and 3840x1080@60 are both well under the A733's 4K60 DP limit.
 - Needs: host VBUS on the DP port (Zero 3W: check whether DCIN shares that port), EDID mode honouring incl. 120 Hz;
   HDR10/10-bit = later, depends on the DE/DP driver.
+
+## boot0 facts (Armbian-extracted vendor boot0 + sys_config, 2026-12-03)
+- Debug console: UART0 on PB9/PB10 (function 2) in BOTH Orange Pi's and Radxa's sys_config (uart_debug_port = 0).
+  A733UartLib does no pin muxing (boot0 does), so the firmware console uses the same UART0 @0x02500000 on all boards.
+- boot0 header +0x38 = DRAM clock (MHz), +0x3C = DRAM type (8 LPDDR4, 9 LPDDR5):
+  Orange Pi 4 Pro 0x708 = 1800 MHz, type 9 | Orange Pi Zero 3W 0x960 = 2400 MHz, type 9 | Radxa Cubie A7Z 0x708, type 8 (LPDDR4).
+- boot0 sizes: OPi 4 Pro SD 245760 / SPI 237568; Zero 3W SD 258048; A7Z 262144.
+
+## Cubie A7A vendor image (radxa-build/radxa-cubie-a7a rsdk-t8, output_512.img, sha512 verified)
+- GPT at sector 1; p1 "config" vfat @32768, p2 ESP (C12A7328...) @65536, p3 rootfs @679936. U-Boot + extlinux.
+- Magic scan of the first 64 MB: eGON.BT0 @128 KB (sector 256) and a second copy @1032 KB (sector 2064);
+  sunxi-package (boot_package) @12288 KB (sector 24576). -> VERIFIED for the A7A (was only from the A7Z config).
+- boot_package items: u-boot, monitor, scp (same three as the Orange Pi 4 Pro). valid_len 0x160000.
+- mkpackage.py: Gate A PASS (vendor package rebuilt byte-for-byte), Gate B PASS with an EDK2 FD swapped in
+  (monitor/scp intact; scp DTB 0xa1d8 bytes carried over). Test package only - built with the OPi FD.
