@@ -37,6 +37,8 @@
   #
   SerialPortLib|Silicon/Allwinner/A733Pkg/Library/A733UartLib/A733UartLib.inf
   TimerLib|Silicon/Allwinner/A733Pkg/Library/A733TimerLib/A733TimerLib.inf
+  A733GpioLib|Silicon/Allwinner/A733Pkg/Library/A733GpioLib/A733GpioLib.inf
+  A733BoardLib|Platform/OrangePi/OrangePi4ProPkg/Library/OrangePi4ProBoardLib/OrangePi4ProBoardLib.inf
 
   #
   # ARM Architecture libraries (from edk2/ArmPkg, UefiCpuPkg)

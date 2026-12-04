@@ -1,0 +1,48 @@
+/** @file
+  Board description for A733 boards: every board-specific pin or switch the shared
+  drivers touch lives in one table per board (Platform/<Vendor>/<Board>Pkg/Library/
+  <Board>BoardLib). Rules:
+    - No voltages here. Drivers only ever flip single, already-verified switches.
+    - Each entry is checked line by line against that board's live pin/PMIC dump
+      before it is set Present; unknown = A733_PIN_NONE / FALSE.
+
+  Copyright (c) 2026, by-ai-for-ai contributors.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#ifndef A733_BOARD_LIB_H_
+#define A733_BOARD_LIB_H_
+
+#include <Library/A733GpioLib.h>
+
+typedef struct {
+  CONST CHAR8  *Name;           ///< e.g. "Orange Pi 4 Pro"
+  CONST CHAR8  *Vendor;         ///< e.g. "Orange Pi"
+  CONST CHAR8  *Compatible;     ///< DT compatible, for logs/assertions only (never to select a board)
+
+  // PCIe slot / FPC (SunxiPcieDxe). Level = the level that means "on"/"asserted".
+  A733_PIN     PciePower;       ///< slot power enable
+  A733_PIN     PciePerst;       ///< PERST#: Level = asserted level; released by driving !Level
+  A733_PIN     PcieWake;        ///< WAKE#: driven to Level as an output (Orange Pi 4 Pro behaviour)
+
+  // USB (SunxiUsbDxe)
+  A733_PIN     UsbVbus1;        ///< VBUS enable for EHCI1/OHCI1
+
+  // PMIC (SunxiPmicDxe): only single switches, never voltages.
+  BOOLEAN      EnableDc1Sw1;    ///< DC1SW1 feeds the Ethernet PHY 3.3 V on boards with Ethernet
+
+  // Capabilities
+  BOOLEAN      HasSpiNor;
+  BOOLEAN      HasEthernet;
+} A733_BOARD_DESC;
+
+/**
+  @return This board's description. Never NULL.
+**/
+CONST A733_BOARD_DESC *
+EFIAPI
+A733GetBoardDesc (
+  VOID
+  );
+
+#endif

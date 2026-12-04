@@ -1,0 +1,21 @@
+## @file
+#  Orange Pi 4 Pro board description (A733BoardLib instance).
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OrangePi4ProBoardLib
+  FILE_GUID      = 4a733011-0b1e-4f0a-8e6c-0a4a7330b0a1
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733BoardLib
+
+[Sources]
+  OrangePi4ProBoardLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec

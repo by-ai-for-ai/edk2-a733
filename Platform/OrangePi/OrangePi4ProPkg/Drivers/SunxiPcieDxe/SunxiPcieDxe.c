@@ -27,6 +27,7 @@
 #include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
+#include <Library/A733BoardLib.h>
 
 #define CCU                 0x02002000UL
 #define CCU_PCIE_AUX        (CCU + 0x1380)   // 24M /1, gate b31
@@ -34,21 +35,6 @@
 #define CCU_PCIE_BGR        (CCU + 0x138c)   // b16 PCIE_PWRUP rst, b17 PCIE rst
 #define CCU_SERDES_PHY      (CCU + 0x13c0)   // periph0-600M /6 = 100 MHz ref
 #define RTC_DCXO_GATING     0x0709016CUL     // b4 hosc-serdes0, b5 hosc-serdes1
-#define RPIO_PL_CFG0        0x07025000UL     // PL3 = slot power enable
-#define RPIO_PL_DAT         0x07025010UL
-#define PIO_PD_CFG2         0x02000208UL     // NCAT3: PD bank @0x200; PD16..23
-#define PIO_PD_DAT          0x02000210UL     // PD21 WAKE#, PD22 PERST#
-
-STATIC
-VOID
-SetNibble (
-  IN UINTN   Reg,
-  IN UINTN   Pin,
-  IN UINT32  Val
-  )
-{
-  MmioWrite32 (Reg, (MmioRead32 (Reg) & ~(0xFU << ((Pin % 8) * 4))) | (Val << ((Pin % 8) * 4)));
-}
 
 //
 // Milestone 2: Cadence combo-phy1 in PCIe mode. Transcribed in order from the
@@ -271,9 +257,9 @@ PcieLinkUp (
 
   MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);           // ltssm disable
   MmioOr32 (LTSSM_CTRL, BIT6);                     // RC (live Linux 0x41)
-  // PERST#: already low since M1; hold 100 ms then release.
+  // PERST#: asserted since M1; hold 100 ms then release.
   gBS->Stall (100000);
-  MmioOr32 (PIO_PD_DAT, BIT22);
+  A733GpioSetLevel (&A733GetBoardDesc ()->PciePerst, (UINT8)!A733GetBoardDesc ()->PciePerst.Level);
 
   // set_rate: link cap/ctl2 = Gen3, 1 lane.
   Cap = (UINT8)MmioRead32 (DBI + 0x34);
@@ -331,15 +317,17 @@ SunxiPcieDxeEntry (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  UINT32  Id;
+  UINT32                 Id;
+  CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
 
   // 1. Slot power + PERST# asserted + WAKE#.
-  MmioOr32 (RPIO_PL_DAT, BIT3);
-  SetNibble (RPIO_PL_CFG0, 3, 1);
-  MmioAnd32 (PIO_PD_DAT, ~(UINT32)BIT22);
-  MmioOr32 (PIO_PD_DAT, BIT21);
-  SetNibble (PIO_PD_CFG2, 21, 1);
-  SetNibble (PIO_PD_CFG2, 22, 1);
+  if (!Board->PciePerst.Present) {
+    DEBUG ((DEBUG_ERROR, "SunxiPcie: %a has no PERST# in its board table - PCIe left off\n", Board->Name));
+    return EFI_UNSUPPORTED;
+  }
+  A733GpioSetOutput (&Board->PciePower, Board->PciePower.Level);    // NOT_FOUND if the board has none: fine
+  A733GpioSetOutput (&Board->PciePerst, Board->PciePerst.Level);    // assert PERST#
+  A733GpioSetOutput (&Board->PcieWake,  Board->PcieWake.Level);
   gBS->Stall (100000);
   // 2. Clocks + resets.
   MmioOr32 (RTC_DCXO_GATING, BIT4 | BIT5);

@@ -27,6 +27,7 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
@@ -34,6 +35,8 @@
   DebugLib
   IoLib
   NonDiscoverableDeviceRegistrationLib
+  A733BoardLib
+  A733GpioLib
 
 [Depex]
   TRUE

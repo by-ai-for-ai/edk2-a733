@@ -13,12 +13,14 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
 
 [LibraryClasses]
   DebugLib
   IoLib
   TimerLib
   UefiDriverEntryPoint
+  A733BoardLib
 
 [Depex]
   TRUE

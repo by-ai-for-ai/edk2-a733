@@ -30,6 +30,7 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/TimerLib.h>
+#include <Library/A733BoardLib.h>
 
 #define RCCU_TWI0         0x0701019CUL     // R_TWI0 bus gate (bit 0) and reset (bit 16)
 #define RCCU_TWI0_GATE    BIT0
@@ -198,6 +199,11 @@ SunxiPmicEntryPoint (
   UINT8       Ctl;
   UINT8       Back;
   EFI_STATUS  Status;
+
+  if (!A733GetBoardDesc ()->EnableDc1Sw1) {
+    DEBUG ((DEBUG_ERROR, "SunxiPmic: %a does not use DC1SW1, nothing to do\n", A733GetBoardDesc ()->Name));
+    return EFI_SUCCESS;
+  }
 
   Id1 = Id2 = Ctl = Back = 0;
   CcrChanged = FALSE;

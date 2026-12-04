@@ -24,6 +24,7 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
   MdeModulePkg/MdeModulePkg.dec
 
 [LibraryClasses]
@@ -33,6 +34,8 @@
   IoLib
   TimerLib
   NonDiscoverableDeviceRegistrationLib
+  A733BoardLib
+  A733GpioLib
 
 [Depex]
   TRUE

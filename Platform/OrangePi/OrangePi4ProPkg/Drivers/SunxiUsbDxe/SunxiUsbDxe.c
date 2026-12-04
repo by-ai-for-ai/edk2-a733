@@ -27,6 +27,7 @@
 **/
 
 #include <Uefi.h>
+#include <Library/A733BoardLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
@@ -660,19 +661,15 @@ SunxiUsbPhyInit (
   // output low).
   // PB7 mux: bits[31:28]; PB7 data: bit 7.
   //
-  Val = MmioRead32 (0x02000100ULL);
-  DEBUG ((DEBUG_ERROR, "  PIO PB_MUX0 was 0x%08x\n", Val));
-  Val &= ~((UINT32)0xF << 28);
-  Val |=  ((UINT32)0x1 << 28);   // PB7 = output
-  MmioWrite32 (0x02000100ULL, Val);
+  {
+    CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
+    EFI_STATUS             VbusStatus;
 
-  Val = MmioRead32 (0x02000110ULL);
-  DEBUG ((DEBUG_ERROR, "  PIO PB_DAT  was 0x%08x\n", Val));
-  Val &= ~(UINT32)BIT7;          // drive LOW -> enable VBUS1 (active-low)
-  MmioWrite32 (0x02000110ULL, Val);
-
-  DEBUG ((DEBUG_ERROR, "  PIO PB_MUX0 now 0x%08x  PB_DAT now 0x%08x\n",
-    MmioRead32 (0x02000100ULL), MmioRead32 (0x02000110ULL)));
+    VbusStatus = A733GpioSetOutput (&Board->UsbVbus1, Board->UsbVbus1.Level);
+    DEBUG ((DEBUG_ERROR, "  VBUS1 (%a: P%c%u -> %u): %r\n", Board->Name,
+      Board->UsbVbus1.Bank ? Board->UsbVbus1.Bank : '-', Board->UsbVbus1.Num,
+      Board->UsbVbus1.Level, VbusStatus));
+  }
 
   MicroSecondDelay (5000);       // wait for VBUS rise + device debounce
 

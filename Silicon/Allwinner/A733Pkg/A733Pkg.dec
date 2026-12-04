@@ -14,6 +14,12 @@
 [Includes]
   Include
 
+[LibraryClasses]
+  ##  @libraryclass  Drive A733 GPIOs (main PIO + R_PIO).
+  A733GpioLib|Include/Library/A733GpioLib.h
+  ##  @libraryclass  Per-board description table (pins/switches the shared drivers touch).
+  A733BoardLib|Include/Library/A733BoardLib.h
+
 [Guids]
   # {4a733001-dead-beef-cafe-a733a733a733}
   gA733TokenSpaceGuid = { 0x4a733001, 0xdead, 0xbeef, { 0xca, 0xfe, 0xa7, 0x33, 0xa7, 0x33, 0xa7, 0x33 } }

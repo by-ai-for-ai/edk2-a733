@@ -1,0 +1,24 @@
+## @file
+#  Allwinner A733 GPIO output helper (main PIO and R_PIO).
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = A733GpioLib
+  FILE_GUID      = 4a733010-6f1e-4c2b-9d3a-a733a733c0de
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733GpioLib
+
+[Sources]
+  A733GpioLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  IoLib

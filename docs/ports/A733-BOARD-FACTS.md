@@ -1,0 +1,70 @@
+# A733 board facts for the multi-board port (gathered 2026-12-03)
+
+Boards: Orange Pi 4 Pro (current, the only one supported so far; bench unit died 2026-12-03), Radxa Cubie A7A
+(4 GB, arriving 2026-12-05), Orange Pi Zero 3W (4 GB, arriving 2026-12-05).
+
+Sources (facts only, no code copied):
+- A7A: alexcaoys/allwinner-bsp `configs/linux-6.18/sun60i-a733-cubie-a7a.dts` (local ~/kbuild6/allwinner-bsp).
+- Zero 3W and OPi 4 Pro: orangepi-xunlong/linux-orangepi branch orange-pi-6.6-sun60iw2,
+  `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-{zero3w,4-pro}.dts`.
+- Boot layout: armbian/build `config/boards/cubie-a7z.csc` (Radxa SD offsets), PR #10103 (Zero 3W support).
+
+| Item | OPi 4 Pro | Cubie A7A | OPi Zero 3W |
+|---|---|---|---|
+| PMIC | AXP8191 @0x36 on r_i2c0 (+AXP515 @0x34) | AXP8191 @0x36 on r_i2c0 | AXP8191 (+AXP515 @0x34) |
+| PMIC rail ranges in DT | baseline | identical to OPi | identical (vendor file) |
+| DC1SW1 | Ethernet PHY 3.3 V | Ethernet PHY 3.3 V (phy3v3-supply) | gmac0 disabled (no Ethernet) |
+| DC1SW2 | SD + eMMC vmmc | SD + eMMC vmmc | SD vmmc |
+| cldo5 | PCIe/serdes 1.8 V (we pin 1.8 V fixed) | serdes1v8 AND SD/eMMC vqmmc (conflict, check live) | SD vqmmc18 (vendor) |
+| SD (mmc0) | PF0-5 func 2, CD PF6 low | same | same |
+| eMMC (mmc2) | 8-bit | 8-bit, HS400 1.8 V | 8-bit |
+| UFS | yes (vendor) | disabled in BSP DT | okay in vendor DT |
+| SPI-NOR | yes, 16 MB XMC (firmware + UEFI vars live here) | spi0 okay, spi-nor child in DT (confirm on board) | spi0 DISABLED in DT, likely no flash |
+| PCIe power / PERST# / WAKE# | PL3 / PD22 / PD21 | PE11 / PE13 / PE12; 1.8 V bldo1, 3.3 V dcdc1 | WAKE PD21; no reset-gpios in DT; bldo1/dcdc1 |
+| PCIe form | onboard M.2 | FPC ribbon, PCIe 3.0 x1 (Pi 5 HAT, cable pinout unconfirmed) | FPC (per press) |
+| USB VBUS | usb1: PB7 active-low | usb0: PL2 high, usb1: PM5 high | usb0: PL8 high |
+| LEDs | - | PJ26 green power (active-low), PJ27 blue user | ? |
+| Fan | - | pwm-fan on s_pwm0 ch7 | ? |
+| Ethernet | gmac0 RGMII YT8531 | gmac0 RGMII, tx-delay 12, rx-delay 10 | none |
+| WiFi/BT | AIC8800 (SDIO) | wifi_power_en PM0, wifi_chip_en PM1 | ? |
+| SD boot offsets | boot0 @8 KB (sector 16) + copy @128 KB (sector 256); OPi boot_package layout | boot0 @128 KB, boot_package @12288 KB (Armbian A7Z config, Radxa image) | Orange Pi layout (family default) |
+| boot0 console | ~56000 baud observed on OPi 4 Pro (not 115200) | ? | ? |
+| DRAM | LPDDR5 | LPDDR5 | LPDDR5 |
+
+## Firmware (edk2-a733) facts
+- RAM size: detected from boot0's header at 0x4A000000 (commit 8393da3); PcdSystemMemorySize = 4 GB boot window and
+  fallback. GAP: boards with < 4 GB (Zero 3W 1/2 GB, A7A 2 GB) - window must be min(detected, 4 GB), fallback 1 GB.
+- Board-specific code today: SunxiPcieDxe (PL3/PD22/PD21), SunxiUsbDxe (PB7 VBUS), SunxiPmicDxe (enables DC1SW1),
+  SunxiSmbiosDxe strings, logo, DTB bundled in the FD header (256 KB room), SPI-NOR FVB for variables.
+- Lesson: never copy the OPi pinned PMIC voltages to another board; pin each board to its own live hand-off dump.
+
+## Display
+- A7A: HDMI (hdmi0) + **USB-C DisplayPort 1.4 alt mode** (`#define TYPEC_DP 1` in the BSP DT). With TYPEC_DP the serdes
+  combo-phy0 lane_remap = <0 1 2 3> (else <2 3 0 1>) and dwc3 USB3 moves from combo1_usb to combo0_usb. Serdes is shared
+  with PCIe: firmware PCIe bring-up must not claim lanes the DP path needs. OPi 4 Pro had HDMI only. Zero 3W: TYPEC_DP
+  commented out in the vendor DT.
+- Plan: HDMI first (existing SunxiHdmiDxe GOP + 6.18 HDMI); DP later (Linux BSP DP driver first, firmware GOP over DP later).
+
+## Orange Pi Zero 3W - vendor spec sheet (from Jacob's listing, 2026-12-03)
+- Storage: onboard eMMC footprint (8-128 GB optional, default EMPTY), onboard UFS (32-128 GB optional, default EMPTY),
+  TF card up to 128 GB. **No SPI-NOR listed** - consistent with spi0 disabled in the vendor DT -> firmware + UEFI
+  variables must live on SD (or eMMC/UFS when fitted).
+- Display: 1x mini HDMI 2.0 (4K60), 1x 4-lane MIPI-DSI, **1x Type-C with DisplayPort alt mode (4K60)**, dual independent
+  displays. (Vendor DT ships with TYPEC_DP commented out -> DP needs enabling, same serdes-sharing caveat as the A7A.)
+- PCIe 3.0 x1 FPC socket; 2-pin fan header; 2x 4-lane MIPI CSI; 40-pin header; Wi-Fi 6 + BT 5.4.
+- Power: Type-C 5V/3A DCIN. Unclear from the sheet whether DCIN and the DP Type-C are the same port - check on the board.
+- 65 x 32 x 1.2 mm, 14 g.
+
+## eMMC as firmware home (Jacob's idea, 2026-12-03)
+- A7A: Radxa plug-in eMMC module (mmc2, 8-bit, HS400 1.8 V in BSP DT) -> target board for eMMC support.
+- Zero 3W: eMMC is a soldered footprint, empty by default -> not practical; SD stays its firmware home.
+- Design: firmware in eMMC hardware boot partition (survives OS reinstall, like SPI today); UEFI authenticated variables
+  in RPMB (replay-protected) -> real step toward Secure Boot. SunxiMmcDxe extension: 8-bit eMMC init, boot-partition
+  access (EXT_CSD PARTITION_CONFIG), RPMB frames.
+- Verify on hardware: A733 BROM boot order incl. eMMC boot partitions; which offsets boot0 / boot_package use there.
+
+## DP target device: RayNeo Air 4 Pro (Jacob's glasses)
+- 1920x1080 per eye (micro-OLED), 60/120 Hz switchable, 3D SBS 3840x1080, HDR10. USB-C DP alt mode, bus-powered by the
+  host (no official draw figure). Bandwidth: 1080p120 and 3840x1080@60 are both well under the A733's 4K60 DP limit.
+- Needs: host VBUS on the DP port (Zero 3W: check whether DCIN shares that port), EDID mode honouring incl. 120 Hz;
+  HDR10/10-bit = later, depends on the DE/DP driver.
