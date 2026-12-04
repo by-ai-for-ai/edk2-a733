@@ -1,0 +1,21 @@
+## @file
+#  Orange\ Pi\ Zero\ 3W board description (A733BoardLib instance) - DRAFT, all actions disabled.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OrangePiZero3WBoardLib
+  FILE_GUID      = 4a733013-3ae0-4c1f-8d2e-0a4a7330b0a3
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733BoardLib
+
+[Sources]
+  OrangePiZero3WBoardLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec

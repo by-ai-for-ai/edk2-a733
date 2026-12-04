@@ -1,0 +1,21 @@
+## @file
+#  Radxa\ Cubie\ A7A board description (A733BoardLib instance) - DRAFT, all actions disabled.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = CubieA7ABoardLib
+  FILE_GUID      = 4a733012-a7a0-4b1e-9c2d-0a4a7330b0a2
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733BoardLib
+
+[Sources]
+  CubieA7ABoardLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
