@@ -18,6 +18,7 @@
 typedef struct {
   CONST CHAR8  *Name;           ///< e.g. "Orange Pi 4 Pro"
   CONST CHAR8  *Vendor;         ///< e.g. "Orange Pi"
+  CONST CHAR8  *Manufacturer;   ///< SMBIOS Type 1/2 manufacturer, e.g. "Xunlong"
   CONST CHAR8  *Compatible;     ///< DT compatible, for logs/assertions only (never to select a board)
 
   // PCIe slot / FPC (SunxiPcieDxe). Level = the level that means "on"/"asserted".

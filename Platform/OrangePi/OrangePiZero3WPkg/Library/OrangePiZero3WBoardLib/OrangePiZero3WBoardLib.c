@@ -16,6 +16,7 @@
 STATIC CONST A733_BOARD_DESC  mOrangePiZero3W = {
   "Orange Pi Zero 3W",
   "Orange Pi",
+  "Xunlong",
   "xunlong,orangepi-zero3w",   // Armbian patch 0006; the vendor DT still says orangepi-4-pro
   A733_PIN_NONE,     // PciePower: not in DT (FPC socket) - find on the board
   A733_PIN_NONE,     // PciePerst: NOT in DT -> PCIe stays off until found

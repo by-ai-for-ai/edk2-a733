@@ -16,6 +16,7 @@
 STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   "Orange Pi 4 Pro",
   "Orange Pi",
+  "Xunlong",
   "xunlong,orangepi-4-pro",
   A733_PIN_DEF ('L', 3, 1),        // PciePower: M.2 slot 3.3 V enable, active-high
   A733_PIN_DEF ('D', 22, 0),       // PciePerst: PERST# asserted = low

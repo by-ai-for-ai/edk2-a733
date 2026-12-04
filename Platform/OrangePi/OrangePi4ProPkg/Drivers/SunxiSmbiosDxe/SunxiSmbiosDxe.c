@@ -25,6 +25,7 @@
 #include <IndustryStandard/SmBios.h>
 #include <Protocol/Smbios.h>
 
+#include <Library/A733BoardLib.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
@@ -211,8 +212,8 @@ SunxiSmbiosEntryPoint (
     Type1.Family       = 5;                   // reuse SKU string
     Type1.WakeUpType   = SystemWakeupTypePowerSwitch;
 
-    Strs[0] = "Xunlong";
-    Strs[1] = "Orange Pi 4 Pro";
+    Strs[0] = A733GetBoardDesc ()->Manufacturer;
+    Strs[1] = A733GetBoardDesc ()->Name;
     Strs[2] = "v1.0";
     Strs[3] = "0000000000000000";
     Strs[4] = "Allwinner A733";
@@ -237,8 +238,8 @@ SunxiSmbiosEntryPoint (
     Type2.FeatureFlag.Motherboard = 1;
     Type2.BoardType    = BaseBoardTypeMotherBoard;
 
-    Strs[0] = "Xunlong";
-    Strs[1] = "Orange Pi 4 Pro";
+    Strs[0] = A733GetBoardDesc ()->Manufacturer;
+    Strs[1] = A733GetBoardDesc ()->Name;
     Strs[2] = "v1.0";
     Strs[3] = "0000000000000000";
 

@@ -16,6 +16,7 @@
 STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   "Radxa Cubie A7A",
   "Radxa",
+  "Radxa",
   "radxa,cubie-a7a",
   A733_PIN_NONE,     // PciePower: DT power-gpios = PE11 active-high          -> A733_PIN_DEF ('E', 11, 1)
   A733_PIN_NONE,     // PciePerst: DT reset-gpios = PE13 (same notation as the

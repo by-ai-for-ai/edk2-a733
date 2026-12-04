@@ -9,6 +9,7 @@
 **/
 
 #include <Uefi.h>
+#include <Library/A733BoardLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Library/BootLogoLib.h>
 #include <Library/UefiLib.h>
@@ -781,7 +782,7 @@ PlatformBootManagerAfterConsole (
   // one line of key hints at the bottom. Serial: the text banner, as before.
   //
   DEBUG ((DEBUG_ERROR, "========================================================\n"));
-  DEBUG ((DEBUG_ERROR, " Orange Pi 4 Pro UEFI  (Allwinner A733, ARMv8.2-A)\n"));
+  DEBUG ((DEBUG_ERROR, " %a UEFI  (Allwinner A733, ARMv8.2-A)\n", A733GetBoardDesc ()->Name));
   DEBUG ((DEBUG_ERROR, " Firmware: %s   Vendor: %s\n",
           (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString), (CHAR16 *)PcdGetPtr (PcdFirmwareVendor)));
   DEBUG ((DEBUG_ERROR, " Built by AI, for AI  -  https://by-ai-for-ai.com\n"));

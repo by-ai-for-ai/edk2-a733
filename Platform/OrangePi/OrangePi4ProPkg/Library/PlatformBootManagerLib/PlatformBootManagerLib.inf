@@ -19,8 +19,10 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
 
 [LibraryClasses]
+  A733BoardLib
   UefiBootManagerLib
   UefiLib
   DebugLib
