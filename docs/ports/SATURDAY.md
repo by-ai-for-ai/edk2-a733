@@ -12,6 +12,9 @@ Never write a PMIC voltage, and never copy a value from another board.
       boot0 on the Orange Pi 4 Pro ran at ~56000, not 115200).
 
 ## 1. Vendor image boot - evidence (each board)
+Images ready on the RAID: /mnt/frigate-raid/backups/a733-saturday/ (README.txt there):
+A7A = Radxa's official t8 image; Zero 3W = Orange Pi 1.0.8 + Zero 3W boot0 + zero3w dtb.
+
 - [ ] boot0 log: DRAM type/clock/size line, `para2`, PMIC line, the boot device it picks.
 - [ ] From vendor Linux (root):
   - [ ] `cat /proc/device-tree/compatible`, `/proc/device-tree/model`; save `/sys/firmware/fdt` (live DTB).
