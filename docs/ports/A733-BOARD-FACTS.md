@@ -111,6 +111,7 @@ Sources (facts only, no code copied):
   Dumps: research/boards/orangepi-zero3w/ (PIO/R_PIO, regmaps, regulators+gpio, devices, full boot console log).
 - **USB VBUS PL8 settled (2026-12-05):** gpio-360 = R_PIO base 352 + 8 = PL8 = DT `usb0-vbus` (enable-active-high), whose only
   consumer is the FUSB302/HUSB311 Type-C controller (i2c 0x22, `usb-c-connector`, data/power-role dual, try-power-role sink,
-  DP altmode svid 0xff01). So PL8 is the SOURCE switch of the dual-role DP port, switched by CC negotiation, and it read high
-  in the evidence only because the RayNeo glasses (a sink) were plugged in. Firmware must NOT force it: a PC or charger on that
+  DP altmode svid 0xff01). So PL8 is the SOURCE switch of the dual-role DP port, switched by CC negotiation. It read high
+  with the RayNeo glasses (a sink) plugged in; /sys/class/typec/port0 then showed power=[source] data=[host] with PD (INFERRED
+  that it drops with the port empty - re-read gpio-360 with nothing attached to confirm). Firmware must NOT force it: a PC or charger on that
   port would be back-fed. Table keeps UsbVbus1 = none. Glasses in UEFI need a minimal CC/attach check first (later).
