@@ -149,7 +149,7 @@ SunxiSmbiosEntryPoint (
   FirmwareVendorUcs2  = (CHAR16 *)PcdGetPtr (PcdFirmwareVendor);
   FirmwareVersionUcs2 = (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString);
   if ((FirmwareVendorUcs2 == NULL) || (*FirmwareVendorUcs2 == 0)) {
-    FirmwareVendorUcs2 = L"Orange Pi 4 Pro EDK2 Port";
+    FirmwareVendorUcs2 = L"Allwinner A733 EDK2 Port";
   }
 
   if ((FirmwareVersionUcs2 == NULL) || (*FirmwareVersionUcs2 == 0)) {

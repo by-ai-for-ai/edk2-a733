@@ -1,0 +1,293 @@
+[257]HELLO! BOOT0 is starting!
+[260]BOOT0 commit : {e02b3132}
+[263]board gpio withstand voltage auto mode
+[271]pmu_chip_id = 14
+[277]pmu_chip_id = 14
+[284]vaild para:6  select dram para0
+[287]fdt returned -9
+[mmc]: mmc driver ver 2025-10-16 17:10
+[mmc]: Wrong media type 0x0
+[mmc]: ***Try SD card 0***
+[mmc]: HSSDR52/SDR25 4 bit
+[mmc]: 50000000 Hz
+[mmc]: 121942 MB
+[mmc]: ***SD/MMC 0 init OK!!!***
+[332]boot param - magic error 
+[336]DRAM BOOT DRIVE INFO: V0.6035
+[340]DRAM_VCC set to 560 mv
+[343]DRAM CLK =2400 MHZ
+[345]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[482]Training result is = 7
+[485]DRAM Pstate 1 training, frequency is 1200 Mhz
+[658]Training result is = 7
+[661]DRAM Pstate 2 training, frequency is 800 Mhz
+[1000]Training result is = 7
+[1003]DRAM Pstate 3 training, frequency is 400 Mhz
+[4741]Training result is = 7
+[4744]DRAM Pstate 0 training, frequency is 2400 Mhz
+[4752]Actual DRAM SIZE =4096 M
+[4755]DRAM SIZE =4096 MBytes, para1 = a0fa, para2 = 10001001, dram_tpr13 = 65
+[4764]DRAM simple test OK.
+[4827]error: dtb not found for scp
+[4830]mmc not para
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 b1 6a b2 08 00 00 00 14 
+11 04 83 fe ff ff 00 00 01 00 00 80 bb 0e 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 b1 6a b2 08 00 00 00 14 
+11 04 83 fe ff ff 00 00 01 00 00 80 bb 0e 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+[5509]sunxi_amp_boot_init cant't find node "/sunxi-amp" 
+[5515]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 32bit detected
+NOTICE:  BL31: v2.5(debug):7dddb263a-dirty
+NOTICE:  BL31: Built : 21:40:11, Dec 30 2024
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+amp fw boot before!!!
+amp fw boot after!!!
+
+
+U-Boot 2018.07-orangepi-config-dirty (Jul 31 2026 - 16:43:34 +0000) Allwinner Technology
+
+[05.569]CPU:   Allwinner Family
+[05.572]Model: sun60iw2
+I2C:   ready
+[05.631]DRAM:  4 GiB
+[05.639]Relocation Offset is: 6dd91000
+[05.960]secure enable bit: 0
+[05.964]PMU: AXP8191
+[05.966]PMU: AXP8191 VER_A
+[05.971]bmu_axp515_probe pmic_bus_read fail
+[05.975][AXP8191] onoff status: 0x50 = 0x1, 0x51 = 0x0
+[05.979][AXP8191] charge status: 0x4 = 0x0
+[05.983]CPU=1014 MHz,PLL6=1200 Mhz,AHB=200 Mhz, APB1=24Mhz  MBus=600Mhz
+[05.990]gic: sec monitor mode
+SPI ALL:   ready
+[06.033]flash init start
+[06.035]workmode = 0,storage type = 1
+[06.039][mmc]: mmc driver ver uboot2018:2024-10-18 9:01:00 -- uboot2018:2025-03-28 10:03:00
+[06.047][mmc]: get sdc_type fail and use default host:tm1.
+[06.055][mmc]: can't find node "mmc0",will add new node
+[06.060][mmc]: fdt err returned <no error>
+[06.064][mmc]: Using default timing para
+[06.067][mmc]: SUNXI SDMMC Controller Version:0x50530
+[06.095][mmc]: card_caps:0x3000000a
+[06.098][mmc]: host_caps:0x3000003f
+[06.103]sunxi flash init ok
+get value error
+[06.108]Loading Environment from EXT4... ** No device specified **
+Failed (-5)
+No ethernet found.
+[06.147]NOT support bridge yet
+[06.150]Warn: no find panel or bridge
+[06.154]hdmi0@5520000 disconnected
+[06.157]bad framebuffer width 0
+test
+[06.161]drm_framebuffer_alloc fail!
+[06.164]Get sunxi drm device fail!
+[06.169]battery temp is -1
+[06.176](not enough data: expected >= 8 cells, got 4 cells)
+Link up timeout
+Speed change timeout
+PCIe speed of Gen1
+[ufs]info:Driver version 0.0.24 2024.12.30 16:00
+Hit any key to stop autoboot:  1  0 
+mmc0 is current device
+Scanning mmc 0:1...
+Found U-Boot script /boot/boot.scr
+2638 bytes read in 9 ms (286.1 KiB/s)
+## Executing script at 43100000
+Boot script loaded from mmc 0
+169 bytes read in 8 ms (20.5 KiB/s)
+19101637 bytes read in 815 ms (22.4 MiB/s)
+26554440 bytes read in 1118 ms (22.7 MiB/s)
+214166 bytes read in 49 ms (4.2 MiB/s)
+## Booting kernel from Legacy Image at 41000000 ...
+   Image Name:   Linux kernel
+   Image Type:   ARM Linux Kernel Image (uncompressed)
+   Data Size:    26554376 Bytes = 25.3 MiB
+   Load Address: 41000000
+   Entry Point:  41000000
+   Verifying Checksum ... OK
+## Loading init Ramdisk from Legacy Image at 43300000 ...
+   Image Name:   uInitrd
+   Image Type:   ARM Linux RAMDisk Image (gzip compressed)
+   Data Size:    19101573 Bytes = 18.2 MiB
+   Load Address: 00000000
+   Entry Point:  00000000
+   Verifying Checksum ... OK
+## Flattened Device Tree blob at 43000000
+   Booting using the fdt blob at 0x43000000
+   Loading Ramdisk to 48dc8000, end 49fff785 ... OK
+ERROR: reserving fdt memory region failed (addr=48000000 size=1000000)
+[12.950]Starting kernel ...
+
+[12.952]total: 12952 ms
+
+[12.954][mmc]: MMC Device 2 not found
+[12.958][mmc]: mmc 2 not find, so not exit
+[13.540]get_sunxi_drm_connector_by_device fail!
+[13.545]Failed to found available display route
+NOTICE:  [SCP] :wait arisc ready....
+NOTICE:  [SCP] :arisc version: []
+NOTICE:  [SCP] :arisc startup ready
+NOTICE:  [SCP] :arisc startup notify message feedback
+NOTICE:  [SCP] :sunxi-arisc driver is starting
+NOTICE:  BL3-1: Next image address = 0x41000000
+NOTICE:  BL3-1: Next image spsr = 0x3c5
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.6.98-sun60iw2 (root@ac6c81b65ae6) (aarch64-none-linux-gnu-gcc (GNU Toolchain for the Arm Architecture 11.2-2022.02 (arm-11.14)) 11.2.1 20220111, GNU ld (GNU Toolchain for the Arm Architecture 11.2-2022.02 (arm-11.14)) 2.37.20220122) #1.0.2 SMP PREEMPT Fri Jul 31 16:44:03 UTC 2026
+[    0.000000] Machine model: sun60iw2
+[    0.000000] printk: bootconsole [earlycon0] enabled
+[    0.000000] AW BSP version: 7b992010f2-dirty, 2025-04-29 09:35:36
+[    0.000000] AW BSP version: 7b992010f2-dirty, 2025-04-29 09:35:36
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+orangepizero3w login: oraautomatic login)
+
+  [0;1;34;94m___[0m  [0;1;34;94m____[0m  [0;1;34;94m_[0m   [0;34m_____[0m                [0;37m_______[0m        [0;1;30;90m__[0m
+ [0;1;34;94m/[0m [0;1;34;94m_[0m [0;1;34;94m\|[0m  [0;34m_[0m [0;34m\(_)[0m [0;34m|__[0m  [0;34m/__[0;37m_[0m [0;37m_[0m [0;37m__[0m [0;37m___[0m   [0;37m|__[0;1;30;90m_[0m [0;1;30;90m/\[0m [0;1;30;90m\[0m      [0;1;30;90m/[0m [0;1;30;90m/[0m
+[0;34m|[0m [0;34m|[0m [0;34m|[0m [0;34m|[0m [0;34m|_)[0m [0;34m|[0m [0;34m|[0m   [0;37m/[0m [0;37m//[0m [0;37m_[0m [0;37m\[0m [0;37m'__/[0m [0;1;30;90m_[0m [0;1;30;90m\[0m    [0;1;30;90m|_[0m [0;1;30;90m\[0m [0;1;30;90m\[0m [0;1;30;90m\[0m [0;1;34;94m/\[0m [0;1;34;94m/[0m [0;1;34;94m/[0m 
+[0;34m|[0m [0;34m|_|[0m [0;34m|[0m  [0;37m__/|[0m [0;37m|[0m  [0;37m/[0m [0;37m/|[0m  [0;37m_[0;1;30;90m_/[0m [0;1;30;90m|[0m [0;1;30;90m|[0m [0;1;30;90m(_)[0m [0;1;30;90m|[0m  [0;1;30;90m__[0;1;34;94m_)[0m [0;1;34;94m|[0m [0;1;34;94m\[0m [0;1;34;94mV[0m  [0;1;34;94mV[0m [0;1;34;94m/[0m  
+ [0;37m\___/|_|[0m   [0;37m|_|[0m [0;1;30;90m/____\___|_|[0m  [0;1;30;90m\_[0;1;34;94m__/[0m  [0;1;34;94m|____/[0m   [0;1;34;94m\_[0;34m/\_/[0m   
+                                                       
+Welcome to [0;91mOrange Pi 1.0.2 Trixie[0m with [0;91mLinux 6.6.98-sun60iw2[0m
+
+System load:  [0;92m 16%[0m           	Up time:       [92m0 min[0m	Local users:  [0;92m 2 [0m           	
+Memory usage: [0;92m 15%[0m of 3.76G  	IP:	       [92m192.168.0.9[0m
+CPU temp:     [0;92m 49°C[0m           	Usage of /:   [0;92m 5%[0m of 116G   	
+
+[[31m General system configuration (beta)[0m: [1morangepi-config[0m ]
+
+
+[?2004horangepi@orangepizero3w:~$ 

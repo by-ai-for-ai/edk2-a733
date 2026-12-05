@@ -21,7 +21,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePiZero3W = {
   A733_PIN_NONE,     // PciePower: not in DT (FPC socket) - find on the board
   A733_PIN_NONE,     // PciePerst: NOT in DT -> PCIe stays off until found
   A733_PIN_NONE,     // PcieWake:  DT wake-gpios = PD21
-  A733_PIN_NONE,     // UsbVbus1:  DT usb0-vbus = PL8 active-high (usb0, not usb1 - check the port map)
+  A733_PIN_NONE,     // UsbVbus1: none. PL8 (usb0-vbus) is the SOURCE switch of the dual-role USB-C/DP port, owned by
+                     // an FUSB302 (i2c 0x22, try-power-role sink). Driving it blindly would back-feed a host or
+                     // charger on that port; it was high in the evidence only because the glasses (a sink) were attached.
   FALSE,             // EnableDc1Sw1: gmac0 disabled, no Ethernet -> leave off
   FALSE,             // HasSpiNor: spi0 disabled in DT, none in the spec sheet
   FALSE              // HasEthernet
