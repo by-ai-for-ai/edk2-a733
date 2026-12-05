@@ -1,0 +1,44 @@
+Linux orangepizero3w 6.18.65-a733 #2 SMP PREEMPT Tue Dec  1 11:38:37 EST 2026 aarch64 GNU/Linux
+
+
+[    0.053308] [      T1] /soc@3000000/i2c@7084000/typec@22/connector: Fixed dependency cycle(s) with /phy-switcher
+[    0.053343] [      T1] /phy-switcher: Fixed dependency cycle(s) with /soc@3000000/i2c@7084000/typec@22/connector
+[    0.210000] [      T1] /soc@3000000/i2c@7084000/typec@22/connector: Fixed dependency cycle(s) with /phy-switcher
+[    0.223536] [      T1] phy[combophy0]: lane_invert[1 1 1 1] lane_remap[0 1 2 3] typec_remap[0 1 2 3]
+[    0.223638] [      T1] phy[combophy1]: lane_invert[0 0 0 0] lane_remap[0 1 2 3] typec_remap[0 1 2 3]
+[    0.223699] [      T1] phy[aux_hpd]: lane_invert[0 0 0 0] lane_remap[0 1 2 3] typec_remap[0 1 2 3]
+[    0.262057] [      T1] switcher phy-switcher: probe success
+[    6.936801] [    T280] switcher phy-switcher: orientation:0, set sw conf UNKNOW -> UNKNOW
+[    6.936809] [    T280] switcher phy-switcher: orientation:0, set sw conf UNKNOW -> UNKNOW
+[    6.936826] [    T280] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_USB -> STATE_SAFE
+[    6.936834] [    T280] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    6.937129] [    T343] switcher phy-switcher: orientation:0, set sw conf UNKNOW -> UNKNOW
+[    6.937142] [    T343] switcher phy-switcher: orientation:0, set sw conf UNKNOW -> UNKNOW
+[    6.937169] [    T343] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    6.937177] [    T343] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    7.754555] [    T343] switcher phy-switcher: orientation:2, set sw conf UNKNOW -> REVERSE
+[    7.754628] [    T343] switcher phy-switcher: orientation:2, set sw conf REVERSE -> REVERSE
+[    7.754697] [    T343] switcher phy-switcher: conf:0x0 status:0x0 mode:1, set mux state STATE_SAFE -> STATE_USB
+[    7.754750] [    T343] switcher phy-switcher: conf:0x0 status:0x0 mode:1, set mux state STATE_USB -> STATE_USB
+[    8.306329] [    T125] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_USB -> STATE_SAFE
+[    8.306406] [    T125] switcher phy-switcher: conf:0x0 status:0x0 mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    8.369645] [    T125] switcher phy-switcher: conf:0x406 status:0xa mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    8.419685] [    T125] switcher phy-switcher: conf:0x406 status:0xa mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[    8.426235] [    T343] switcher phy-switcher: conf:0x406 status:0xa mode:4, set mux state STATE_SAFE -> STATE_DP_C
+[    8.426361] [    T343] switcher phy-switcher: conf:0x406 status:0xa mode:4, set mux state STATE_DP_C -> STATE_DP_C
+[    8.492490] [    T343] switcher phy-switcher: conf:0x406 status:0x8a mode:4, set mux state STATE_DP_C -> STATE_DP_C
+[    8.521746] [    T343] switcher phy-switcher: conf:0x406 status:0x8a mode:4, set mux state STATE_DP_C -> STATE_DP_C
+
+connected
+1920x1080
+1920x1080
+1920x1080
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 1bbb:af50 T & A Mobile Phones RayNeo AR Glasses
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 003 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 004 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 005 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 006 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+ usb0-vbus                        5    4      0 unknown  5000mV     0mA  5000mV  5000mV 
+ typec-vbus                       1    1      0 unknown  5000mV     0mA  5000mV  5000mV 

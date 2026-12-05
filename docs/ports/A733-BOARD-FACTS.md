@@ -127,3 +127,8 @@ Sources (facts only, no code copied):
 - TODO: gpio-line-names are the 4 Pro header names - drop/replace for the Zero 3W. Glasses (DP alt mode) = next milestone:
   kernel has FUSB302 (m), TCPM, sunxi phy-switcher, AW DP 1.4 (TRILINEAR_EDP14); DT needs fusb302 on r_i2c1, PL8 as
   vbus-supply, phy_switcher, edp0 board config, serdes typec props (vendor: lane_invert 1 1 1 1, typec_remap 0 1 2 3, udp-disable).
+- **2026-12-05 13:46 USB-C DisplayPort WORKS on 6.18** (linux-a733 dts milestone 2): RayNeo Air 4 Pro glasses show the desktop.
+  TCPM: PD source contract 5 V / 500 mA (PL8 switched by negotiation only), Discover SVIDs -> 0xff01, glasses mode VDO 0x405,
+  DP pin C entered, HPD high; DP-1 connected, EDID 1920x1080. Gotcha: the connector altmodes node must use the mainline format
+  (displayport { svid = /bits/ 16 <0xff01>; vdo = <0x1c46>; }) - the vendor's 32-bit svid gives no port alt mode on 6.18.
+  DP link defaults: 2 lanes x 2.7 Gb/s (edp_lane_cnt/rate unset). USB controller host-only (no role switch) for now.
