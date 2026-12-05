@@ -83,3 +83,29 @@ Sources (facts only, no code copied):
 - boot_package items: u-boot, monitor, scp (same three as the Orange Pi 4 Pro). valid_len 0x160000.
 - mkpackage.py: Gate A PASS (vendor package rebuilt byte-for-byte), Gate B PASS with an EDK2 FD swapped in
   (monitor/scp intact; scp DTB 0xa1d8 bytes carried over). Test package only - built with the OPi FD.
+
+## Orange Pi Zero 3W official image 1.0.2 (Orangepizero3w_1.0.2_ubuntu_jammy_desktop_xfce_linux6.6.98, 2026-09-24)
+- sha256 da545193...ffbb04c verified against its .sha. Copy + extracted boot_package: /mnt/hdd-raid/zero3w-vendor/.
+- Layout: MBR, rootfs @ sector 65536; boot0 @ sector 16 (len 0x3f000, DRAM 2400 MHz LPDDR5, sha256 5ec7f17be1f2f653... =
+  the Armbian boot0_sdcard_orangepizero3w.fex blob exactly); boot_package @ sector 32800: u-boot, monitor, scp.
+- mkpackage.py Gate A PASS on the vendor package (valid_len 0x154000).
+- Shipped DTB (sun60i-a733-orangepi-zero3w.dtb, decompiled /mnt/hdd-raid/zero3w-vendor/zero3w-live.dts): compatible still
+  "xunlong,orangepi-4-pro" (vendor bug; Armbian patches it) -> never select boards by DT compatible. PCIe: wake-gpios PD21 only,
+  NO reset-gpios -> PCIe stays off in our table. usb0-vbus PL8. spi-nor child present but spi0 disabled.
+- This image replaces the patched OPi 4 Pro image as the Zero 3W evidence image.
+- Debian trixie 1.0.2 image (sha256 d295a3de...71bed1e41, /mnt/hdd-raid/zero3w-vendor/trixie/): boot0 identical (5ec7f17b);
+  boot_package: monitor 8af16b86 + scp 07e6b976 IDENTICAL to the Ubuntu image; u-boot is the same 2018.07 rebuilt (Apr 7 vs
+  Jul 31 2026, 14 bytes = build stamp/checksum). Gate A PASS on both. -> the parts we keep (boot0, monitor, scp) are stable.
+
+## Orange Pi Zero 3W first boot (2026-12-05, official Debian trixie 1.0.2 on SD)
+- boot0 console = UART0 at **115200** (a733-console locked first try). The ~56000 baud seen on the dying OPi 4 Pro was a
+  SYMPTOM of that board's clock/PLL fault, not normal A733 boot0 behaviour.
+- boot0 commit e02b3132, DRAM driver V0.6035 (OPi 4 Pro had V0.601), "vaild para:6 select dram para0", LPDDR5 2400 MHz,
+  DRAM_VCC 560 mV, all four Pstates trained (result 7 at 2400/1200/800/400). pmu_chip_id 14. "fdt returned -9" (benign?).
+- Boots SD 4-bit 50 MHz. Vendor desktop came up on USB-C DisplayPort (RayNeo Air 4 Pro glasses) out of the box.
+- UART wiring note: TX/RX had to be swapped vs the OPi 4 Pro wiring Jacob used from memory.
+- Evidence (vendor Linux 6.6.98, SSH over Wi-Fi 192.168.0.9 after fixing empty SSH host keys shipped in the image):
+  no SPI-NOR (/proc/mtd empty), no eMMC/UFS fitted, PCIe root bridge 00:00.0 present (FPC empty), AXP8191 on i2c 13-0036,
+  RayNeo glasses also enumerate as USB device 1bbb:af50 on the DP port. Temps 43-46 C idle with the fan/heatsink.
+  boot0 header @0x4A000000 reads zero under Linux (memory reused by then) - verify under EDK2 instead.
+  Dumps: research/boards/orangepi-zero3w/ (PIO/R_PIO, regmaps, regulators+gpio, devices, full boot console log).

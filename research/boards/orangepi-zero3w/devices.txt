@@ -1,0 +1,18 @@
+NAME          SIZE TYPE MODEL
+mmcblk1     119.1G disk 
+└─mmcblk1p1 117.9G part 
+zram0         1.9G disk 
+zram1          50M disk 
+dev:    size   erasesize  name
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 002 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 003 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 004 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 005 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 005 Device 002: ID 1bbb:af50 T & A Mobile Phones RayNeo AR Glasses
+Bus 006 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+00:00.0 PCI bridge: Device 1f6d:abcd (rev 01)
+processor	: 6
+CPU part	: 0xd0b
+processor	: 7
+CPU part	: 0xd0b

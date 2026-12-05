@@ -8,12 +8,15 @@ Never write a PMIC voltage, and never copy a value from another board.
 - [ ] Measure the PSU output at the plug: 5.0-5.25 V. Measure the UART adapter's TX idle level: 3.3 V (never 5 V).
 - [ ] Wire UART: GND, board TX -> adapter RX, board RX -> adapter TX. No VCC wire.
 - [ ] Cooler fitted before the first boot.
+- [ ] Two boards at once: one CP2102 per board, labelled. Address them by USB port, not ttyUSBn (those swap):
+      /dev/serial/by-path/pci-0000:17:00.0-usb-0:2:1.0-port0 and .../pci-0000:17:00.0-usb-0:3.4:1.0-port0;
+      run one a733-console.py per path with its own -o log.
 - [ ] Console: `tools/uart/a733-console.py -d /dev/ttyUSBx -o <board>-boot0.log` (finds the baud by itself;
       boot0 on the Orange Pi 4 Pro ran at ~56000, not 115200).
 
 ## 1. Vendor image boot - evidence (each board)
 Images ready on the RAID: /mnt/frigate-raid/backups/a733-saturday/ (README.txt there):
-A7A = Radxa's official t8 image; Zero 3W = Orange Pi 1.0.8 + Zero 3W boot0 + zero3w dtb.
+A7A = Radxa's official t8 image; Zero 3W = the OFFICIAL Orange Pi Zero 3W 1.0.2 image (/mnt/hdd-raid/zero3w-vendor/*.img, sha verified).
 
 - [ ] boot0 log: DRAM type/clock/size line, `para2`, PMIC line, the boot device it picks.
 - [ ] From vendor Linux (root):

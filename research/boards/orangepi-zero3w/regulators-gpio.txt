@@ -1,0 +1,143 @@
+ regulator                      use open bypass  opmode voltage current     min     max
+---------------------------------------------------------------------------------------
+ regulator-dummy                 36   57      0 unknown     0mV     0mA     0mV     0mV 
+    4101400.ohci0-controller-hci   1                                 0mA     0mV     0mV
+    4101400.ohci0-controller-drvvbus   1                                 0mA     0mV     0mV
+    4101000.ehci0-controller-hci   1                                 0mA     0mV     0mV
+    4101000.ehci0-controller-drvvbus   1                                 0mA     0mV     0mV
+    2527015.pwm0-pwm              0                                 0mA     0mV     0mV
+    1c10000.ve2-ve                0                                 0mA     0mV     0mV
+    1c0e000.ve-ve                 0                                 0mA     0mV     0mV
+    4200400.ohci1-controller-hci   1                                 0mA     0mV     0mV
+    4200400.ohci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-hci   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    5740000.edp0-vcc-edp          1                                 0mA     0mV     0mV
+    2501000.uart-uart             1                                 0mA     0mV     0mV
+    2500000.uart-uart             1                                 0mA     0mV     0mV
+    reg-virt-consumer.39.auto-dc1sw2   0                                 0mA     0mV     0mV
+    reg-virt-consumer.38.auto-dc1sw1   0                                 0mA     0mV     0mV
+    7085000.twi-twi               1                                 0mA     0mV     0mV
+    7084000.twi-twi               1                                 0mA     0mV     0mV
+    7083000.twi-twi               1                                 0mA     0mV     0mV
+    axp8191-dcdc1                 4    4      0 unknown  3300mV     0mA  1000mV  3800mV 
+       6000000.pcie-pcie3v3       1                                 0mA  3300mV  3300mV
+       reg-virt-consumer.0.auto-dcdc1   0                                 0mA     0mV     0mV
+       axp8191-dc1sw1             1    0      0 unknown  3300mV     0mA     0mV     0mV 
+       axp8191-dc1sw2             6    5      0 unknown  3300mV     0mA     0mV     0mV 
+          soc@3000000:pwm-fan-fan   1                                 0mA     0mV     0mV
+          251b000.twi-twi         1                                 0mA     0mV     0mV
+          4020000.sdmmc-vqmmc33sw   1                                 0mA     0mV     0mV
+          4020000.sdmmc-vdmmc33sw   1                                 0mA     0mV     0mV
+          4020000.sdmmc-vmmc      1                                 0mA     0mV     0mV
+    axp8191-dcdc2                 4    5      0 unknown   800mV     0mA   500mV  1540mV 
+       3600000.npu-npu            1                                 0mA     0mV     0mV
+       3600000.npu-npu            0                                 0mA     0mV     0mV
+       5740000.edp0-vdd-edp       1                                 0mA     0mV     0mV
+       5520000.hdmi0-dcdc2        1                                 0mA     0mV     0mV
+       reg-virt-consumer.1.auto-dcdc2   0                                 0mA     0mV     0mV
+    axp8191-dcdc3                 2    2      0 unknown   800mV     0mA   500mV  1540mV 
+       cpu6-cpu                   1                                 0mA   800mV   800mV
+       reg-virt-consumer.2.auto-dcdc3   0                                 0mA     0mV     0mV
+    axp8191-dcdc4                 2    2      0 unknown   800mV     0mA   500mV  1540mV 
+       1800000.gpu-gpu            1                                 0mA   800mV  1540mV
+       reg-virt-consumer.3.auto-dcdc4   0                                 0mA     0mV     0mV
+    axp8191-dcdc5                 2    2      0 unknown  1000mV     0mA   500mV  1540mV 
+       cpu0-cpu                   1                                 0mA  1000mV  1000mV
+       reg-virt-consumer.4.auto-dcdc5   0                                 0mA     0mV     0mV
+    axp8191-dcdc6                 1    1      0 unknown   560mV     0mA   500mV  2760mV 
+       reg-virt-consumer.5.auto-dcdc6   0                                 0mA     0mV     0mV
+    axp8191-dcdc7                 1    1      0 unknown  1080mV     0mA   500mV  1540mV 
+       reg-virt-consumer.6.auto-dcdc7   0                                 0mA     0mV     0mV
+    axp8191-dcdc8                 4    4      0 unknown  3100mV     0mA   500mV  3400mV 
+       251c000.twi-twi            1                                 0mA     0mV     0mV
+       4520000.ufs-vccq2          1                                 0mA     0mV     0mV
+       4520000.ufs-vccq           1                                 0mA     0mV     0mV
+       reg-virt-consumer.7.auto-dcdc8   0                                 0mA     0mV     0mV
+    axp8191-dcdc9                 1    1      0 unknown  1240mV     0mA   500mV  3400mV 
+       reg-virt-consumer.8.auto-dcdc9   0                                 0mA     0mV     0mV
+    axp8191-aldo1                 1    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.9.auto-aldo1   0                                 0mA     0mV     0mV
+    axp8191-aldo2                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.10.auto-aldo2   0                                 0mA     0mV     0mV
+    axp8191-aldo3                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.11.auto-aldo3   0                                 0mA     0mV     0mV
+    axp8191-aldo4                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.12.auto-aldo4   0                                 0mA     0mV     0mV
+    axp8191-aldo5                 0    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.13.auto-aldo5   0                                 0mA     0mV     0mV
+    axp8191-aldo6                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.14.auto-aldo6   0                                 0mA     0mV     0mV
+    axp8191-bldo1                 2    3      0 unknown  1800mV     0mA   500mV  3400mV 
+       6000000.pcie-pcie1v8       1                                 0mA  1800mV  1800mV
+       2519000.twi-twi            1                                 0mA     0mV     0mV
+       reg-virt-consumer.15.auto-bldo1   0                                 0mA     0mV     0mV
+    axp8191-bldo2                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.16.auto-bldo2   0                                 0mA     0mV     0mV
+    axp8191-bldo3                 0    1      0 unknown  1200mV     0mA   500mV  3400mV 
+       reg-virt-consumer.17.auto-bldo3   0                                 0mA     0mV     0mV
+    axp8191-bldo4                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.18.auto-bldo4   0                                 0mA     0mV     0mV
+    axp8191-bldo5                 2    3      0 unknown  1800mV     0mA   500mV  3400mV 
+       soc@3000000:rfkill-axp8191-bldo5   1                                 0mA  1800mV  1800mV
+       soc@3000000:rfkill-axp8191-bldo5   1                                 0mA  1800mV  1800mV
+       reg-virt-consumer.19.auto-bldo5   0                                 0mA     0mV     0mV
+    axp8191-cldo1                 3    3      0 unknown  1800mV     0mA   500mV  3400mV 
+       soc@3000000:rfkill-axp8191-cldo1   1                                 0mA  1800mV  1800mV
+       soc@3000000:rfkill-axp8191-cldo1   1                                 0mA  1800mV  1800mV
+       reg-virt-consumer.20.auto-cldo1   0                                 0mA     0mV     0mV
+    axp8191-cldo2                 2    2      0 unknown  1800mV     0mA   500mV  3400mV 
+       5520000.hdmi0-cldo2        1                                 0mA     0mV     0mV
+       reg-virt-consumer.21.auto-cldo2   0                                 0mA     0mV     0mV
+    axp8191-cldo3                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.22.auto-cldo3   0                                 0mA     0mV     0mV
+    axp8191-cldo4                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.23.auto-cldo4   0                                 0mA     0mV     0mV
+    axp8191-cldo5                 4    4      0 unknown  1800mV     0mA   500mV  3400mV 
+       6c00000.serdes-serdes1v8   1                                 0mA  1800mV  1800mV
+       4020000.sdmmc-vqmmc18sw    1                                 0mA     0mV     0mV
+       4020000.sdmmc-vdmmc18sw    1                                 0mA     0mV     0mV
+       reg-virt-consumer.24.auto-cldo5   0                                 0mA     0mV     0mV
+    axp8191-dldo1                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.25.auto-dldo1   0                                 0mA     0mV     0mV
+    axp8191-dldo2                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.26.auto-dldo2   0                                 0mA     0mV     0mV
+    axp8191-dldo3                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.27.auto-dldo3   0                                 0mA     0mV     0mV
+    axp8191-dldo4                 0    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.28.auto-dldo4   0                                 0mA     0mV     0mV
+    axp8191-dldo5                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.29.auto-dldo5   0                                 0mA     0mV     0mV
+    axp8191-dldo6                 1    2      0 unknown  2500mV     0mA   500mV  3400mV 
+       4520000.ufs-vcc            1                                 0mA     0mV     0mV
+       reg-virt-consumer.30.auto-dldo6   0                                 0mA     0mV     0mV
+    axp8191-eldo1                 1    1      0 unknown  1075mV     0mA   500mV  1500mV 
+       reg-virt-consumer.31.auto-eldo1   0                                 0mA     0mV     0mV
+    axp8191-eldo2                 0    1      0 unknown   800mV     0mA   500mV  1500mV 
+       reg-virt-consumer.32.auto-eldo2   0                                 0mA     0mV     0mV
+    axp8191-eldo3                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.33.auto-eldo3   0                                 0mA     0mV     0mV
+    axp8191-eldo4                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.34.auto-eldo4   0                                 0mA     0mV     0mV
+    axp8191-eldo5                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.35.auto-eldo5   0                                 0mA     0mV     0mV
+    axp8191-eldo6                 1    1      0 unknown   800mV     0mA   500mV  1500mV 
+       reg-virt-consumer.36.auto-eldo6   0                                 0mA     0mV     0mV
+    axp8191-rtcldo                1    1      0 unknown  1800mV     0mA  1800mV  1800mV 
+       reg-virt-consumer.37.auto-rtcldo   0                                 0mA     0mV     0mV
+ vdd_sys                          1    0      0 unknown   900mV     0mA   900mV   900mV 
+ usb0-vbus                        1    1      0 unknown  5000mV     0mA  5000mV  5000mV 
+    14-0022-vbus                  1                                 0mA     0mV     0mV
+gpiochip0: GPIOs 0-351, parent: platform/2000000.pinctrl, 2000000.pinctrl:
+ gpio-101 (                    |sysfs               ) out hi 
+ gpio-117 (                    |wake                ) out hi 
+ gpio-166 (                    |cd                  ) in  lo IRQ ACTIVE LOW
+
+gpiochip1: GPIOs 352-415, parent: platform/7025000.pinctrl, 7025000.pinctrl:
+ gpio-359 (                    |status_led          ) out lo 
+ gpio-360 (                    |usb0-vbus           ) out hi 
+ gpio-384 (                    |wlan_hostwake       ) in  lo IRQ 
+ gpio-385 (                    |wlan_regon          ) out hi 
+ gpio-386 (                    |bt_rst              ) out hi 
+ gpio-387 (                    |bt_wake             ) out hi 
+ gpio-388 (                    |bt_hostwake         ) in  hi 
