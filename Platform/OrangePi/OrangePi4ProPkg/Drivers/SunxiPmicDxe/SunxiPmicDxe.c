@@ -65,6 +65,8 @@
 #define AXP_REG_CHIP_ID   0x0E
 #define AXP8191_CHIP_ID   0x03
 #define AXP_REG_DCDC_CTL2 0x11
+#define AXP_DUMP_FIRST    0x10   // rail enable + voltage registers (same window as opi4pro-ref/axp8191-handoff)
+#define AXP_DUMP_LAST     0x3F
 #define DC1SW1            BIT3             // Ethernet PHY 3.3 V
 #define DC1SW2            BIT4             // SD card 3.3 V (must already be on)
 
@@ -198,12 +200,14 @@ SunxiPmicEntryPoint (
   UINT8       Id2;
   UINT8       Ctl;
   UINT8       Back;
+  UINT8       Dump[AXP_DUMP_LAST - AXP_DUMP_FIRST + 1];
+  UINTN       Index;
+  BOOLEAN     WriteAllowed;
   EFI_STATUS  Status;
 
-  if (!A733GetBoardDesc ()->EnableDc1Sw1) {
-    DEBUG ((DEBUG_ERROR, "SunxiPmic: %a does not use DC1SW1, nothing to do\n", A733GetBoardDesc ()->Name));
-    return EFI_SUCCESS;
-  }
+  // Every board: identify the PMIC and log the rail registers exactly as the kernel will inherit them (read-only).
+  // Only boards whose table asks for DC1SW1 get the one write below.
+  WriteAllowed = A733GetBoardDesc ()->EnableDc1Sw1;
 
   Id1 = Id2 = Ctl = Back = 0;
   CcrChanged = FALSE;
@@ -247,6 +251,25 @@ SunxiPmicEntryPoint (
   if (EFI_ERROR (Status) || Id1 != AXP8191_CHIP_ID || Id2 != AXP8191_CHIP_ID) {
     DEBUG ((DEBUG_ERROR, "SunxiPmic: no AXP8191 at 0x36 (%r, id 0x%02x/0x%02x), nothing written\n",
             Status, Id1, Id2));
+    goto RestoreCcr;
+  }
+
+  // Hand-off dump of the rail enable/voltage registers, one line, for comparing against the OS device tree.
+  for (Index = 0; Index < sizeof (Dump); Index++) {
+    Dump[Index] = 0;
+    if (EFI_ERROR (AxpRead ((UINT8)(AXP_DUMP_FIRST + Index), &Dump[Index]))) {
+      DEBUG ((DEBUG_ERROR, "SunxiPmic: dump stopped at reg 0x%02x\n", (UINT32)(AXP_DUMP_FIRST + Index)));
+      break;
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "SunxiPmic: AXP8191 hand-off 0x%02x-0x%02x:", AXP_DUMP_FIRST, AXP_DUMP_LAST));
+  for (Index = 0; Index < sizeof (Dump); Index++) {
+    DEBUG ((DEBUG_ERROR, " %02x", Dump[Index]));
+  }
+  DEBUG ((DEBUG_ERROR, "\n"));
+
+  if (!WriteAllowed) {
+    DEBUG ((DEBUG_ERROR, "SunxiPmic: %a does not use DC1SW1, nothing written\n", A733GetBoardDesc ()->Name));
     goto RestoreCcr;
   }
 
