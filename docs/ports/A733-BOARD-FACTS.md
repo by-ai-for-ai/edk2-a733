@@ -39,10 +39,10 @@ Sources (facts only, no code copied):
 - Lesson: never copy the OPi pinned PMIC voltages to another board; pin each board to its own live hand-off dump.
 
 ## Display
-- A7A: HDMI (hdmi0) + **USB-C DisplayPort 1.4 alt mode** (`#define TYPEC_DP 1` in the BSP DT). With TYPEC_DP the serdes
-  combo-phy0 lane_remap = <0 1 2 3> (else <2 3 0 1>) and dwc3 USB3 moves from combo1_usb to combo0_usb. Serdes is shared
-  with PCIe: firmware PCIe bring-up must not claim lanes the DP path needs. OPi 4 Pro had HDMI only. Zero 3W: TYPEC_DP
-  commented out in the vendor DT.
+- A7A: HDMI (hdmi0) only - **NO USB-C DisplayPort** (corrected 2026-12-05). Radxa's own A7A DTB (rsdk-t8, 5.15.147-10)
+  has no Type-C controller, no phy-switcher, no altmode, edp0 disabled; the board's only USB-C is 5V_IN. The
+  `#define TYPEC_DP 1` in the BSP DT source only selects combo-phy0 lane_remap/USB3 PHY routing - it is NOT evidence of a
+  DP port (the OPi 4 Pro tree inherited the same define and has no DP either). Only the Zero 3W has USB-C DP.
 - Plan: HDMI first (existing SunxiHdmiDxe GOP + 6.18 HDMI); DP later (Linux BSP DP driver first, firmware GOP over DP later).
 
 ## Orange Pi Zero 3W - vendor spec sheet (from Jacob's listing, 2026-12-03)
