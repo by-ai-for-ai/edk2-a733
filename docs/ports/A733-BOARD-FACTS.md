@@ -115,3 +115,15 @@ Sources (facts only, no code copied):
   with the RayNeo glasses (a sink) plugged in; /sys/class/typec/port0 then showed power=[source] data=[host] with PD (INFERRED
   that it drops with the port empty - re-read gpio-360 with nothing attached to confirm). Firmware must NOT force it: a PC or charger on that
   port would be back-fed. Table keeps UsbVbus1 = none. Glasses in UEFI need a minimal CC/attach check first (later).
+
+## Orange Pi Zero 3W on Linux 6.18 (2026-12-05) - FIRST BOOT OK
+- Chain: boot0 -> EDK2 (pkg 2c24379b) -> GRUB 2.14 (MBR card, core searches fs-uuid A733-0001) -> Linux 6.18.65-a733 -> Ubuntu 26.04 XFCE.
+- EDK2 PMIC hand-off 0x10-0x3F on the Zero 3W differs from the 4 Pro's record in 3 registers only: 0x22 = 0xE7 (4 Pro 0xE1:
+  dldo2 + dldo3 also ON) and 0x35/0x36 = 0x0D (dldo2/dldo3 = 1.8 V). dldo2/3 are not described in the DT, so Linux leaves them.
+  Every rail the Zero 3W DT keeps always-on is on at hand-off (0x11 = 0x1F: DC1SW1 is ON at hand-off on this board too).
+- Milestone 1 (pmu0 disabled): login prompt, root grown. Full DT: no failed units, WiFi (AIC8800, offline fw) joined OurNetwork,
+  Bluetooth started, fan on pwm0 ch5 under pwm-fan (hwmon pwm1), temps 40-42 C idle, 3.9 GB RAM.
+- PL8 confirmed: usb0-vbus OFF (use 0) with the DP port empty under vendor Linux.
+- TODO: gpio-line-names are the 4 Pro header names - drop/replace for the Zero 3W. Glasses (DP alt mode) = next milestone:
+  kernel has FUSB302 (m), TCPM, sunxi phy-switcher, AW DP 1.4 (TRILINEAR_EDP14); DT needs fusb302 on r_i2c1, PL8 as
+  vbus-supply, phy_switcher, edp0 board config, serdes typec props (vendor: lane_invert 1 1 1 1, typec_remap 0 1 2 3, udp-disable).

@@ -1,0 +1,257 @@
+Linux orangepizero3w 6.18.65-a733 #2 SMP PREEMPT Tue Dec  1 11:38:37 EST 2026 aarch64 GNU/Linux
+BOOT_IMAGE=/vmlinuz-618 root=PARTUUID=a733e003-02 rootwait rootfstype=ext4 console=tty1 console=ttyS0,115200 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil video=HDMI-A-1:e
+
+ regulator                      use open bypass  opmode voltage current     min     max
+---------------------------------------------------------------------------------------
+ regulator-dummy                 26   45      0 unknown     0mV     0mA     0mV     0mV 
+    4200400.ohci1-controller-hci   1                                 0mA     0mV     0mV
+    4101400.ohci0-controller-hci   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-hci   1                                 0mA     0mV     0mV
+    4101000.ehci0-controller-hci   1                                 0mA     0mV     0mV
+    1c10000.ve2-ve                0                                 0mA     0mV     0mV
+    1c0e000.ve-ve                 0                                 0mA     0mV     0mV
+    2527015.pwm0-pwm              1                                 0mA     0mV     0mV
+    axp8191-dcdc1                 3    3      0 unknown  3300mV     0mA  3300mV  3300mV 
+       4021000.mmc-vmmc           1                                 0mA  3300mV  3400mV
+       axp8191-dc1sw1             0    0      0 unknown  3300mV     0mA     0mV     0mV 
+       axp8191-dc1sw2             2    1      0 unknown  3300mV     0mA     0mV     0mV 
+          pwm-fan-fan             1                                 0mA     0mV     0mV
+    axp8191-dcdc2                 2    1      0 unknown   800mV     0mA   500mV  1540mV 
+       5520000.hdmi0-dcdc2        1                                 0mA     0mV     0mV
+    axp8191-dcdc3                 2    1      0 unknown   800mV     0mA   800mV  1050mV 
+       cpu6-cpu                   1                                 0mA   800mV   800mV
+    axp8191-dcdc4                 1    0      0 unknown   800mV     0mA   500mV  1540mV 
+    axp8191-dcdc5                 2    1      0 unknown   840mV     0mA   800mV  1000mV 
+       cpu0-cpu                   1                                 0mA   840mV   840mV
+    axp8191-dcdc6                 1    0      0 unknown   560mV     0mA   500mV  2760mV 
+    axp8191-dcdc7                 1    0      0 unknown  1080mV     0mA   500mV  1540mV 
+    axp8191-dcdc8                 1    0      0 unknown  3100mV     0mA   500mV  3400mV 
+    axp8191-dcdc9                 1    0      0 unknown  1240mV     0mA   500mV  3400mV 
+    axp8191-aldo1                 1    0      0 unknown  3300mV     0mA   500mV  3400mV 
+    axp8191-aldo2                 0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-aldo3                 0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-aldo4                 0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-aldo5                 0    0      0 unknown  3300mV     0mA   500mV  3400mV 
+    axp8191-aldo6                 0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-bldo1                 1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+    axp8191-bldo2                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-bldo3                 0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-bldo4                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-bldo5                 1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+    axp8191-cldo1                 2    1      0 unknown  1800mV     0mA  1800mV  1800mV 
+       4021000.mmc-vqmmc          1                                 0mA     0mV     0mV
+    axp8191-cldo2                 2    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       5520000.hdmi0-cldo2        1                                 0mA     0mV     0mV
+    axp8191-cldo3                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo4                 0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-cldo5                 1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+    axp8191-dldo1                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-dldo2                 0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-dldo3                 0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-dldo4                 0    0      0 unknown  3300mV     0mA     0mV     0mV 
+    axp8191-dldo5                 0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-dldo6                 0    0      0 unknown  2500mV     0mA   500mV  3400mV 
+    axp8191-eldo1                 1    0      0 unknown  1075mV     0mA   500mV  1500mV 
+    axp8191-eldo2                 0    0      0 unknown   800mV     0mA     0mV     0mV 
+    axp8191-eldo3                 0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-eldo4                 0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-eldo5                 0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-eldo6                 1    0      0 unknown   800mV     0mA   500mV  1500mV 
+    axp8191-rtcldo                1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+ vdd_sys                          1    0      0 unknown   900mV     0mA   900mV   900mV 
+ usb0-vbus                        5    4      0 unknown  5000mV     0mA  5000mV  5000mV 
+    4200400.ohci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    4101400.ohci0-controller-drvvbus   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    4101000.ehci0-controller-drvvbus   1                                 0mA     0mV     0mV
+ m1-sd-3v3                        3    2      0 unknown  3300mV     0mA  3300mV  3300mV 
+    4020000.mmc-vqmmc             1                                 0mA     0mV     0mV
+    4020000.mmc-vmmc              1                                 0mA  3300mV  3400mV
+ usb1-vbus                        2    1      0 unknown  5000mV     0mA  5000mV  5000mV 
+    12.usbc2-drvvbus              1                                 0mA     0mV     0mV
+ m2-cldo5-1v8                     2    1      0 unknown  1800mV     0mA  1800mV  1800mV 
+    6c00000.serdes-serdes1v8      1                                 0mA  1800mV  1800mV
+ m2-cldo1-1v8                     1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+ usb-hub-power                    1    0      0 unknown  5000mV     0mA  5000mV  5000mV 
+ pcie-slot-3v3                    1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+ m3-dc1sw1-3v3                    1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+
+gpiochip0: 352 GPIOs, parent: platform/2000000.pinctrl, 2000000.pinctrl:
+ gpio-32  (PIN_7               )
+ gpio-33  (PIN_11              )
+ gpio-41  (PIN_8               )
+ gpio-42  (PIN_10              )
+ gpio-106 (PIN_24              )
+ gpio-107 (PIN_23              )
+ gpio-108 (PIN_19              )
+ gpio-109 (PIN_21              )
+ gpio-110 (PIN_26              )
+ gpio-112 (PIN_28              )
+ gpio-113 (PIN_27              )
+ gpio-116 (PIN_32              )
+ gpio-310 (PIN_5               )
+ gpio-311 (PIN_3               )
+ gpio-312 (PIN_16              )
+ gpio-313 (PIN_18              )
+ gpio-320 (PIN_12              )
+ gpio-321 (PIN_36              )
+ gpio-322 (PIN_35              )
+ gpio-323 (PIN_38              )
+ gpio-324 (PIN_40              )
+ gpio-325 (PIN_29              )
+ gpio-326 (PIN_31              )
+ gpio-327 (PIN_33              )
+ gpio-328 (PIN_37              )
+
+gpiochip1: 64 GPIOs, parent: platform/7025000.pinctrl, 7025000.pinctrl:
+ gpio-6   (PIN_13              )
+ gpio-7   (PIN_15              |status_led          ) out lo 
+ gpio-10  (PIN_22              )
+ gpio-33  (                    |reset               ) out hi ACTIVE LOW
+ gpio-34  (                    |shutdown            ) out hi 
+
+[    0.000000] [      T0] AW BSP version: allwinner-bsp-722c2491
+[    0.000000] [      T0] null-device:msilite0-ahb-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:usb-sys-ahb-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vid-out1-ahb-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vid-out0-ahb-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:msilite2-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:msilite0-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:serdes-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vid-in-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:ve-dec-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:iommu1-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:iommu0-mbus-gate: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vo0-tconlcd0-bus: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vo0-tconlcd1-bus: connection ID is greater than 16
+[    0.000000] [      T0] null-device:vo0-tconlcd2-bus: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-2x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-800m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-600m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-480m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-480m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-160m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-300m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-300m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-150m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-400m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-400m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri0-200m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-800m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-600m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-600m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-480m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-480m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-160m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-300m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-300m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-150m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-400m-all-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-400m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-peri1-200m-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video2-3x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video1-3x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video0-3x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video2-4x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video1-4x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-video0-4x-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-audio1-div5-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-audio1-div2-auto: connection ID is greater than 16
+[    0.000000] [      T0] null-device:pll-audio1-4x-auto: connection ID is greater than 16
+[    0.066065] [      T1] iommu_master csi_iommu: attach fail:-517
+[    0.066101] [      T1] sunxi-iommu-v2 3900000.iommu: master probe failed with -517
+[    0.222860] [      T1] sunxi:ccu_ddr-2002000.clk_ddr:[ERR]: failed to find dram_clk
+[    0.226712] [      T1] Maybe there is no phy reg for aux_hpd
+[    0.301607] [     T83] sunxi-drm soc@3000000:sunxi-drm: late IOMMU probe at driver bind, something fishy here!
+[    0.301676] [     T83] Modules linked in:
+[    0.301690] [     T83] CPU: 5 UID: 0 PID: 83 Comm: kworker/u32:5 Not tainted 6.18.65-a733 #2 PREEMPT 
+[    0.301702] [     T83] Hardware name: Xunlong Orange Pi Zero 3W/Orange Pi Zero 3W, BIOS v0.6.5 Dec  5 2026
+[    0.301711] [     T83] Workqueue: events_unbound deferred_probe_work_func
+[    0.301728] [     T83] pstate: 60400005 (nZCv daif +PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[    0.301739] [     T83] pc : __iommu_probe_device+0x1d8/0x4d8
+[    0.301752] [     T83] lr : __iommu_probe_device+0x1d8/0x4d8
+[    0.301764] [     T83] sp : ffff8000820e35d0
+[    0.301771] [     T83] x29: ffff8000820e35e0 x28: ffff0000c23f52e0 x27: ffff8000814268d0
+[    0.301790] [     T83] x26: 0000000000000000 x25: ffff800081380730 x24: ffff800081af5260
+[    0.301809] [     T83] x23: ffff8000810f9a28 x22: 0000000000000000 x21: ffff0000c19a6280
+[    0.301828] [     T83] x20: ffff0000c0d51010 x19: ffff0000c23aacc0 x18: fffffffffffe7c18
+[    0.301846] [     T83] x17: 646e696220726576 x16: 6972642074612065 x15: 626f727020554d4d
+[    0.301865] [     T83] x14: 4f49206574616c20 x13: ffff800081882b38 x12: 0000000000000549
+[    0.301883] [     T83] x11: 00000000000001c3 x10: ffff8000818dab38 x9 : ffff800081882b38
+[    0.301901] [     T83] x8 : 00000000ffffefff x7 : ffff8000818dab38 x6 : 80000000fffff000
+[    0.301920] [     T83] x5 : 00000000000001c4 x4 : 0000000000000000 x3 : 0000000000000000
+[    0.301937] [     T83] x2 : 0000000000000000 x1 : 0000000000000000 x0 : ffff0000c18b8000
+[    0.301955] [     T83] Call trace:
+[    0.301962] [     T83]  __iommu_probe_device+0x1d8/0x4d8 (P)
+[    0.301977] [     T83]  iommu_probe_device+0x34/0x78
+[    0.301991] [     T83]  of_iommu_configure+0x210/0x240
+[    0.302003] [     T83]  of_dma_configure_id+0x8c/0x374
+[    0.302016] [     T83]  sunxi_de_bind+0xf8/0x3d0
+[    0.302031] [     T83]  component_bind_all+0x114/0x23c
+[    0.302046] [     T83]  sunxi_drm_bind+0x624/0xdec
+[    0.302058] [     T83]  try_to_bring_up_aggregate_device+0x164/0x1d0
+[    0.302072] [     T83]  __component_add+0xa4/0x16c
+[    0.302085] [     T83]  component_add+0x14/0x20
+[    0.302098] [     T83]  sunxi_de_probe+0x710/0xa78
+[    0.302112] [     T83]  platform_probe+0x5c/0x98
+[    0.302127] [     T83]  really_probe+0xbc/0x29c
+[    0.302139] [     T83]  __driver_probe_device+0x164/0x184
+[    0.302152] [     T83]  driver_probe_device+0x3c/0x118
+[    0.302165] [     T83]  __device_attach_driver+0xb8/0x118
+[    0.302178] [     T83]  bus_for_each_drv+0x88/0xe8
+[    0.302191] [     T83]  __device_attach+0xa0/0x198
+[    0.302204] [     T83]  device_initial_probe+0x50/0x68
+[    0.302217] [     T83]  __bus_probe_device+0x38/0xa0
+[    0.302229] [     T83]  bus_probe_device_deferred+0x2c/0x78
+[    0.302242] [     T83]  deferred_probe_work_func+0x88/0xc0
+[    0.302255] [     T83]  process_one_work+0x148/0x28c
+[    0.302270] [     T83]  worker_thread+0x180/0x300
+[    0.302283] [     T83]  kthread+0x12c/0x1e4
+[    0.302296] [     T83]  ret_from_fork+0x10/0x20
+[    1.654135] [      T1] debugfs: 'sunxi-ohci' already exists in 'ohci'
+[    6.693309] [    T195] aicbsp_init
+[    6.693316] [    T195] RELEASE_DATE:2026_0123_5f7be68d
+[    6.693319] [    T195] aicbsp_resv_mem_init 
+[    6.739256] [    T195] aicbsp: aicbsp_set_subsys, subsys: AIC_WIFI, state to: 1
+[    6.739278] [    T195] aicbsp: aicbsp_set_subsys, power state change to 1 dure to AIC_WIFI
+[    6.739286] [    T195] aicbsp: aicbsp_platform_power_on
+[    6.755059] [    T195] aicbsp: aicbsp_sdio_probe:1 vid:0xC8A1  did:0x0082
+[    6.755135] [    T195] aicbsp: aicbsp_sdio_probe:2 vid:0xC8A1  did:0x0182
+[    6.755144] [    T195] aicbsp: aicbsp_sdio_probe after replace:1
+[    6.755151] [    T195] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    6.755157] [    T195] aicbsp: aicwf_sdio_reg_init
+[    6.756311] [    T195] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_patch_table_8800d80_u02.bin  
+[    6.759208] [    T195] file md5:313babc74ae8b1d44dc0e0a4c4c73686
+[    6.759308] [    T195] rwnx_plat_bin_fw_upload_android
+[    6.759316] [    T195] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_adid_8800d80_u02.bin  
+[    6.759858] [    T195] file md5:f546881a81b960d89a672578eb45a809
+[    6.760505] [    T195] rwnx_plat_bin_fw_upload_android
+[    6.760514] [    T195] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_patch_8800d80_u02.bin  
+[    6.762435] [    T195] file md5:8e83d7b94620c2a5444b2aaaab1a510d
+[    7.266835] [    T195] aicbt_patch_table_load bt btmode[3]:5 
+[    7.266854] [    T195] aicbt_patch_table_load bt uart_baud[3]:1500000 
+[    7.266860] [    T195] aicbt_patch_table_load bt uart_flowctrl[3]:1 
+[    7.266866] [    T195] aicbt_patch_table_load bt lpm_enable[3]:0 
+[    7.266871] [    T195] aicbt_patch_table_load bt tx_pwr[3]:28463 
+[    7.373937] [    T195] aicbsp: bt patch version: - Jul 11 2024 10:38:54 - git 73d2ce5
+[    7.373980] [    T195] rwnx_plat_bin_fw_upload_android
+[    7.373983] [    T195] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fmacfw_8800d80_u02.bin  
+[    7.420063] [    T195] file md5:b39016c6531b5a0f6f5012eca50bc258
+[    7.522950] [    T195] rd_version_val=06090101
+[    7.539055] [    T195] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    7.539075] [    T195] aicsdio: aicwf_sdio_reg_init
+[    7.544295] [    T195] aicwf_prealloc_init enter
+[    7.544468] [    T195] pre alloc rxbuff list len: 30
+[    7.544512] [    T195] aicbsp: aicbsp_resv_mem_alloc_skb, alloc resv_mem_txdata succuss, id: 0, size: 98304
+[    7.544962] [    T195] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    7.545334] [    T195] tcp_ack_init 
+[    7.554790] [    T195] AICWFDBG(LOGERROR)	invalid cmd: loss_enable
+[    7.554803] [    T195] AICWFDBG(LOGERROR)	invalid cmd: loss_value
+[    8.443000] [    T195] rwnx_reg_notifier Enter
+[    8.467026] [    T195] ieee80211 phy0: 
+                          *******************************************************
+                          ** CAUTION: USING PERMISSIVE CUSTOM REGULATORY RULES **
+                          *******************************************************
+[    8.759305] [    T195] get_txpwr_max:txpwr_max:18 
+[    9.227849] [    T278] sunxi:sound-mach:[ERR]: 537 simple_parse_of(): simple_dai_link_of failed
+[    9.237891] [     T84] debugfs: '2535000.i2s3_plat' already exists in 'allwinner-hdmi'
