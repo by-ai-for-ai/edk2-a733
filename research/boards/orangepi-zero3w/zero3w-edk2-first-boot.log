@@ -1,0 +1,336 @@
+
+=== Sat Dec  5 12:36:36 2026 rate 115200 score 1.00
+......
+
+
+[181]HELLO! BOOT0 is starting!
+[184]BOOT0 commit : {e02b3132}
+[187]board gpio withstand voltage auto mode
+[194]pmu_chip_id = 14
+[200]pmu_chip_id = 14
+[207]vaild para:6  select dram para0
+[211]fdt returned -9
+[mmc]: mmc driver ver 2025-10-16 17:10
+[mmc]: Wrong media type 0x0
+[mmc]: ***Try SD card 0***
+[mmc]: HSSDR52/SDR25 4 bit
+[mmc]: 50000000 Hz
+[mmc]: 29512 MB
+[mmc]: ***SD/MMC 0 init OK!!!***
+[244]boot param - magic error 
+[247]DRAM BOOT DRIVE INFO: V0.6035
+[252]DRAM_VCC set to 560 mv
+[254]DRAM CLK =2400 MHZ
+[257]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[394]Training result is = 7
+[397]DRAM Pstate 1 training, frequency is 1200 Mhz
+[570]Training result is = 7
+[573]DRAM Pstate 2 training, frequency is 800 Mhz
+[912]Training result is = 7
+[915]DRAM Pstate 3 training, frequency is 400 Mhz
+[4655]Training result is = 7
+[4658]DRAM Pstate 0 training, frequency is 2400 Mhz
+[4666]Actual DRAM SIZE =4096 M
+[4669]DRAM SIZE =4096 MBytes, para1 = a0fa, para2 = 10001001, dram_tpr13 = 65
+[4678]DRAM simple test OK.
+[4841]error: dtb not found for scp
+[4844]mmc not para
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 b1 6a b2 08 00 00 00 14 
+11 04 83 69 eb 7e 00 00 01 00 00 40 da 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 b1 6a b2 08 00 00 00 14 
+11 04 83 69 eb 7e 00 00 01 00 00 40 da 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+[5524]sunxi_amp_boot_init cant't find node "/sunxi-amp" 
+[5530]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 64bit detected
+NOTICE:  BL31: v2.5(debug):7dddb263a-dirty
+NOTICE:  BL31: Built : 21:40:11, Dec 30 2024
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+amp fw boot before!!!
+amp fw boot after!!!
+
+EDK2-STUB: copying FD to 0x41000000
+JNOTICE:  [SCP] :wait arisc ready....
+NOTICE:  [SCP] :arisc version: []
+NOTICE:  [SCP] :arisc startup ready
+NOTICE:  [SCP] :arisc startup notify message feedback
+NOTICE:  [SCP] :sunxi-arisc driver is starting
+AEDK2: CEntryPoint
+EDK2: PrePiMain enteredEDK2: ArchInitialize done
+EDK2: HobConstructor done
+EDK2: InvalidateDataCacheRange done
+EDK2: ProcessLibraryConstructorList done
+DRAM: boot0 measured 4096 MB, firmware window 4096 MB
+MMU1MMU2EDK2: MemoryPeim done
+UEFI firmware (version v0.6.5 built at 17:31:46 on Dec  5 2026)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+SunxiUsbDxe: entry
+  ENTRY PHY @0x06B00000 +0x10=0x00000000 +0x18=0x00000000 +0x1A00(CCU)=0x00000008
+SunxiUsbDxe: PD on begin
+  R_CCU+0x01AC (r_ppu) was 0x00000001
+  PCK600 USB2 status was 0x00000008
+  PCK600 USB2 already on
+SunxiUsbDxe: PD on done
+SunxiUsbDxe: CCU init begin
+  CCU+0x05C0 (AHB gate) was 0x110103FF
+  CCU+0x05E0 (mbus gate0) was 0xF1055803
+  CCU+0x05E4 (mbus gate1) was 0x00000004
+  CCU+0x05A4 (msi_lite2) was 0x00030001
+  CCU+0x05A4 (msi_lite2) now 0x00030001
+  CCU+0x1A00 (res_dcap/phy mclk) was 0x00000008
+  CCU+0x1300 (usb0_clk/phy_rst) was 0x00000000
+  CCU+0x1304 (usb0 gate+rst) was 0x00000000
+  CCU+0x1308 (usb1_clk/phy_rst) was 0x00000000
+  CCU+0x130C (usb1 gate+rst) was 0x00000000
+  CCU+0x1340 (usb_ref) was 0x80000000
+  CCU+0x1348 (usb2_u2_ref) was 0x00000000
+    after = 0x80000000
+  CCU+0x1350 (usb2_suspend) was 0x00000000
+    after = 0x81000000
+  CCU+0x1354 (usb2_mf/bus) was 0x00000000
+    after = 0x80000000
+  CCU+0x135C (usb2_rst) was 0x00000000
+    after = 0x00010000
+  CCU+0x13C0 (serdes_phy_cfg) was 0x00000000
+  CCU+0x13C0 now 0x80000000
+  CCU+0x13C4 (serdes_rst) was 0x00000000
+  CCU+0x13C4 now 0x00010000
+  SERDES+0x0008 (usb3p1_bgr) was 0x00000000
+  SERDES+0x0008 now 0x00030000
+SunxiUsbDxe: CCU init done
+SunxiUsbDxe: PHY init begin
+  SYSCFG+0x160 (rescal) was 0x00C80533
+  SYSCFG+0x164 (res0)   was 0xC8C81000
+  SYSCFG+0x160 now 0x00C80532  +0x164 now 0xC8C81000
+  SYSCFG+0x160 (rescal) was 0x00C80532
+  SYSCFG+0x164 (res0)   was 0xC8C81000
+  SYSCFG+0x160 now 0x00C80532  +0x164 now 0xC8C80000
+  OTG+0x420 (phy_cfg) was 0x00000001
+  OTG+0x420 (phy_cfg) now 0x00000000
+  HCI@0x04101000: assert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x808 was 0x00000000
+  HCI@0x04101000 +0x810 was 0x00034818
+  HCI@0x04101000 +0x800 was 0x00000000
+  HCI@0x04101000 +0x818 was 0x063333D4
+  HCI@0x04101000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04101000: deassert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04101000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  HCI@0x04200000: assert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x808 was 0x00000000
+  HCI@0x04200000 +0x810 was 0x00034818
+  HCI@0x04200000 +0x800 was 0x00000000
+  HCI@0x04200000 +0x818 was 0x063333D4
+  HCI@0x04200000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04200000: deassert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04200000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  SYSCFG+0x160 (pre-bit10) = 0x00C80532
+  SYSCFG+0x160 (post-bit10) = 0x00C80532
+  PHY@0x06B00000 PRE  +0x10=0x000E2418 +0x18=0x143333D4 +0x30=0x00000000 +0x38=0x00000000
+  PHY@0x06B00000 POST +0x10=0x000E2430 +0x18=0x143338D6 +0x30=0x00000000 +0x38=0x00000000
+  VBUS1 (Orange Pi Zero 3W: P-0 -> 0): Not Found
+SunxiUsbDxe: PHY init done
+SunxiUsbDxe: EHCI0 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI0 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI0 PORTSC0=0x00003000
+SunxiUsbDxe: EHCI1 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI1 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI1 PORTSC0=0x00003000
+USB3: combo-phy0 PMA READY: STUS0=00000001 CTRL0=00000111 CTRL3=00000011 BGR=00030010
+USB3: GSNPSID=33313130 (expect 3331xxxx)
+USB3: [after init] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: CAPLENGTH=30 HCIVERSION=0120 HCSPARAMS1=02000140 HCCPARAMS1=0118FFC5
+USB3: preflight HCRST ok: USBCMD=00000000 USBSTS=00000001
+USB3: [after HCRST] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: xHCI registered for XhciDxe: Success
+SunxiUsbDxe: EHCI0 register: Success
+SunxiUsbDxe: EHCI1 register: Success
+SunxiUsbDxe: OS hand-off (USB back to reset) armed: Success
+SunxiPmic: Orange Pi Zero 3W does not use DC1SW1, nothing to do
+SunxiSocHandoff: NPU SRAM to NPU: SRAM_CTRL_REG2 0x00000002 -> 0x00000000
+SunxiMmc: init (SMHC0 @ 0x4020000)
+SunxiMmc: cold init: PF cfg0=00222222 pull=00001555 dat=00000000 pow_mod_sel=01155550
+SunxiMmc: controller up, STATUS=00000106 (card present bit8=1)
+SunxiMmc: card ready: SDHC/SDXC, 60440576 blocks (29512 MB), RCA 5048, 4-bit
+SunxiMmc: block-0 read OK — MBR sig=0xAA55 (expect 0x55AA), bytes[0..3]=00 00 00 00
+SunxiMmc: self-test 8 MB read: Success, 0 retries
+SunxiMmc: BlockIo installed (handle 139F32A98)
+SunxiPcie: Orange Pi Zero 3W has no PERST# in its board table - PCIe left off
+Error: Image at 00139EA0000 start failed: Unsupported
+HDMI: PWSR pd1=8 pd10=8  ccu168c=00070001  top1+20=10100000
+HDMI: TOPPHY lock=1 r00=00000017 r20=E80F5A00 r24=00000080 (live 00000017/E80F5A00/00000080)
+HDMI: SNPS PHY lock=1 PHY_CONF0=2E PHY_STAT0=01 (b1=HPD, b7:4=RXSENSE)
+HDMI: TCON-TV +90=800001F0 +9c=077F0437 io_tri=00000000/00000000
+HDMI: DE PLL lock=1 pll=FD113100 de=80000000 bgr=00010001 fb=FE000000
+HDMI: DE top+104=00000100 vch0+00=FF008405 +18=FE000000 bld+00=00000101
+HDMI: up - 1920x1080p60, framebuffer FE000000 via DE352 VCH0
+SunxiSimpleFbGop: 1920x1080 @ 0xFE000000 (status=Success)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+[2J[001;001H[=3h[2J[001;001
+PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)
+BOOTCOUNT 1 (SetVariable Success)
+EhcInitSched: PeriodFrame Buf=0x7FFFF000 PhyAddr=0x7FFFF000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFEF080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFFF000 ASYNCBASE=0x7FFEF080 CFGFLAG=0x00000001 PORTSC=0x00001000
+EhcInitSched: PeriodFrame Buf=0x7FFEE000 PhyAddr=0x7FFEE000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFDE080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFEE000 ASYNCBASE=0x7FFDE080 CFGFLAG=0x00000001 PORTSC=0x00001000
+========================================================
+ Orange Pi Zero 3W UEFI  (Allwinner A733, ARMv8.2-A)
+ Firmware: v0.6.5   Vendor: Orange Pi 4 Pro EDK2 Port (by-ai-for-ai)
+ Built by AI, for AI  -  https://by-ai-for-ai.com
+ ESC/F2 Setup   F11/F7 Boot Menu
+========================================================
+[2J[001;001HPlatformBds: boot artwork: Not Found
+[024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 3 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 2 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 1 BLKDEV 0: DISK blocks=60440576 x 512 = 29512 MB
+BLKDEV 0 path: VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+BLKDEV 1: partition blocks=14303232 x 512 = 6984 MB
+Discovered 5 boot option(s):
+  Boot0003  Debian (native EDK2 hand-off)  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(9E1D4A7B-3C2F-4B6E-A8D1-5F0C9B2E7A34)
+  Boot0000  BootManagerMenuApp  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(EEC25BDC-67F2-4D95-B1D5-F81B2039D11D)
+  Boot0001  SD card (28 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+  Boot0002  Enter Setup  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(462CAA21-7614-4503-836E-8AB6F4662331)
+  Boot0004  UEFI Shell  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(7C04A583-9E3E-4F1C-AD65-E05268D0B4D1)
+BootMgr: kept Boot0000 BootManagerMenuApp, removed 0 stale copies
+......BootDebian: looking for \Image on a USB volume...
+BootDebian: no USB volume with \Image (Not Found)
+Error: Image at 001394CA000 start failed: Not Found
+[2J[001;001H[0m[30m[40m[001;001H                                                                                [002;001H                                                                                [003;001H                                                                                [004;001H                                                                                [005;001H                                                                                [006;001H                                                                                [007;001H                                                                                [008;001H                                                                                [009;001H                                                                                [010;001H                                                                                [011;001H                                                                                [012;001H                                                                                [013;001H                                                                                [014;001H                                                                                [015;001H                                                                                [016;001H                                                                                [017;001H                                                                                [018;001H                                                                                [019;001H                                                                                [020;001H                                                                                [021;001H                                                                                [022;001H                                                                                [023;001H                                                                                [024;001H                                                                                [025;001H                                                                                                                                                                [001;001H[0m[34m[47m[001;001H                                                                                [002;001H                                                                                [003;001H                                                                                [004;001H                                                                                [005;001H                                                                                [006;001H                                                                                [001;001H[002;002HOrange Pi Zero 3W[002;054Hby-ai-for-ai.com[003;002HAllwinner A733 (2x A76 + 6x A55)[003;054H1.80 GHz[004;002Hv0.6.5[004;054H4096 MB RAM[005;002H[005;054H[006;002H[006;054H[0m[37m[40m[021;001H                                                                                [022;001H                                                                                [023;001H                                                                                [024;001H                                                                                [021;001H[0m[30m[40m[025;053H  [025;054H  [025;055H  [025;056H  [025;057H  [025;058H  [025;059H  [025;060H  [025;061H  [025;062H  [025;063H  [025;064H  [025;065H  [025;066H  [025;067H  [025;068H  [025;069H  [025;070H  [025;071H  [025;072H  [025;073H  [0m[30m[47m[007;001H                                                                                [008;001H                                                                                [009;001H                                                                                [010;001H                                                                                [011;001H                                                                                [012;001H                                                                                [013;001H                                                                                [014;001H                                                                                [015;001H                                                                                [016;001H                                                                                [017;001H                                                                                [018;001H                                                                                [019;001H                                                                                [020;001H                                                                                [007;001H[007;001H                                                                                [0m[37m[40m[008;031H<Standard English>[0m[30m[47m[008;049H         [008;001H   [008;004HSelect Language            [0m[34m[47m[009;001H   [009;004H                                                      [0m[30m[47m[010;001H   [010;002H>[010;004HDevice Manager                                        [011;001H   [011;002H>[011;004HBoot Manager                                          [012;001H   [012;002H>[012;004HBoot Maintenance Manager                              [0m[34m[47m[013;001H   [013;004H                                                      [0m[30m[47m[014;001H   [014;004HContinue                                              [015;001H   [015;004HReset                                                 [016;001H                                                         [017;001H                                                         [018;001H                                                         [019;001H                                                         [020;001H                                                                                [0m[37m[40m[023;002H [022;002H [022;053H                           [022;027H                          [023;053H                           [023;003H^v=Move Highlight       [022;003H                        [023;027H<Enter>=Select Entry      [0m[34m[47m[008;058HThis is the option     [009;058Hone adjusts to change  [010;058Hthe language for the   [011;058Hcurrent system         [012;058H                       [013;058H                       [014;058H                       [015;058H                       [016;058H                       [017;058H                       [018;058H                       [019;058H                       [019;080H
