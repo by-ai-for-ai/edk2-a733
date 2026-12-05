@@ -11,7 +11,7 @@ Sources (facts only, no code copied):
 
 | Item | OPi 4 Pro | Cubie A7A | OPi Zero 3W |
 |---|---|---|---|
-| PMIC | AXP8191 @0x36 on r_i2c0 (+AXP515 @0x34) | AXP8191 @0x36 on r_i2c0 | AXP8191 (+AXP515 @0x34) |
+| PMIC | AXP8191 @0x36 on r_i2c0 (+AXP515 @0x34) | DT says AXP8191 @0x36, but the chip is marked **AXP318W** (photo 2026-12-05): confirm chip ID (reg 0x0E) before trusting any AXP8191 rail map | AXP8191 (+AXP515 @0x34) |
 | PMIC rail ranges in DT | baseline | identical to OPi | identical (vendor file) |
 | DC1SW1 | Ethernet PHY 3.3 V | Ethernet PHY 3.3 V (phy3v3-supply) | gmac0 disabled (no Ethernet) |
 | DC1SW2 | SD + eMMC vmmc | SD + eMMC vmmc | SD vmmc |
@@ -19,7 +19,7 @@ Sources (facts only, no code copied):
 | SD (mmc0) | PF0-5 func 2, CD PF6 low | same | same |
 | eMMC (mmc2) | 8-bit | 8-bit, HS400 1.8 V | 8-bit |
 | UFS | yes (vendor) | disabled in BSP DT | okay in vendor DT |
-| SPI-NOR | yes, 16 MB XMC (firmware + UEFI vars live here) | spi0 okay, spi-nor child in DT (confirm on board) | spi0 DISABLED in DT, likely no flash |
+| SPI-NOR | yes, 16 MB XMC (firmware + UEFI vars live here) | **fitted: Winbond 25Q64JW (8 MB, 1.8 V part), photo 2026-12-05** - check PC-bank I/O voltage before any SPI access | spi0 DISABLED in DT, likely no flash |
 | PCIe power / PERST# / WAKE# | PL3 / PD22 / PD21 | PE11 / PE13 / PE12; 1.8 V bldo1, 3.3 V dcdc1 | WAKE PD21; no reset-gpios in DT; bldo1/dcdc1 |
 | PCIe form | onboard M.2 | FPC ribbon, PCIe 3.0 x1 (Pi 5 HAT, cable pinout unconfirmed) | FPC (per press) |
 | USB VBUS | usb1: PB7 active-low | usb0: PL2 high, usb1: PM5 high | usb0: PL8 high |
