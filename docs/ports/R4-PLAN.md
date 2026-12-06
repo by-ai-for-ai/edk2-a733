@@ -21,7 +21,7 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
 - [~] **Source-built artifacts only:** (2026-12-06: linux-a733 build.sh now builds all 3 DTBs; fresh build OK - Zero 3W DTB content = tested, A7A = tested + model name, etnaviv.ko carries the hwdb entry. Mesa: the 4 Pro's source was /var/tmp/mesa-main.tar.xz = GitLab archive of commit 3978c342b8e6ebcc394787da1f680d20e8d2abf4, which is NOT in upstream mesa/mesa (a fork's main) -> ship that tarball (sha256 4364c953...) + patches as the source; libteflon building on the A7A. Pending: board test of the source-built kernel + libteflon.) etnaviv.ko from linux-a733 patch 0026 (NPU hwdb), kernel + all three DTBs from
       build.sh, libteflon.so from Mesa main 3978c34 + linux-a733/mesa/npu 0001-0017. Re-run MobileNetV1, SSD and MobileDet
       on both boards against those builds (today's numbers came from the 4 Pro backup binaries).
-- [ ] **Card maker** (Zero 3W, A7A): takes the user's own official vendor image (pinned SHA-256 per board/version),
+- [x] **Card maker** DONE 2026-12-06: tools/sdcard-maker/a733-make-card. Zero 3W card = byte-identical (d7112d84) to the hand-built card that booted; A7A picks the SD/eMMC boot0 by hash and reproduces the running v5 package (af36bafd); refuses wrong vendor image, GPT OS image, unpatched FD, non-removable disk. (Zero 3W, A7A): takes the user's own official vendor image (pinned SHA-256 per board/version),
       finds boot0 and the boot_package by magic scan, A7A: the SD/eMMC boot0 (sector 256), not the UFS copy (2064);
       mkpackage Gate A (vendor package rebuilt byte-exact) + Gate B; MBR layout with ESP at sector 65536; refuses
       non-removable targets; reads back and compares.
