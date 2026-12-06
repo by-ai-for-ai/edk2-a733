@@ -36,6 +36,8 @@ HERE=$(dirname "$(readlink -f "$0")")
 DTBS="sun60i-a733-orangepi-4-pro.dtb sun60i-a733-orangepi-zero3w.dtb sun60i-a733-cubie-a7a-bya.dtb"
 GPU_FW=rogue_36.56.104.183_v1.fw
 GPU_FW_SHA=1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2
+NPU_PIP="ai-edge-litert==2.4.1 numpy==2.5.5 pillow==13.0.0"   # the versions tested with libteflon on the boards
+CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_data, pinned
 
 case $FLAVOR in
   gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
@@ -81,6 +83,22 @@ install -D -m 644 $ART/gpu/$GPU_FW $R/usr/lib/firmware/powervr/$GPU_FW
 install -D -m 644 $ART/gpu/LICENSE.powervr $R/usr/share/doc/a733-powervr-firmware/LICENSE.powervr
 # NPU: Mesa Teflon delegate for TensorFlow Lite / LiteRT (libteflon.so; source: Mesa 3978c342 + linux-a733 mesa/npu)
 install -D -m 755 $ART/libteflon.so $R/usr/local/lib/aarch64-linux-gnu/libteflon.so
+# NPU demo: a733-npu-demo (MobileDet, CPU vs NPU) + sample models and picture from google-coral/test_data (Apache-2.0),
+# downloaded here and pinned by SHA-256. The LiteRT runtime goes into /opt/a733-npu in step 3.
+NPU_SHARE=$R/usr/local/share/a733-npu; mkdir -p $NPU_SHARE
+CORAL=https://github.com/google-coral/test_data/raw/$CORAL_COMMIT
+while read -r sha f; do
+  curl -sfL --retry 3 -o $NPU_SHARE/$f "$CORAL/$f"
+  echo "$sha  $NPU_SHARE/$f" | sha256sum -c --quiet || { echo "NPU sample $f: checksum mismatch"; exit 1; }
+done <<'SUMS'
+42fb3d70ffb7bb37dd518f730f7be784b831c2078f30c497d0019cc2e987fa26 ssd_mobilenet_v2_coco_quant_postprocess.tflite
+32c486140391eb4dc43fca7113ad392be632dc5366687f2731f73d740678693f ssdlite_mobiledet_coco_qat_postprocess.tflite
+c43444bf3b1b1e3080551ca194bd231da4b67f20fc91454502915a6b806b614f grace_hopper.bmp
+dc183f003fc753c4c43fae6fdf7f387559449573f13fa32e517fb7453fd380f1 coco_labels.txt
+SUMS
+printf '%s\n' "Sample models, picture and labels from https://github.com/google-coral/test_data ($CORAL_COMMIT)," \
+  "Copyright Google LLC, Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0" > $NPU_SHARE/NOTICE
+install -m 755 $HERE/rootfs/a733-npu-demo $R/usr/local/bin/a733-npu-demo
 # AIC8800 WiFi/BT firmware is NOT shipped (redistribution licence unresolved upstream):
 # a733-wifi-firmware downloads it from Orange Pi's public repo on first boot.
 rm -rf $R/usr/lib/firmware/aic8800d80 $R/usr/local/bin/hciattach_opi
@@ -116,6 +134,12 @@ chroot $R bash -euxc "
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
   apt-get install -y whiptail python3 curl mesa-utils iputils-ping   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
+  # NPU runtime for a733-npu-demo and the user's own models: LiteRT (Apache-2.0) in a venv, versions pinned
+  apt-get install -y python3-venv
+  python3 -m venv /opt/a733-npu
+  /opt/a733-npu/bin/pip install --no-cache-dir $NPU_PIP
+  /opt/a733-npu/bin/python -c 'import ai_edge_litert.interpreter, numpy, PIL'
+  systemctl mask fwupd-refresh.timer   # LVFS has no firmware for these boards; it only failed on clockless first boots
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen

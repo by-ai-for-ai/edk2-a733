@@ -67,6 +67,14 @@ BOARDS = {
         'boot0_sha': 'b3af0a22f9d09bef2b2bd79daa675c48857baf8fd642ad2d76e6a646119402b2',
         'boot0_sector': 256,                  # 128 KB, as Radxa places it
         'package_sector': 24576,              # 12 MB: where Radxa's boot0 loads the boot package from
+        # SPI-NOR (Winbond 25Q64JW, 8 MB, 1.8 V): Radxa's SPI boot0 (from the vendor image's rootfs, as Radxa's own
+        # setup.sh installs it) at 0, the boot package at 0x40000. Tested 2026-12-06: boots edk2-a733 from SPI.
+        'spi': {
+            'size': 8 << 20,
+            'boot0': ('/usr/lib/u-boot/radxa-cubie-a7a/boot0_spinor.bin',
+                      'c2feb2df8bc37e4c296afa4009fbdfc9ab27401aa682add67fb8d416ab29a4b9'),
+            'package_offset': 0x40000,
+        },
     },
 }
 
@@ -133,6 +141,40 @@ def mbr_partitions(path):
     return out
 
 
+def linux_partitions(path):
+    """Start sectors of every partition in an MBR or GPT image (type codes are not trusted: Radxa's rsdk-t8 labels
+    its ext4 root filesystem as an EFI system partition); debugfs simply fails on the ones that are not ext4."""
+    with open(path, 'rb') as f:
+        f.seek(SECTOR)
+        gpt = f.read(SECTOR)
+        if gpt[0:8] != b'EFI PART':
+            return [s for t, s, _ in mbr_partitions(path)]
+        entries_lba, count, size = struct.unpack_from('<QII', gpt, 72)
+        f.seek(entries_lba * SECTOR)
+        table = f.read(count * size)
+    out = []
+    for i in range(count):
+        e = table[i * size:(i + 1) * size]
+        if e[0:16] != bytes(16):
+            out.append(struct.unpack_from('<Q', e, 32)[0])
+    return out
+
+
+def extract_vendor_file(vendor_image, vpath, sha, out):
+    """Copy one file out of the vendor image's Linux root filesystem (debugfs, read-only); True if its SHA-256 matches."""
+    debugfs = shutil.which('debugfs') or ('/usr/sbin/debugfs' if os.path.exists('/usr/sbin/debugfs') else None)
+    if not debugfs:
+        die('debugfs (e2fsprogs) is needed to read files from the vendor image')
+    for start in linux_partitions(vendor_image):
+        if os.path.exists(out):
+            os.remove(out)
+        subprocess.run([debugfs, '-R', f'dump {vpath} {out}', f'{vendor_image}?offset={start * SECTOR}'],
+                       capture_output=True)
+        if os.path.exists(out) and sha256_file(out) == sha:
+            return True
+    return False
+
+
 def copy_esp_files(vendor_image, card_image, spec, tmp):
     """Copy files out of the vendor image's root filesystem (debugfs, read-only, no root needed) into a folder on
     the card's ESP (mtools). Every file is checked against its pinned SHA-256 first. Returns a short status line."""
@@ -178,9 +220,11 @@ def main():
     ap.add_argument('--vendor-image', required=True, help='the board maker\'s official image (raw .img)')
     ap.add_argument('--firmware', required=True, help='edk2-a733 firmware for this board (.fd, release build)')
     ap.add_argument('--stub', help='stub.bin from the edk2-a733 release (else mkpackage assembles it)')
-    ap.add_argument('--os-image', required=True, help='edk2-a733 Ubuntu image, MBR edition (raw .img)')
+    ap.add_argument('--os-image', help='edk2-a733 Ubuntu image, MBR edition (raw .img); not needed with --spi-out')
     out = ap.add_mutually_exclusive_group(required=True)
     out.add_argument('--out', help='write a card image file')
+    out.add_argument('--spi-out', metavar='spi.bin', help='write an SPI-flash image instead (Cubie A7A); flash it on '
+                     'the board with: sudo flash_erase /dev/mtd0 0 0 && sudo flashcp spi.bin /dev/mtd0')
     out.add_argument('--write', metavar='/dev/sdX', help='write straight to a removable SD card')
     ap.add_argument('--yes', action='store_true', help='do not ask before writing to --write')
     a = ap.parse_args()
@@ -211,7 +255,13 @@ def main():
     w1 = struct.unpack_from('<I', fd, 4)[0]
     if (w1 & 0xFC000000) != 0x14000000 or w1 == 0x14000000:
         die(f'{a.firmware}: word 1 is {w1:#010x}, not a patched entry branch. Use a release .fd')
-    check_os_image(a.os_image)
+    if a.spi_out:
+        if 'spi' not in b:
+            die(f'{b["name"]}: no SPI-flash layout known for this board')
+    elif not a.os_image:
+        die('--os-image is required (except with --spi-out)')
+    else:
+        check_os_image(a.os_image)
 
     with tempfile.TemporaryDirectory() as t:
         vpkg = os.path.join(t, 'vendor.fex')
@@ -224,6 +274,9 @@ def main():
         if r.returncode != 0 or 'Gate A' not in r.stdout or 'Gate B' not in r.stdout or 'FAIL' in r.stdout:
             die('mkpackage did not pass Gate A and Gate B; nothing written\n' + r.stdout + r.stderr)
         pkg = open(npkg, 'rb').read()
+        if a.spi_out:
+            make_spi(a, b, pkg, t)
+            return
         if b['package_sector'] * SECTOR + len(pkg) > RESERVED_END * SECTOR:
             die('boot package does not fit before sector 65536')
 
@@ -250,6 +303,32 @@ def main():
             print(f'Done: {a.out}  (SHA-256 {sha256_file(a.out)})')
             return
         write_device(target, a.write, a.yes)
+
+
+def make_spi(a, b, pkg, tmp):
+    """SPI-flash image: the vendor's SPI boot0 (from its root filesystem, pinned SHA-256) + the edk2-a733 package."""
+    spi = b['spi']
+    vpath, sha = spi['boot0']
+    b0file = os.path.join(tmp, 'boot0_spinor.bin')
+    if not extract_vendor_file(a.vendor_image, vpath, sha, b0file):
+        die(f'no {vpath} with the pinned SHA-256 in the vendor image')
+    boot0 = open(b0file, 'rb').read()
+    if boot0[4:12] != b'eGON.BT0' or len(boot0) > spi['package_offset']:
+        die(f'{vpath}: not an SPI boot0 that fits before {spi["package_offset"]:#x}')
+    if spi['package_offset'] + len(pkg) > spi['size']:
+        die('boot package does not fit in the SPI flash')
+    img = bytearray(b'\xff' * spi['size'])
+    img[0:len(boot0)] = boot0
+    img[spi['package_offset']:spi['package_offset'] + len(pkg)] = pkg
+    with open(a.spi_out, 'wb') as f:
+        f.write(img)
+    if open(a.spi_out, 'rb').read() != bytes(img):
+        die('read-back of the SPI image failed')
+    print(f'  SPI boot0 ({len(boot0)} bytes, pinned SHA-256) at 0, boot package at {spi["package_offset"]:#x} '
+          f'(package SHA-256 {hashlib.sha256(pkg).hexdigest()[:16]}...)')
+    print(f'Done: {a.spi_out}  ({spi["size"] >> 20} MB, SHA-256 {sha256_file(a.spi_out)})')
+    print('  On the board: sudo flash_erase /dev/mtd0 0 0 && sudo flashcp ' + os.path.basename(a.spi_out) + ' /dev/mtd0')
+    print('  It boots from SPI when the SD card carries no boot0 (an edk2-a733 OS image written as is, not by this tool).')
 
 
 def write_device(image, dev, yes):

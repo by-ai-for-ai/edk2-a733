@@ -41,6 +41,26 @@ this repository).
 
 A card image file can also be written with balenaEtcher or Raspberry Pi Imager.
 
+## Cubie A7A: firmware in the SPI flash (optional)
+
+The A7A has an 8 MB SPI-NOR flash (Winbond 25Q64JW) that ships with only a factory test pattern. With the firmware
+in SPI, the SD card (or any disk) only needs the OS image, written as is (balenaEtcher, Raspberry Pi Imager or `dd`),
+just like on the Orange Pi 4 Pro.
+
+    # 1. build the 8 MB SPI image from Radxa's image (Radxa's SPI boot0 + the edk2-a733 package)
+    ./a733-make-card --board cubie-a7a \
+        --vendor-image radxa-cubie-a7a_bullseye_kde_t8.output_512.img \
+        --firmware edk2-a733-cubie-a7a-v0.7.0-beta.1.fd --spi-out a7a-spi.bin
+
+    # 2. on the A7A, running any Linux that shows the flash as /dev/mtd0 (the edk2-a733 image does):
+    sudo dd if=/dev/mtd0 of=a7a-spi-backup.bin            # keep the old contents
+    sudo flash_erase /dev/mtd0 0 0 && sudo flashcp a7a-spi.bin /dev/mtd0
+
+The A7A's boot ROM tries the SD card first: a card made by this tool (boot0 at sector 256) still boots its own
+firmware, and the SPI copy is used when the card carries none. So the SPI flash can always be rewritten from an SD
+boot; erase it with `sudo flash_erase /dev/mtd0 0 0`. The firmware never drives the SPI bus itself (the flash is a
+1.8 V part): it is only the boot medium, and settings are kept in RAM.
+
 Unpacking the downloads: Orange Pi ships `.7z` archives (`7z x Orangepizero3w_1.0.2_..._linux6.6.98.7z`, from the
 `p7zip-full` or `7zip` package), Radxa ships `.img.xz` (`xz -dk radxa-cubie-a7a_..._output_512.img.xz`), and the
 edk2-a733 OS image is `.img.xz` too. The tool needs the raw `.img` files.
