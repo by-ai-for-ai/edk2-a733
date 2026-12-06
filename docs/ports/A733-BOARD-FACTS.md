@@ -155,3 +155,11 @@ Sources (facts only, no code copied):
   WiFi/BT = AIC8800D80 on **USB** (a69c:8d81, behind a 1a40:0101 hub) - not SDIO as on the Orange Pi boards.
   Rails differ from the Orange Pi boards: dcdc8 1200 mV (OPi 3100 mV; feeds UFS vccq here), bldo4 + eldo2 on, bldo2/bldo5 off,
   dldo2 3300 mV. Temps 27-30 C with the Radxa 6540B cooler. Full dumps: research/boards/radxa-cubie-a7a/.
+- **2026-12-06 06:31 FIRST EDK2 BOOT ON THE CUBIE A7A** (pkg 503f9427, card MBR a733e07a: Radxa SD/eMMC boot0 @ sector 256,
+  Radxa boot_package + our FD @ 24576). DRAM wrap check fired as designed: "boot0 reported 6144 MB, but 0x160000000 is
+  0x60000000 again (map wraps every 4096 MB) - using 4096 MB". SD 59.6 GB, EHCI + xHCI, HDMI 1080p60 (portable monitor is
+  slow to lock - looked dark at first), PCIe left off (table), GRUB from the ESP. Radxa image's 2nd boot0 copy @ sector 2064
+  is a UFS build (same commit 9f6fab4f), not a duplicate.
+- A7A PMIC hand-off (vs Zero 3W/4 Pro): 0x11 = 0x17 -> **DC1SW1 OFF at hand-off** (Radxa U-Boot turns it on later) -> A7A
+  Ethernet needs EnableDc1Sw1 = TRUE; 0x19 = 0xC6 (dcdc8 1.2 V; OPi 0xE4 = 3.1 V); 0x1F = 0x03; 0x22 = 0xE1 and
+  0x35/0x36 = 0x1C/0x17 (as the 4 Pro). HDMI PHY tuning (snps_phy, resistor_select 1) identical on all three boards.
