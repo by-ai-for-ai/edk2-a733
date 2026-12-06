@@ -190,3 +190,6 @@ Sources (facts only, no code copied):
   Zero 3W: SSD MobileNet v2 CPU 36.9 / NPU 24.3 (16.5) ms; SSDLite MobileDet CPU 67.1 / NPU 20.0 (16.9) ms.
   A7A (NPU 492 MHz): SSD CPU 37.5 / NPU 28.4 (18.7) ms; MobileDet CPU 67.5 / NPU 24.6 (18.3) ms.
   Detections = CPU (SSD: person 0.805 + tie 0.766, boxes within 0.002; MobileDet: same 4 objects, scores within ~0.02).
+- A7A GPU clock: upstream DT assigns none -> gpu0 ran at pll-gpu 840 MHz on dcdc4 800 mV (vendor table: 600 MHz @ 800 mV,
+  800 @ 840, 1008 @ 960). Fixed in linux-a733 sun60i-a733-cubie-a7a-bya.dts (600 MHz from pll-peri0-600m, as 4 Pro/Zero 3W).
+  RULE for every new board tree: check clk_summary for gpu0 and npu against the rail voltage before calling it done.
