@@ -5,7 +5,7 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
 
 ## Blocking before release
 
-- [ ] **Universal device tree choice in GRUB.** EDK2 reports the board in SMBIOS (Type 1 product: "Orange Pi 4 Pro"
+- [x] **Universal device tree choice in GRUB.** DONE 2026-12-06: scripts/image/grub/grub.cfg; QEMU: default + "Radxa Cubie A7Z" refused, 4 Pro/Zero 3W/A7A names matched; hardware: Zero 3W and A7A booted their own DTB through it. 4 Pro string "Orange Pi 4 Pro" taken from the v0.6.5 tag. STILL TODO in the builder: GRUB core from $cmdpath (no fs-uuid search). EDK2 reports the board in SMBIOS (Type 1 product: "Orange Pi 4 Pro"
       [check the exact v0.6.5 string], "Orange Pi Zero 3W", "Radxa Cubie A7A"). GRUB (`smbios.mod`) reads it and picks
       the DTB. Unknown or empty product = stop with a message, never a default DTB. Test the refuse path in QEMU, the
       match path on both boards. GRUB must use the device it was loaded from (no fs-uuid search: an r3 disk with the same
