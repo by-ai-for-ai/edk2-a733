@@ -147,3 +147,11 @@ Sources (facts only, no code copied):
 - An Orange Pi Zero 3W vendor card (boot0 @ sector 16) also boots on the A7A: BROM takes boot0 at sector 16 too, and the
   Zero 3W boot0 trained this board's DRAM. (It then ran the Zero 3W kernel + DT - never do that on purpose.)
 - With NO card, the board printed nothing on UART0: the SPI-NOR holds no bootable image (BROM -> FEL), to be confirmed by reading it.
+- SPI-NOR (8 MB, mtd0 "spi0.0"): backed up twice, identical (sha256 9eb65fd9...16cc, RAID a733-saturday/a7a-spi/). Content =
+  1 MB of near-random data (7.91 bit/byte), each 64 KB block headed by its offset + constant 0x0828b138, then erased (0xFF):
+  a factory flash test pattern (inferred), NO eGON boot0 / boot_package -> nothing bootable (explains the silent no-card boot).
+- Live (Radxa 5.15, mem=4G): GPIOs PE12 PCIe wake, PE13 PCIe reset, PH16 PHY reset (active low), PL2 usb0-vbus, PM5
+  usb1-vbus, PM0 wifi_power_en, PM1 wifi_chip_en, PJ26 green LED (active low), PJ27 blue LED, PF6 SD CD (active low).
+  WiFi/BT = AIC8800D80 on **USB** (a69c:8d81, behind a 1a40:0101 hub) - not SDIO as on the Orange Pi boards.
+  Rails differ from the Orange Pi boards: dcdc8 1200 mV (OPi 3100 mV; feeds UFS vccq here), bldo4 + eldo2 on, bldo2/bldo5 off,
+  dldo2 3300 mV. Temps 27-30 C with the Radxa 6540B cooler. Full dumps: research/boards/radxa-cubie-a7a/.

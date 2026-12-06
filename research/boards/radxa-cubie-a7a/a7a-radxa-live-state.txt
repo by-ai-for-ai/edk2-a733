@@ -1,0 +1,590 @@
+Linux radxa-cubie-a7a 5.15.147-10-a733 #10 SMP PREEMPT Sat Sep 27 11:03:03 UTC 2025 aarch64 GNU/Linux
+root=UUID=f13326f3-786f-467d-996c-e1084dde7eca console=ttyAS0,115200n8 rootwait clk_ignore_unused mac_addr=08:51:49:dc:36:ac mac1_addr=08:51:49:dc:36:ad quiet splash loglevel=4 rw earlycon consoleblank=0 console=tty1 coherent_pool=2M irqchip.gicv3_pseudo_nmi=0 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory swapaccount=1 kasan=off mem=4G
+
+radxa,cubie-a7aarm,sun60iw2p1allwinner,sun60i-a733
+
+ regulator                      use open bypass  opmode voltage current     min     max
+---------------------------------------------------------------------------------------
+ regulator-dummy                 32   62      0 unknown     0mV     0mA     0mV     0mV 
+    4100000.udc-controller-udc    0                                 0mA     0mV     0mV
+    2540000.spi-spi               1                                 0mA     0mV     0mV
+    1c10000.ve2-ve                0                                 0mA     0mV     0mV
+    0-0050-vcc                    0                                 0mA     0mV     0mV
+    1c0e000.ve-ve                 0                                 0mA     0mV     0mV
+    7023017.s_pwm0-pwm            1                                 0mA     0mV     0mV
+    4200400.ohci1-controller-hci   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-hci   1                                 0mA     0mV     0mV
+    2500000.uart-uart             1                                 0mA     0mV     0mV
+    reg-virt-consumer.39.auto-dc1sw2   0                                 0mA     0mV     0mV
+    reg-virt-consumer.38.auto-dc1sw1   0                                 0mA     0mV     0mV
+    reg-virt-consumer.24.auto-cldo5   0                                 0mA     0mV     0mV
+    reg-virt-consumer.23.auto-cldo4   0                                 0mA     0mV     0mV
+    reg-virt-consumer.22.auto-cldo3   0                                 0mA     0mV     0mV
+    reg-virt-consumer.21.auto-cldo2   0                                 0mA     0mV     0mV
+    reg-virt-consumer.20.auto-cldo1   0                                 0mA     0mV     0mV
+    reg-virt-consumer.19.auto-bldo5   0                                 0mA     0mV     0mV
+    reg-virt-consumer.18.auto-bldo4   0                                 0mA     0mV     0mV
+    reg-virt-consumer.17.auto-bldo3   0                                 0mA     0mV     0mV
+    reg-virt-consumer.16.auto-bldo2   0                                 0mA     0mV     0mV
+    reg-virt-consumer.15.auto-bldo1   0                                 0mA     0mV     0mV
+    7085000.twi-twi               1                                 0mA     0mV     0mV
+    7084000.twi-twi               1                                 0mA     0mV     0mV
+    7083000.twi-twi               1                                 0mA     0mV     0mV
+    axp8191-dcdc1                 4    4      0 unknown  3300mV     0mA  1000mV  3800mV 
+       6000000.pcie-pcie3v3       1                                 0mA  3300mV  3300mV
+       reg-virt-consumer.0.auto-dcdc1   0                                 0mA     0mV     0mV
+       axp8191-dc1sw1             1    1      0 unknown  3300mV     0mA     0mV     0mV 
+          4500000.ethernet-phy3v3   1                                 0mA  3300mV  3300mV
+       axp8191-dc1sw2             5    4      0 unknown  3300mV     0mA     0mV     0mV 
+          4500000.ethernet-dwmac3v3   1                                 0mA  3300mV  3300mV
+          4020000.sdmmc-vqmmc33sw   1                                 0mA     0mV     0mV
+          4020000.sdmmc-vdmmc33sw   1                                 0mA     0mV     0mV
+          4020000.sdmmc-vmmc      1                                 0mA     0mV     0mV
+    axp8191-dcdc2                 3    4      0 unknown   800mV     0mA   500mV  1540mV 
+       3600000.npu-npu            1                                 0mA     0mV     0mV
+       3600000.npu-npu            0                                 0mA     0mV     0mV
+       5520000.hdmi0-dcdc2        1                                 0mA     0mV     0mV
+       reg-virt-consumer.1.auto-dcdc2   0                                 0mA     0mV     0mV
+    axp8191-dcdc3                 2    2      0 unknown   920mV     0mA   500mV  1540mV 
+       cpu6-cpu                   1                                 0mA   920mV   920mV
+       reg-virt-consumer.2.auto-dcdc3   0                                 0mA     0mV     0mV
+    axp8191-dcdc4                 2    2      0 unknown   800mV     0mA   500mV  1540mV 
+       1800000.gpu-gpu            1                                 0mA   800mV  1540mV
+       reg-virt-consumer.3.auto-dcdc4   0                                 0mA     0mV     0mV
+    axp8191-dcdc5                 2    2      0 unknown   960mV     0mA   500mV  1540mV 
+       cpu0-cpu                   1                                 0mA   960mV   960mV
+       reg-virt-consumer.4.auto-dcdc5   0                                 0mA     0mV     0mV
+    axp8191-dcdc6                 1    1      0 unknown   560mV     0mA   500mV  2760mV 
+       reg-virt-consumer.5.auto-dcdc6   0                                 0mA     0mV     0mV
+    axp8191-dcdc7                 1    1      0 unknown  1080mV     0mA   500mV  1540mV 
+       reg-virt-consumer.6.auto-dcdc7   0                                 0mA     0mV     0mV
+    axp8191-dcdc8                 1    3      0 unknown  1200mV     0mA   500mV  3400mV 
+       4520000.ufs-vccq2          0                                 0mA     0mV     0mV
+       4520000.ufs-vccq           0                                 0mA     0mV     0mV
+       reg-virt-consumer.7.auto-dcdc8   0                                 0mA     0mV     0mV
+    axp8191-dcdc9                 1    1      0 unknown  1240mV     0mA   500mV  3400mV 
+       reg-virt-consumer.8.auto-dcdc9   0                                 0mA     0mV     0mV
+    axp8191-aldo1                 1    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.9.auto-aldo1   0                                 0mA     0mV     0mV
+    axp8191-aldo2                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.10.auto-aldo2   0                                 0mA     0mV     0mV
+    axp8191-aldo3                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.11.auto-aldo3   0                                 0mA     0mV     0mV
+    axp8191-aldo4                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.12.auto-aldo4   0                                 0mA     0mV     0mV
+    axp8191-aldo5                 1    2      0 unknown  3300mV     0mA   500mV  3400mV 
+       15-001a-rglt0              1                                 0mA  3300mV  3300mV
+       reg-virt-consumer.13.auto-aldo5   0                                 0mA     0mV     0mV
+    axp8191-aldo6                 0    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.14.auto-aldo6   0                                 0mA     0mV     0mV
+    axp8191-bldo1                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       6000000.pcie-pcie1v8       1                                 0mA  1800mV  1800mV
+    axp8191-bldo2                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-bldo3                 0    0      0 unknown  1200mV     0mA   500mV  3400mV 
+    axp8191-bldo4                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       15-001a-rglt1              1                                 0mA  1800mV  1800mV
+    axp8191-bldo5                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo1                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo2                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       5520000.hdmi0-cldo2        1                                 0mA     0mV     0mV
+    axp8191-cldo3                 2    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       2510000.twi-twi            1                                 0mA     0mV     0mV
+    axp8191-cldo4                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo5                 4    3      0 unknown  1800mV     0mA   500mV  3400mV 
+       6c00000.serdes-serdes1v8   1                                 0mA  1800mV  1800mV
+       4020000.sdmmc-vqmmc18sw    1                                 0mA     0mV     0mV
+       4020000.sdmmc-vdmmc18sw    1                                 0mA     0mV     0mV
+    axp8191-dldo1                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.25.auto-dldo1   0                                 0mA     0mV     0mV
+    axp8191-dldo2                 0    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.26.auto-dldo2   0                                 0mA     0mV     0mV
+    axp8191-dldo3                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.27.auto-dldo3   0                                 0mA     0mV     0mV
+    axp8191-dldo4                 0    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       reg-virt-consumer.28.auto-dldo4   0                                 0mA     0mV     0mV
+    axp8191-dldo5                 0    1      0 unknown  2800mV     0mA   500mV  3400mV 
+       reg-virt-consumer.29.auto-dldo5   0                                 0mA     0mV     0mV
+    axp8191-dldo6                 1    2      0 unknown  2500mV     0mA   500mV  3400mV 
+       4520000.ufs-vcc            0                                 0mA     0mV     0mV
+       reg-virt-consumer.30.auto-dldo6   0                                 0mA     0mV     0mV
+    axp8191-eldo1                 1    1      0 unknown  1075mV     0mA   500mV  1500mV 
+       reg-virt-consumer.31.auto-eldo1   0                                 0mA     0mV     0mV
+    axp8191-eldo2                 1    1      0 unknown   800mV     0mA   500mV  1500mV 
+       reg-virt-consumer.32.auto-eldo2   0                                 0mA     0mV     0mV
+    axp8191-eldo3                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.33.auto-eldo3   0                                 0mA     0mV     0mV
+    axp8191-eldo4                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.34.auto-eldo4   0                                 0mA     0mV     0mV
+    axp8191-eldo5                 0    1      0 unknown  1200mV     0mA   500mV  1500mV 
+       reg-virt-consumer.35.auto-eldo5   0                                 0mA     0mV     0mV
+    axp8191-eldo6                 1    1      0 unknown   800mV     0mA   500mV  1500mV 
+       reg-virt-consumer.36.auto-eldo6   0                                 0mA     0mV     0mV
+    axp8191-rtcldo                1    1      0 unknown  1800mV     0mA  1800mV  1800mV 
+       reg-virt-consumer.37.auto-rtcldo   0                                 0mA     0mV     0mV
+ vdd_sys                          1    1      0 unknown   900mV     0mA   900mV   900mV 
+    a020000.dmcfreq-vddcore       0                                 0mA     0mV     0mV
+ usb0-vbus                        2    2      0 unknown  5000mV     0mA  5000mV  5000mV 
+    4200400.ohci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-drvvbus   1                                 0mA     0mV     0mV
+ usb1-vbus                        1    1      0 unknown  5000mV     0mA  5000mV  5000mV 
+    12.usbc2-drvvbus              1                                 0mA     0mV     0mV
+ wifi_power_en                    1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+ wifi_chip_en                     1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+ eeprom_wp                        1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+
+gpiochip0: GPIOs 0-351, parent: platform/2000000.pinctrl, 2000000.pinctrl:
+ gpio-0   (                    )
+ gpio-1   (                    )
+ gpio-2   (                    )
+ gpio-3   (                    )
+ gpio-4   (                    )
+ gpio-5   (                    )
+ gpio-6   (                    )
+ gpio-7   (                    )
+ gpio-8   (                    )
+ gpio-9   (                    )
+ gpio-10  (                    )
+ gpio-11  (                    )
+ gpio-12  (                    )
+ gpio-13  (                    )
+ gpio-14  (                    )
+ gpio-15  (                    )
+ gpio-16  (                    )
+ gpio-17  (                    )
+ gpio-18  (                    )
+ gpio-19  (                    )
+ gpio-20  (                    )
+ gpio-21  (                    )
+ gpio-22  (                    )
+ gpio-23  (                    )
+ gpio-24  (                    )
+ gpio-25  (                    )
+ gpio-26  (                    )
+ gpio-27  (                    )
+ gpio-28  (                    )
+ gpio-29  (                    )
+ gpio-30  (                    )
+ gpio-31  (                    )
+ gpio-32  (PIN_7               )
+ gpio-33  (PIN_11              )
+ gpio-34  (                    )
+ gpio-35  (                    )
+ gpio-36  (                    )
+ gpio-37  (                    )
+ gpio-38  (                    )
+ gpio-39  (                    )
+ gpio-40  (                    )
+ gpio-41  (PIN_8               )
+ gpio-42  (PIN_10              )
+ gpio-43  (                    )
+ gpio-44  (                    )
+ gpio-45  (                    )
+ gpio-46  (                    )
+ gpio-47  (                    )
+ gpio-48  (                    )
+ gpio-49  (                    )
+ gpio-50  (                    )
+ gpio-51  (                    )
+ gpio-52  (                    )
+ gpio-53  (                    )
+ gpio-54  (                    )
+ gpio-55  (                    )
+ gpio-56  (                    )
+ gpio-57  (                    )
+ gpio-58  (                    )
+ gpio-59  (                    )
+ gpio-60  (                    )
+ gpio-61  (                    )
+ gpio-62  (                    )
+ gpio-63  (                    )
+ gpio-64  (                    )
+ gpio-65  (                    )
+ gpio-66  (                    )
+ gpio-67  (                    )
+ gpio-68  (                    )
+ gpio-69  (                    )
+ gpio-70  (                    )
+ gpio-71  (                    |eeprom-wp           ) out hi 
+ gpio-72  (                    )
+ gpio-73  (                    )
+ gpio-74  (                    )
+ gpio-75  (                    )
+ gpio-76  (                    )
+ gpio-77  (                    )
+ gpio-78  (                    )
+ gpio-79  (                    )
+ gpio-80  (                    )
+ gpio-81  (                    )
+ gpio-82  (                    )
+ gpio-83  (                    )
+ gpio-84  (                    )
+ gpio-85  (                    )
+ gpio-86  (                    )
+ gpio-87  (                    )
+ gpio-88  (                    )
+ gpio-89  (                    )
+ gpio-90  (                    )
+ gpio-91  (                    )
+ gpio-92  (                    )
+ gpio-93  (                    )
+ gpio-94  (                    )
+ gpio-95  (                    )
+ gpio-96  (                    )
+ gpio-97  (                    )
+ gpio-98  (                    )
+ gpio-99  (                    )
+ gpio-100 (                    )
+ gpio-101 (                    )
+ gpio-102 (                    )
+ gpio-103 (                    )
+ gpio-104 (                    )
+ gpio-105 (                    )
+ gpio-106 (PIN_24              )
+ gpio-107 (PIN_23              )
+ gpio-108 (PIN_19              )
+ gpio-109 (PIN_21              )
+ gpio-110 (PIN_26              )
+ gpio-111 (                    )
+ gpio-112 (PIN_28              )
+ gpio-113 (PIN_27              )
+ gpio-114 (                    )
+ gpio-115 (                    )
+ gpio-116 (PIN_32              )
+ gpio-117 (                    )
+ gpio-118 (                    )
+ gpio-119 (                    )
+ gpio-120 (                    )
+ gpio-121 (                    )
+ gpio-122 (                    )
+ gpio-123 (                    )
+ gpio-124 (                    )
+ gpio-125 (                    )
+ gpio-126 (                    )
+ gpio-127 (                    )
+ gpio-128 (                    )
+ gpio-129 (                    )
+ gpio-130 (                    )
+ gpio-131 (                    )
+ gpio-132 (                    )
+ gpio-133 (                    )
+ gpio-134 (                    )
+ gpio-135 (                    )
+ gpio-136 (                    )
+ gpio-137 (                    )
+ gpio-138 (                    )
+ gpio-139 (                    )
+ gpio-140 (                    |wake                ) out hi 
+ gpio-141 (                    |reset               ) out hi 
+ gpio-142 (                    )
+ gpio-143 (                    )
+ gpio-144 (                    )
+ gpio-145 (                    )
+ gpio-146 (                    )
+ gpio-147 (                    )
+ gpio-148 (                    )
+ gpio-149 (                    )
+ gpio-150 (                    )
+ gpio-151 (                    )
+ gpio-152 (                    )
+ gpio-153 (                    )
+ gpio-154 (                    )
+ gpio-155 (                    )
+ gpio-156 (                    )
+ gpio-157 (                    )
+ gpio-158 (                    )
+ gpio-159 (                    )
+ gpio-160 (                    )
+ gpio-161 (                    )
+ gpio-162 (                    )
+ gpio-163 (                    )
+ gpio-164 (                    )
+ gpio-165 (                    )
+ gpio-166 (                    |cd                  ) in  lo IRQ ACTIVE LOW
+ gpio-167 (                    )
+ gpio-168 (                    )
+ gpio-169 (                    )
+ gpio-170 (                    )
+ gpio-171 (                    )
+ gpio-172 (                    )
+ gpio-173 (                    )
+ gpio-174 (                    )
+ gpio-175 (                    )
+ gpio-176 (                    )
+ gpio-177 (                    )
+ gpio-178 (                    )
+ gpio-179 (                    )
+ gpio-180 (                    )
+ gpio-181 (                    )
+ gpio-182 (                    )
+ gpio-183 (                    )
+ gpio-184 (                    )
+ gpio-185 (                    )
+ gpio-186 (                    )
+ gpio-187 (                    )
+ gpio-188 (                    )
+ gpio-189 (                    )
+ gpio-190 (                    )
+ gpio-191 (                    )
+ gpio-192 (                    )
+ gpio-193 (                    )
+ gpio-194 (                    )
+ gpio-195 (                    )
+ gpio-196 (                    )
+ gpio-197 (                    )
+ gpio-198 (                    )
+ gpio-199 (                    )
+ gpio-200 (                    )
+ gpio-201 (                    )
+ gpio-202 (                    )
+ gpio-203 (                    )
+ gpio-204 (                    )
+ gpio-205 (                    )
+ gpio-206 (                    )
+ gpio-207 (                    )
+ gpio-208 (                    )
+ gpio-209 (                    )
+ gpio-210 (                    )
+ gpio-211 (                    )
+ gpio-212 (                    )
+ gpio-213 (                    )
+ gpio-214 (                    )
+ gpio-215 (                    )
+ gpio-216 (                    )
+ gpio-217 (                    )
+ gpio-218 (                    )
+ gpio-219 (                    )
+ gpio-220 (                    )
+ gpio-221 (                    )
+ gpio-222 (                    )
+ gpio-223 (                    )
+ gpio-224 (                    )
+ gpio-225 (                    )
+ gpio-226 (                    )
+ gpio-227 (                    )
+ gpio-228 (                    )
+ gpio-229 (                    )
+ gpio-230 (                    )
+ gpio-231 (                    )
+ gpio-232 (                    )
+ gpio-233 (                    )
+ gpio-234 (                    )
+ gpio-235 (                    )
+ gpio-236 (                    )
+ gpio-237 (                    )
+ gpio-238 (                    )
+ gpio-239 (                    )
+ gpio-240 (                    |PHY reset           ) out hi ACTIVE LOW
+ gpio-241 (                    )
+ gpio-242 (                    )
+ gpio-243 (                    )
+ gpio-244 (                    )
+ gpio-245 (                    )
+ gpio-246 (                    )
+ gpio-247 (                    )
+ gpio-248 (                    )
+ gpio-249 (                    )
+ gpio-250 (                    )
+ gpio-251 (                    )
+ gpio-252 (                    )
+ gpio-253 (                    )
+ gpio-254 (                    )
+ gpio-255 (                    )
+ gpio-256 (                    )
+ gpio-257 (                    )
+ gpio-258 (                    )
+ gpio-259 (                    )
+ gpio-260 (                    )
+ gpio-261 (                    )
+ gpio-262 (                    )
+ gpio-263 (                    )
+ gpio-264 (                    )
+ gpio-265 (                    )
+ gpio-266 (                    )
+ gpio-267 (                    )
+ gpio-268 (                    )
+ gpio-269 (                    )
+ gpio-270 (                    )
+ gpio-271 (                    )
+ gpio-272 (                    )
+ gpio-273 (                    )
+ gpio-274 (                    )
+ gpio-275 (                    )
+ gpio-276 (                    )
+ gpio-277 (                    )
+ gpio-278 (                    )
+ gpio-279 (                    )
+ gpio-280 (                    )
+ gpio-281 (                    )
+ gpio-282 (                    )
+ gpio-283 (                    )
+ gpio-284 (                    )
+ gpio-285 (                    )
+ gpio-286 (                    )
+ gpio-287 (                    )
+ gpio-288 (                    )
+ gpio-289 (                    )
+ gpio-290 (                    )
+ gpio-291 (                    )
+ gpio-292 (                    )
+ gpio-293 (                    )
+ gpio-294 (                    )
+ gpio-295 (                    )
+ gpio-296 (                    )
+ gpio-297 (                    )
+ gpio-298 (                    )
+ gpio-299 (                    )
+ gpio-300 (                    )
+ gpio-301 (                    )
+ gpio-302 (                    )
+ gpio-303 (                    )
+ gpio-304 (                    )
+ gpio-305 (                    )
+ gpio-306 (                    )
+ gpio-307 (                    )
+ gpio-308 (                    )
+ gpio-309 (                    )
+ gpio-310 (PIN_5               )
+ gpio-311 (PIN_3               )
+ gpio-312 (PIN_16              )
+ gpio-313 (PIN_18              )
+ gpio-314 (                    |radxa:green:power   ) out lo ACTIVE LOW
+ gpio-315 (                    |radxa:blue:user     ) out lo 
+ gpio-316 (                    )
+ gpio-317 (                    )
+ gpio-318 (                    )
+ gpio-319 (                    )
+ gpio-320 (PIN_12              )
+ gpio-321 (PIN_36              )
+ gpio-322 (PIN_35              )
+ gpio-323 (PIN_38              )
+ gpio-324 (PIN_40              )
+ gpio-325 (PIN_29              )
+ gpio-326 (PIN_31              )
+ gpio-327 (PIN_33              )
+ gpio-328 (PIN_37              )
+ gpio-329 (                    )
+ gpio-330 (                    )
+ gpio-331 (                    )
+ gpio-332 (                    )
+ gpio-333 (                    )
+ gpio-334 (                    )
+ gpio-335 (                    )
+ gpio-336 (                    )
+ gpio-337 (                    )
+ gpio-338 (                    )
+ gpio-339 (                    )
+ gpio-340 (                    )
+ gpio-341 (                    )
+ gpio-342 (                    )
+ gpio-343 (                    )
+ gpio-344 (                    )
+ gpio-345 (                    )
+ gpio-346 (                    )
+ gpio-347 (                    )
+ gpio-348 (                    )
+ gpio-349 (                    )
+ gpio-350 (                    )
+ gpio-351 (                    )
+
+gpiochip1: GPIOs 352-415, parent: platform/7025000.pinctrl, 7025000.pinctrl:
+ gpio-352 (                    )
+ gpio-353 (                    )
+ gpio-354 (                    |usb0-vbus           ) out hi 
+ gpio-355 (                    )
+ gpio-356 (                    )
+ gpio-357 (                    )
+ gpio-358 (PIN_13              )
+ gpio-359 (PIN_15              )
+ gpio-360 (                    )
+ gpio-361 (                    )
+ gpio-362 (PIN_22              )
+ gpio-363 (                    )
+ gpio-364 (                    )
+ gpio-365 (                    )
+ gpio-366 (                    )
+ gpio-367 (                    )
+ gpio-368 (                    )
+ gpio-369 (                    )
+ gpio-370 (                    )
+ gpio-371 (                    )
+ gpio-372 (                    )
+ gpio-373 (                    )
+ gpio-374 (                    )
+ gpio-375 (                    )
+ gpio-376 (                    )
+ gpio-377 (                    )
+ gpio-378 (                    )
+ gpio-379 (                    )
+ gpio-380 (                    )
+ gpio-381 (                    )
+ gpio-382 (                    )
+ gpio-383 (                    )
+ gpio-384 (                    |wifi_power_en       ) out hi 
+ gpio-385 (                    |wifi_chip_en        ) out hi 
+ gpio-386 (                    )
+ gpio-387 (                    )
+ gpio-388 (                    )
+ gpio-389 (                    |usb1-vbus           ) out hi 
+ gpio-390 (                    )
+ gpio-391 (                    )
+ gpio-392 (                    )
+ gpio-393 (                    )
+ gpio-394 (                    )
+ gpio-395 (                    )
+ gpio-396 (                    )
+ gpio-397 (                    )
+ gpio-398 (                    )
+ gpio-399 (                    )
+ gpio-400 (                    )
+ gpio-401 (                    )
+ gpio-402 (                    )
+ gpio-403 (                    )
+ gpio-404 (                    )
+ gpio-405 (                    )
+ gpio-406 (                    )
+ gpio-407 (                    )
+ gpio-408 (                    )
+ gpio-409 (                    )
+ gpio-410 (                    )
+ gpio-411 (                    )
+ gpio-412 (                    )
+ gpio-413 (                    )
+ gpio-414 (                    )
+ gpio-415 (                    )
+
+NAME        MAJ:MIN RM  SIZE RO TYPE MOUNTPOINT
+mtdblock0    31:0    0    8M  0 disk 
+mmcblk0     179:0    0 29.1G  0 disk 
+├─mmcblk0p1 179:1    0   16M  0 part /config
+├─mmcblk0p2 179:2    0  300M  0 part /boot/efi
+└─mmcblk0p3 179:3    0 28.8G  0 part /
+zram0       254:0    0  1.9G  0 disk [SWAP]
+00:00.0 PCI bridge: Device 1f6d:abcd (rev 01)
+Bus 004 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 003 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 001 Device 004: ID a69c:8d81 AICSemi AIC 8800D80
+Bus 001 Device 002: ID 1a40:0101 Terminus Technology Inc. Hub
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+sit0@NONE        DOWN           0.0.0.0 <NOARP> 
+eth0             UP             08:51:49:dc:36:ac <BROADCAST,MULTICAST,UP,LOWER_UP> 
+wlan0            DORMANT        9c:04:b6:84:3d:23 <NO-CARRIER,BROADCAST,MULTICAST,UP,LOWER_UP> 
+
+0-0050
+0-0051
+0-0052
+0-0053
+0-0054
+0-0055
+0-0056
+0-0057
+13-0036
+14-0051
+15-001a
+i2c-0
+i2c-13
+i2c-14
+i2c-15
+i2c-20
+30008 29264 29264 30008 28024 27094 27838 30001
