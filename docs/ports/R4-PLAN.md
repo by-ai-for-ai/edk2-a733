@@ -10,7 +10,7 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
       the DTB. Unknown or empty product = stop with a message, never a default DTB. Test the refuse path in QEMU, the
       match path on both boards. GRUB must use the device it was loaded from (no fs-uuid search: an r3 disk with the same
       UUID could supply a grub.cfg that hardcodes another board's DTB).
-- [ ] **Build from the image builder, never from today's cards.** Those carry the WiFi key, set passwords, an SSH key and
+- [x] **Build from the image builder, never from today's cards.** DONE 2026-12-06: scripts/image/build-ubuntu-image.sh (x86-64 + qemu-user-static) built ubuntu-26.04-a733-edk2-xfce.img; scripts/image/secrets-gate.sh PASS (Wi-Fi keys, board passwords, SSH keys: 0 in raw image and files; no host keys/authorized_keys/saved logins/machine-id; positive control found). Booted from fresh cards on the Zero 3W (Wi-Fi via the card maker's vendor-firmware copy, BT UP, no failed units) and the A7A (Ethernet, GPU powervr + NPU etnaviv bound, no failed units); GRUB picked each board's DTB by SMBIOS name. Those carry the WiFi key, set passwords, an SSH key and
       host keys. Release gate: count matches of the WiFi key / password / SSH key in every final image (must be 0).
 - [x] **Audit every a733-* script, service and rule for Orange Pi 4 Pro assumptions** (2026-12-06: board-init gated; a733-config refuses non-4-Pro by name; UART Bluetooth gated to 4 Pro/Zero 3W; ethernet-leds acts only on DT LED nodes; bt-reset/bt-addr generic; wifi-firmware = harmless download on the A7A - A7A USB WiFi still TODO) (board-init was found by accident):
       a733-config (writes mtd0 - the A7A has an 8 MB mtd0 with a different layout), a733-bluetooth (ttyS1, SDIO AIC8800;
@@ -28,7 +28,12 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
 
 ## Not blocking
 
-- DRAM wrap check only detects a wrap at 4 GB; probe +8 GB before claiming 8/16 GB support.
+- DONE 2026-12-06: DRAM check is now a 64 MB grid over every power-of-two window from a 1 GB boot window (1-16 GB boards); fixes a probe race that missed the A7A's 6 GB misreport on ~1 warm boot in 3 and hung the kernel. A7A 10/10 warm reboots + Zero 3W keep-path verified. 8/16 GB and a real 6 GB board (Zero 4 ordered) still untested on hardware.
+- Card maker copies the Zero 3W Wi-Fi/BT firmware from the user's own vendor image to \\aic8800d80 on the ESP (the Zero 3W has no Ethernet to download it). Re-download the Radxa image for the A7A card-maker path (backup of the vendor card: /mnt/hdd-raid/vendor-card-backups).
+- A7A loads the SDIO aic8800 driver at boot for nothing (its Wi-Fi is USB): ~2 s; gate modules-load by board.
+- NPU benchmark not re-run on the r4 image itself (same sha-verified libteflon/etnaviv as the 08:10 board test).
+
+- (superseded, see DRAM grid above)
 - Zero 3W tree includes the 4 Pro file: make the GPIO-consumer diff a build.sh check against a per-board allowlist.
 - A7A boot is slow (Xorg at ~79 s vs ~15 s on the Zero 3W): find the probe that times out (eMMC slot? UFS? audio I2C 0x1a).
 - A7A Ethernet MAC is random each boot: derive a stable one (Radxa passes a SID-based mac_addr from U-Boot).

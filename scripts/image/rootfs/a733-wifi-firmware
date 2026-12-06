@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetch the AIC8800 (WiFi + Bluetooth) firmware and Orange Pi's Bluetooth attach
-# tool (hciattach_opi, GPL-2.0, built by Orange Pi) for the Orange Pi 4 Pro.
+# tool (hciattach_opi, GPL-2.0, built by Orange Pi) for the Orange Pi 4 Pro and Orange Pi Zero 3W.
 #
 # The firmware's redistribution licence is unresolved upstream, so this image does
 # not include it. Instead it is downloaded here, once, from Orange Pi's own public
@@ -47,8 +47,8 @@ if [ -d $OFFLINE ] && (cd $OFFLINE && echo "$SUMS" | sha256sum -c --quiet 2>/dev
   mkdir -p $DST && install -m 644 $(echo "$SUMS" | awk -v d=$OFFLINE '{print d"/"$2}') $DST/ 2>/dev/null
   (cd $DST && echo "$SUMS" | sha256sum -c --quiet) && get_hciattach $OFFLINE && {
     echo "a733-wifi-firmware: installed AIC8800 firmware from $OFFLINE"
-    modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
-    modprobe aic8800_fdrv; modprobe aic8800_btlpm
+    modprobe -r aic8800_fdrv aic8800_bsp 2>/dev/null
+    modprobe aic8800_fdrv
     systemctl restart a733-bluetooth.service 2>/dev/null || true
     exit 0; }
 fi
@@ -65,7 +65,7 @@ done
 mkdir -p $DST && install -m 644 $(echo "$SUMS" | awk -v d=$T '{print d"/"$2}') $DST/
 get_hciattach || { echo "a733-wifi-firmware: hciattach download failed, will retry next boot"; exit 1; }
 echo "a733-wifi-firmware: installed AIC8800 firmware + hciattach_opi from Orange Pi ($COMMIT)"
-modprobe -r aic8800_btlpm aic8800_fdrv aic8800_bsp 2>/dev/null
-modprobe aic8800_fdrv; modprobe aic8800_btlpm
+modprobe -r aic8800_fdrv aic8800_bsp 2>/dev/null
+modprobe aic8800_fdrv
 systemctl restart a733-bluetooth.service 2>/dev/null || true
 exit 0

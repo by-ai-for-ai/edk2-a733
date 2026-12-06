@@ -115,7 +115,7 @@ chroot $R bash -euxc "
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
-  apt-get install -y whiptail python3 curl mesa-utils   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
+  apt-get install -y whiptail python3 curl mesa-utils iputils-ping   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
   if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
