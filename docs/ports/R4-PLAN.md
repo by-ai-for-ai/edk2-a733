@@ -1,0 +1,36 @@
+# r4: one Ubuntu image for every A733 board + SD card maker (plan, 2026-12-06)
+
+Goal: one OS image that boots on the Orange Pi 4 Pro, Orange Pi Zero 3W and Radxa Cubie A7A, with GPU and NPU working,
+plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **no vendor binaries in any release.**
+
+## Blocking before release
+
+- [ ] **Universal device tree choice in GRUB.** EDK2 reports the board in SMBIOS (Type 1 product: "Orange Pi 4 Pro"
+      [check the exact v0.6.5 string], "Orange Pi Zero 3W", "Radxa Cubie A7A"). GRUB (`smbios.mod`) reads it and picks
+      the DTB. Unknown or empty product = stop with a message, never a default DTB. Test the refuse path in QEMU, the
+      match path on both boards. GRUB must use the device it was loaded from (no fs-uuid search: an r3 disk with the same
+      UUID could supply a grub.cfg that hardcodes another board's DTB).
+- [ ] **Build from the image builder, never from today's cards.** Those carry the WiFi key, set passwords, an SSH key and
+      host keys. Release gate: count matches of the WiFi key / password / SSH key in every final image (must be 0).
+- [ ] **Audit every a733-* script, service and rule for Orange Pi 4 Pro assumptions** (board-init was found by accident):
+      a733-config (writes mtd0 - the A7A has an 8 MB mtd0 with a different layout), a733-bluetooth (ttyS1, SDIO AIC8800;
+      the A7A's is USB), a733-ethernet-leds (YT8531), a733-wifi-firmware (SDIO 8800d80 only), a733-bt-addr, a733-bt-reset.
+      Gate each on the DT compatible or make it board-aware.
+- [ ] **The 4 Pro cannot be tested** (bench unit dead). Either keep r3 as the 4 Pro image, or say "not booted on a 4 Pro"
+      in the r4 notes. No 4 Pro firmware release from `multiboard`.
+- [ ] **Source-built artifacts only:** etnaviv.ko from linux-a733 patch 0026 (NPU hwdb), kernel + all three DTBs from
+      build.sh, libteflon.so from Mesa main 3978c34 + linux-a733/mesa/npu 0001-0017. Re-run MobileNetV1, SSD and MobileDet
+      on both boards against those builds (today's numbers came from the 4 Pro backup binaries).
+- [ ] **Card maker** (Zero 3W, A7A): takes the user's own official vendor image (pinned SHA-256 per board/version),
+      finds boot0 and the boot_package by magic scan, A7A: the SD/eMMC boot0 (sector 256), not the UFS copy (2064);
+      mkpackage Gate A (vendor package rebuilt byte-exact) + Gate B; MBR layout with ESP at sector 65536; refuses
+      non-removable targets; reads back and compares.
+
+## Not blocking
+
+- DRAM wrap check only detects a wrap at 4 GB; probe +8 GB before claiming 8/16 GB support.
+- Zero 3W tree includes the 4 Pro file: make the GPIO-consumer diff a build.sh check against a per-board allowlist.
+- A7A boot is slow (Xorg at ~79 s vs ~15 s on the Zero 3W): find the probe that times out (eMMC slot? UFS? audio I2C 0x1a).
+- A7A Ethernet MAC is random each boot: derive a stable one (Radxa passes a SID-based mac_addr from U-Boot).
+- A7A WiFi/BT: AIC8800 USB variant needs the USB driver. Zero 3W: USB-C data role switch; DP in the firmware (GOP).
+- Per-board GPU/NPU clocks: check clk_summary (gpu0, npu) against the rail voltage on every new board.
