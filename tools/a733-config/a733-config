@@ -41,6 +41,10 @@ set -- "${ARGS[@]+"${ARGS[@]}"}"
 die() { echo "a733-config: $*" >&2; exit 1; }
 need_root() { [ "$(id -u)" = 0 ] || die "run as root (sudo a733-config $*)"; }
 need_mtd() {
+  # This tool knows one flash layout: the Orange Pi 4 Pro's 16 MB SPI-NOR with Orange Pi's boot0 at 0. Say so by board,
+  # not only by flash size (the Radxa Cubie A7A has an 8 MB SPI-NOR with a different layout; the Zero 3W has none).
+  tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -qx 'xunlong,orangepi-4-pro' ||
+    die "this board is not an Orange Pi 4 Pro ($(tr -d '\0' < /proc/device-tree/model 2>/dev/null)); a733-config only manages the 4 Pro's SPI flash"
   read -r _ size es _ < <(grep '^mtd0:' /proc/mtd) || true
   [ "${size:-}" = 01000000 ] && { [ "$es" = 00010000 ] || [ "$es" = 00001000 ]; } ||
     die "no 16 MB SPI-NOR at mtd0. On Linux 6.18 you need linux-a733 v0.1.1 or later (SPI enabled)."

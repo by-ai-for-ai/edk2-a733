@@ -1,5 +1,7 @@
 [Unit]
-Description=Orange Pi 4 Pro Bluetooth (AIC8800 on ttyS1)
+Description=AIC8800 Bluetooth on ttyS1 (Orange Pi 4 Pro, Orange Pi Zero 3W)
+# Only boards whose AIC8800 Bluetooth is on UART1 (PG6-PG9). The Radxa Cubie A7A's AIC8800 is a USB device.
+ConditionPathExists=/proc/device-tree/compatible
 After=a733-board-init.service systemd-modules-load.service
 Before=bluetooth.service
 Wants=bluetooth.service
@@ -8,6 +10,7 @@ StartLimitBurst=4
 
 [Service]
 Type=simple
+ExecCondition=/bin/sh -c "tr '\\0' '\\n' < /proc/device-tree/compatible | grep -qx -e xunlong,orangepi-4-pro -e xunlong,orangepi-zero3w"
 # Start the controller from a clean state (power-cycle through its reset line on 6.18; wake it on 5.15).
 ExecStartPre=/usr/local/sbin/a733-bt-reset
 ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic
