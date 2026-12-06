@@ -186,3 +186,7 @@ Sources (facts only, no code copied):
   MobileNetV1 quant, same top-5 as CPU - Zero 3W 4.8 ms (NPU 492 MHz, DRAM 2400), A7A 6.7 ms at 492 MHz (5.2 at 840),
   CPU 4 threads 26-28 ms. A7A NPU held at 492 MHz (linux-a733 dts/sun60i-a733-cubie-a7a-bya.dts): 840 MHz would be
   under-volted at 800 mV in some bins. Kit: /mnt/hdd-raid/npu-kit. Images r4 must ship the NPU etnaviv.ko + libteflon.
+- NPU object detection (scripts/npu-detect-bench.py, Coral test_data COCO models, grace_hopper, 20 runs, median/min):
+  Zero 3W: SSD MobileNet v2 CPU 36.9 / NPU 24.3 (16.5) ms; SSDLite MobileDet CPU 67.1 / NPU 20.0 (16.9) ms.
+  A7A (NPU 492 MHz): SSD CPU 37.5 / NPU 28.4 (18.7) ms; MobileDet CPU 67.5 / NPU 24.6 (18.3) ms.
+  Detections = CPU (SSD: person 0.805 + tie 0.766, boxes within 0.002; MobileDet: same 4 objects, scores within ~0.02).
