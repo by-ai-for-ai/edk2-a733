@@ -125,6 +125,69 @@ A733DramSizeFromBoot0 (
   return (UINT64)Mb << 20;
 }
 
+//
+// Is the DRAM boot0 reported above the boot window real, or does the physical
+// map wrap? Radxa's boot0 on a 4 GB Cubie A7A (V0.601) reports 6144 MB, and the
+// "extra" 2 GB is the first 2 GB again: 0x140000000 reads and writes 0x40000000
+// (proven under Linux with mem=4G + /dev/mem, 2026-12-06). Handing that to the
+// OS makes it overwrite itself.
+//
+// Test: one word LoAddr inside the window and the word exactly one window
+// (4 GB) above it. Write different values to both; if the high write lands on
+// the low word, the memory wraps and only the window is real. Both words are
+// saved and restored. Runs before InitMmu: MMU and data cache are off, so every
+// access goes straight to DRAM (no cache aliasing) and only this core runs.
+// LoAddr = base + 512 MB (0x60000000): nothing lives there this early (FD at
+// 0x41000000, TF-A 0x48000000, boot0 header 0x4A000000, PrePi stack and HOBs at
+// the top of the window). With the MMU already on we cannot test safely, so the
+// window size is used.
+//
+STATIC
+BOOLEAN
+A733DramAboveWindowIsReal (
+  IN UINT64  Dram
+  )
+{
+  UINT64            Window = PcdGet64 (PcdSystemMemorySize);
+  UINTN             LoAddr = (UINTN)(PcdGet64 (PcdSystemMemoryBase) + SIZE_512MB);
+  UINTN             HiAddr = LoAddr + (UINTN)Window;
+  volatile UINT32   *Lo;
+  volatile UINT32   *Hi;
+  UINT32            SavedLo;
+  UINT32            SavedHi;
+  BOOLEAN           Wraps;
+
+  if (ArmMmuEnabled ()) {
+    DEBUG ((DEBUG_ERROR, "DRAM: MMU already on, cannot test memory above %lu MB - using %lu MB\n",
+            Window >> 20, Window >> 20));
+    return FALSE;
+  }
+  if ((UINT64)HiAddr + sizeof (UINT32) > PcdGet64 (PcdSystemMemoryBase) + Dram) {
+    return FALSE;                 // reported extra RAM too small to hold the probe word: do not trust it
+  }
+
+  Lo      = (volatile UINT32 *)LoAddr;
+  Hi      = (volatile UINT32 *)HiAddr;
+  SavedLo = *Lo;
+  SavedHi = *Hi;
+  *Lo     = 0xA7330F00;
+  ArmDataSynchronizationBarrier ();
+  *Hi     = 0xA7330FFF;
+  ArmDataSynchronizationBarrier ();
+  Wraps   = (*Lo != 0xA7330F00);
+  if (!Wraps) {
+    *Hi = SavedHi;
+  }
+  *Lo = SavedLo;                  // restore last: when the map wraps, Lo and Hi are the same word
+  ArmDataSynchronizationBarrier ();
+
+  if (Wraps) {
+    DEBUG ((DEBUG_ERROR, "DRAM: boot0 reported %lu MB, but 0x%lx is 0x%lx again (map wraps every %lu MB) - "
+            "using %lu MB\n", Dram >> 20, (UINT64)HiAddr, (UINT64)LoAddr, Window >> 20, Window >> 20));
+  }
+  return !Wraps;
+}
+
 VOID
 ArmPlatformGetVirtualMemoryMap (
   OUT ARM_MEMORY_REGION_DESCRIPTOR  **VirtualMemoryMap
@@ -133,9 +196,14 @@ ArmPlatformGetVirtualMemoryMap (
   //
   // Map all the DRAM boot0 found (8/16 GB boards extend past 0x140000000).
   // EDK2 itself stays inside the PcdSystemMemorySize window; the extra RAM
-  // is handed to the OS by MemoryInitPeiLib.
+  // is handed to the OS by MemoryInitPeiLib - but only after checking that
+  // it is real (see A733DramAboveWindowIsReal).
   //
   UINT64  Dram = A733DramSizeFromBoot0 ();
+
+  if ((Dram > PcdGet64 (PcdSystemMemorySize)) && !A733DramAboveWindowIsReal (Dram)) {
+    Dram = PcdGet64 (PcdSystemMemorySize);
+  }
 
   if (Dram > gVirtualMemoryTable[0].Length) {
     gVirtualMemoryTable[0].Length = Dram;

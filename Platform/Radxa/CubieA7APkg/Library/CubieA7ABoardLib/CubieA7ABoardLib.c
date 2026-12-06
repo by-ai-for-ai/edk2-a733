@@ -24,7 +24,7 @@ STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   A733_PIN_NONE,     // PcieWake:  DT wake-gpios  = PE12                       -> A733_PIN_DEF ('E', 12, 1)
   A733_PIN_NONE,     // UsbVbus1:  DT usb1-vbus   = PM5 active-high (R_PIO)    -> A733_PIN_DEF ('M', 5, 1)
   FALSE,             // EnableDc1Sw1: DT gmac0 phy3v3-supply = dc1sw1          -> TRUE after the PMIC dump
-  FALSE,             // HasSpiNor: DT spi0 okay + spi-nor child; confirm /proc/mtd + JEDEC ID
+  FALSE,             // HasSpiNor: 25Q64JW fitted (mtd0 8 MB, photo); kept FALSE until the SD soak
   TRUE               // HasEthernet: gmac0 RGMII
 };
 
