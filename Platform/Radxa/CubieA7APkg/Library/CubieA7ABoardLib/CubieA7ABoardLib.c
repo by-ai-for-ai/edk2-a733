@@ -22,7 +22,9 @@ STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   A733_PIN_NONE,     // PciePerst: DT reset-gpios = PE13 (same notation as the
                      //            Orange Pi's PD22, asserted = low)           -> A733_PIN_DEF ('E', 13, 0)
   A733_PIN_NONE,     // PcieWake:  DT wake-gpios  = PE12                       -> A733_PIN_DEF ('E', 12, 1)
-  A733_PIN_NONE,     // UsbVbus1:  DT usb1-vbus   = PM5 active-high (R_PIO)    -> A733_PIN_DEF ('M', 5, 1)
+  A733_PIN_DEF ('M', 5, 1),  // UsbVbus1: usb1-vbus PM5 active-high - live under Radxa 5.15: gpio-389 out hi
+  A733_PIN_DEF ('L', 2, 1),  // UsbVbus0: usb0-vbus PL2 active-high - live: gpio-354 out hi. Host-only USB-A ports;
+                             //           without these the ports are unpowered under EDK2 (no keyboard, 2026-12-06)
   FALSE,             // EnableDc1Sw1: DT gmac0 phy3v3-supply = dc1sw1          -> TRUE after the PMIC dump
   FALSE,             // HasSpiNor: 25Q64JW fitted (mtd0 8 MB, photo); kept FALSE until the SD soak
   TRUE               // HasEthernet: gmac0 RGMII

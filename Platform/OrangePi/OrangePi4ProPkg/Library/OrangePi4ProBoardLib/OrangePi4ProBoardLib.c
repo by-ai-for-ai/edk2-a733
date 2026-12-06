@@ -22,6 +22,7 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   A733_PIN_DEF ('D', 22, 0),       // PciePerst: PERST# asserted = low
   A733_PIN_DEF ('D', 21, 1),       // PcieWake: driven high as output (as before)
   A733_PIN_DEF ('B', 7, 0),        // UsbVbus1: active-low
+  A733_PIN_NONE,                   // UsbVbus0: none
   TRUE,                            // EnableDc1Sw1: YT8531 Ethernet PHY 3.3 V
   TRUE,                            // HasSpiNor: 16 MB XMC
   TRUE                             // HasEthernet

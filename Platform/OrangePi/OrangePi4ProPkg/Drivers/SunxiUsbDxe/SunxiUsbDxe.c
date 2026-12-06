@@ -669,6 +669,10 @@ SunxiUsbPhyInit (
     DEBUG ((DEBUG_ERROR, "  VBUS1 (%a: P%c%u -> %u): %r\n", Board->Name,
       Board->UsbVbus1.Bank ? Board->UsbVbus1.Bank : '-', Board->UsbVbus1.Num,
       Board->UsbVbus1.Level, VbusStatus));
+    VbusStatus = A733GpioSetOutput (&Board->UsbVbus0, Board->UsbVbus0.Level);
+    DEBUG ((DEBUG_ERROR, "  VBUS0 (%a: P%c%u -> %u): %r\n", Board->Name,
+      Board->UsbVbus0.Bank ? Board->UsbVbus0.Bank : '-', Board->UsbVbus0.Num,
+      Board->UsbVbus0.Level, VbusStatus));
   }
 
   MicroSecondDelay (5000);       // wait for VBUS rise + device debounce

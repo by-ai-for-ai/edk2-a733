@@ -27,7 +27,9 @@ typedef struct {
   A733_PIN     PcieWake;        ///< WAKE#: driven to Level as an output (Orange Pi 4 Pro behaviour)
 
   // USB (SunxiUsbDxe)
-  A733_PIN     UsbVbus1;        ///< VBUS enable for EHCI1/OHCI1
+  A733_PIN     UsbVbus1;        ///< VBUS enable for EHCI1/OHCI1 (Orange Pi 4 Pro PB7; Cubie A7A usb1-vbus PM5)
+  A733_PIN     UsbVbus0;        ///< second host VBUS switch (Cubie A7A usb0-vbus PL2). Never a dual-role USB-C
+                                ///< port: there VBUS belongs to the Type-C controller (Zero 3W PL8 stays NONE)
 
   // PMIC (SunxiPmicDxe): only single switches, never voltages.
   BOOLEAN      EnableDc1Sw1;    ///< DC1SW1 feeds the Ethernet PHY 3.3 V on boards with Ethernet
