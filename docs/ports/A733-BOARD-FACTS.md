@@ -178,3 +178,11 @@ Sources (facts only, no code copied):
   HDMI connected, USB keyboard on OHCI, SPI-NOR mtd0 8 MB, fan pwm-fan, 25-30 C.
   Gaps: WiFi/BT AIC8800 is the USB variant (a69c:8d80 before fw load) - our kernel ships only the SDIO driver; image
   Bluetooth service is 4 Pro-specific (ttyS1); Ethernet MAC is random (Radxa U-Boot passes a SID-based mac_addr).
+- **2026-12-06 GPU + NPU on both new boards.** GPU: both desktops run on PowerVR via the r3 image's Mesa (Xorg glamor on
+  OpenGL 3.2, powervr fw rogue_36.56.104.183 loaded). NPU: kernel binds GC9000 rev 9202 on both; firmware already hands the
+  NPU its SRAM (SYS_CFG 0x03000008 = 0 on both). The r3 image's etnaviv.ko is the pre-NPU build; the 4 Pro's NPU etnaviv.ko
+  (sha 469f1002, from the NVMe backup) is for the identical kernel build (gpu-sched/powervr/drm_exec .ko byte-identical) and
+  works on both. libteflon.so (Mesa main 3978c34 + linux-a733/mesa/npu 0001-0017, from the backup) + ai_edge_litert venv:
+  MobileNetV1 quant, same top-5 as CPU - Zero 3W 4.8 ms (NPU 492 MHz, DRAM 2400), A7A 6.7 ms at 492 MHz (5.2 at 840),
+  CPU 4 threads 26-28 ms. A7A NPU held at 492 MHz (linux-a733 dts/sun60i-a733-cubie-a7a-bya.dts): 840 MHz would be
+  under-volted at 800 mV in some bins. Kit: /mnt/hdd-raid/npu-kit. Images r4 must ship the NPU etnaviv.ko + libteflon.
