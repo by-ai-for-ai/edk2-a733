@@ -30,6 +30,7 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/FirmwareVolume2.h>
 #include <Protocol/GraphicsOutput.h>
+#include <Protocol/A733TypecDp.h>
 #include <Guid/SerialPortLibVendor.h>
 #include <Guid/GlobalVariable.h>
 #include <Guid/EventGroup.h>
@@ -773,6 +774,17 @@ PlatformBootManagerAfterConsole (
   // removable media containing \EFI\BOOT\BOOTAA64.EFI (the UEFI fallback path).
   //
   EfiBootManagerConnectAll ();
+  //
+  // USB-C DisplayPort (boards whose driver provides it, e.g. Orange Pi Zero 3W): now, with every controller bound
+  // (the USB 3 controller shares the Type-C PHY) and before the boot screen, so the screen lands on DP.
+  //
+  {
+    A733_TYPEC_DP_PROTOCOL  *TypecDp;
+
+    if (!EFI_ERROR (gBS->LocateProtocol (&gA733TypecDpProtocolGuid, NULL, (VOID **)&TypecDp))) {
+      DEBUG ((DEBUG_ERROR, "PlatformBds: USB-C DisplayPort: %r\n", TypecDp->Start ()));
+    }
+  }
   //
   // Splash AFTER ConnectAll: only now is the HDMI GraphicsConsole part of
   // ConOut, so the banner (and by-ai-for-ai.com) actually reaches the screen.

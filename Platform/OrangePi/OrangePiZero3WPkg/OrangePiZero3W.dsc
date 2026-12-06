@@ -395,6 +395,7 @@
   #
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPcieDxe/SunxiPcieDxe.inf
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiHdmiDxe/SunxiHdmiDxe.inf
+  Platform/OrangePi/OrangePiZero3WPkg/Drivers/SunxiTypecDpDxe/SunxiTypecDpDxe.inf
   MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
 
   #

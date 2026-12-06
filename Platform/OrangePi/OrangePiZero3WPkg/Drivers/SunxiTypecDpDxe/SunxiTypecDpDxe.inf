@@ -1,0 +1,36 @@
+## @file
+#  SunxiTypecDpDxe - firmware screens on a USB-C DisplayPort screen (Orange Pi Zero 3W).
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = SunxiTypecDpDxe
+  FILE_GUID      = 6f0d3c1a-4b2e-4a7f-9d61-a7330d000002
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = SunxiTypecDpEntryPoint
+
+[Sources]
+  SunxiTypecDpDxe.c
+  DpPhyTables.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gA733TypecDpProtocolGuid
+
+[Depex]
+  TRUE

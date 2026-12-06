@@ -41,6 +41,7 @@
   gEfiEndOfDxeEventGroupGuid
 
 [Protocols]
+  gA733TypecDpProtocolGuid
   gEfiSimpleTextInputExProtocolGuid
   gEfiBlockIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
