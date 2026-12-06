@@ -128,7 +128,7 @@
 
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   INF  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
-  INF  MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   INF  Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf

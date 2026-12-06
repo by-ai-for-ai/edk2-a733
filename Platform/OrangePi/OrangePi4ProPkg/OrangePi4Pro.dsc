@@ -361,7 +361,7 @@
   #
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
-  MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
+  Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf   # USB 1.1 companions (keyboards on USB2-only ports)
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
