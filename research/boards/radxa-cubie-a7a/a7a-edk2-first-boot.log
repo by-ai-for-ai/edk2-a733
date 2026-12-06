@@ -7449,4 +7449,626 @@ AEDK2: CEntryPoint
 
 [004;002HÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿[005;002H³[005;079H³[006;002H³[006;079H³[007;002H³[007;079H³[008;002H³[008;079H³[009;002H³[009;079H³[010;002H³[010;079H³[011;002H³[011;079H³[012;002H³[012;079H³[013;002H³[013;079H³[014;002H³[014;079H³[015;002H³[015;079H³[016;002H³[016;079H³[017;002H³[017;079H³[018;002HÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ[019;002H[020;002H     Use the ^ and v keys to select which entry is highlighted.          
       Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line.                           [005;080H [0m[30m[47m[005;003H*No Linux yet on this card - Radxa Cubie A7A firmware bring-up              [0m[37m[40m[005;078H[006;003H                                                                            [006;078H[007;003H                                                                            [007;078H[008;003H                                                                            [008;078H[009;003H                                                                            [009;078H[010;003H                                                                            [010;078H[011;003H                                                                            [011;078H[012;003H                                                                            [012;078H[013;003H                                                                            [013;078H[014;003H                                                                            [014;078H[015;003H                                                                            [015;078H[016;003H                                                                            [016;078H[017;003H                                                                            [017;078H[017;080H [005;078H[023;001H                                                                               [024;001H                                                                               [005;078H......
+
+
+[87]HELLO! BOOT0 is starting!
+[90]BOOT0 commit : {9f6fab4f-dirty}
+[104]dram_para_total:0xf
+[106]vaild para:6  select dram para0
+[110][mmc]: mmc driver ver 2024-03-20 10:36
+[120][mmc]: Wrong media type 0x0
+[123][mmc]: ***Try SD card 0***
+[133][mmc]: HSSDR52/SDR25 4 bit
+[136][mmc]: 50000000 Hz
+[138][mmc]: 59638 MB
+[140][mmc]: ***SD/MMC 0 init OK!!!***
+[146]boot param - magic error 
+[149]DRAM BOOT DRIVE INFO: V0.601
+[154]DRAM_VCC set to 560 mv
+[157]DRAM CLK =1800 MHZ
+[159]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[312]Training result is = 7
+[314]DRAM Pstate 1 training, frequency is 1200 Mhz
+[496]Training result is = 7
+[499]DRAM Pstate 2 training, frequency is 800 Mhz
+[846]Training result is = 7
+[849]DRAM Pstate 3 training, frequency is 400 Mhz
+[5862]Training result is = 7
+[5865]DRAM Pstate 0 training, frequency is 1800 Mhz
+[5874]Actual DRAM SIZE =6144 M
+[5877]DRAM SIZE =6144 MBytes, para1 = a10a, para2 = 18001001, dram_tpr13 = 10065
+[5891]DRAM simple test OK.
+[5897]error:bad magic.
+[6060]error: dtb not found for scp
+[6063]mmc not para
+[6065]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 64bit detected
+NOTICE:  BL31: v2.5(debug):5fc237a6a
+NOTICE:  BL31: Built : 09:05:28, Feb 26 2025
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+
+EDK2-STUB: copying FD to 0x41000000
+JNOTICE:  [SCP] :wait arisc ready....
+NOTICE:  [SCP] :arisc version: [d463b9da43dc50320f21ba51c6c51afe2db20d83]
+NOTICE:  [SCP] :arisc startup ready
+NOTICE:  [SCP] :arisc startup notify message feedback
+NOTICE:  [SCP] :sunxi-arisc driver is starting
+AEDK2: CEntryPoint
+EDK2: PrePiMain enteredEDK2: ArchInitialize done
+EDK2: HobConstructor done
+EDK2: InvalidateDataCacheRange done
+EDK2: ProcessLibraryConstructorList done
+DRAM: boot0 reported 6144 MB, but 0x160000000 is 0x60000000 again (map wraps every 4096 MB) - using 4096 MB
+DRAM: boot0 measured 4096 MB, firmware window 4096 MB
+MMU1MMU2EDK2: MemoryPeim done
+UEFI firmware (version v0.6.5 built at 11:24:36 on Dec  6 2026)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+SunxiUsbDxe: entry
+  ENTRY PHY @0x06B00000 +0x10=0x00000000 +0x18=0x00000000 +0x1A00(CCU)=0x00000008
+SunxiUsbDxe: PD on begin
+  R_CCU+0x01AC (r_ppu) was 0x00000001
+  PCK600 USB2 status was 0x00000008
+  PCK600 USB2 already on
+SunxiUsbDxe: PD on done
+SunxiUsbDxe: CCU init begin
+  CCU+0x05C0 (AHB gate) was 0x110103FF
+  CCU+0x05E0 (mbus gate0) was 0xF1055803
+  CCU+0x05E4 (mbus gate1) was 0x00000004
+  CCU+0x05A4 (msi_lite2) was 0x00030001
+  CCU+0x05A4 (msi_lite2) now 0x00030001
+  CCU+0x1A00 (res_dcap/phy mclk) was 0x00000008
+  CCU+0x1300 (usb0_clk/phy_rst) was 0x00000000
+  CCU+0x1304 (usb0 gate+rst) was 0x00000000
+  CCU+0x1308 (usb1_clk/phy_rst) was 0x00000000
+  CCU+0x130C (usb1 gate+rst) was 0x00000000
+  CCU+0x1340 (usb_ref) was 0x80000000
+  CCU+0x1348 (usb2_u2_ref) was 0x00000000
+    after = 0x80000000
+  CCU+0x1350 (usb2_suspend) was 0x00000000
+    after = 0x81000000
+  CCU+0x1354 (usb2_mf/bus) was 0x00000000
+    after = 0x80000000
+  CCU+0x135C (usb2_rst) was 0x00000000
+    after = 0x00010000
+  CCU+0x13C0 (serdes_phy_cfg) was 0x00000000
+  CCU+0x13C0 now 0x80000000
+  CCU+0x13C4 (serdes_rst) was 0x00000000
+  CCU+0x13C4 now 0x00010000
+  SERDES+0x0008 (usb3p1_bgr) was 0x00000000
+  SERDES+0x0008 now 0x00030000
+SunxiUsbDxe: CCU init done
+SunxiUsbDxe: PHY init begin
+  SYSCFG+0x160 (rescal) was 0x00C80103
+  SYSCFG+0x164 (res0)   was 0xC8C8C8C8
+  SYSCFG+0x160 now 0x00C80112  +0x164 now 0xC8C8C800
+  SYSCFG+0x160 (rescal) was 0x00C80112
+  SYSCFG+0x164 (res0)   was 0xC8C8C800
+  SYSCFG+0x160 now 0x00C80132  +0x164 now 0xC8C80000
+  OTG+0x420 (phy_cfg) was 0x00000001
+  OTG+0x420 (phy_cfg) now 0x00000000
+  HCI@0x04101000: assert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x808 was 0x00000000
+  HCI@0x04101000 +0x810 was 0x00034818
+  HCI@0x04101000 +0x800 was 0x00000000
+  HCI@0x04101000 +0x818 was 0x063333D4
+  HCI@0x04101000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04101000: deassert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04101000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  HCI@0x04200000: assert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x808 was 0x00000000
+  HCI@0x04200000 +0x810 was 0x00034818
+  HCI@0x04200000 +0x800 was 0x00000000
+  HCI@0x04200000 +0x818 was 0x063333D4
+  HCI@0x04200000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04200000: deassert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04200000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  SYSCFG+0x160 (pre-bit10) = 0x00C80132
+  SYSCFG+0x160 (post-bit10) = 0x00C80532
+  PHY@0x06B00000 PRE  +0x10=0x000E2418 +0x18=0x143333D4 +0x30=0x00000000 +0x38=0x00000000
+  PHY@0x06B00000 POST +0x10=0x000E2430 +0x18=0x143338D6 +0x30=0x00000000 +0x38=0x00000000
+  VBUS1 (Radxa Cubie A7A: PM5 -> 1): Success
+  VBUS0 (Radxa Cubie A7A: PL2 -> 1): Success
+SunxiUsbDxe: PHY init done
+SunxiUsbDxe: EHCI0 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI0 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI0 PORTSC0=0x00003000
+SunxiUsbDxe: EHCI1 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI1 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI1 PORTSC0=0x00003000
+USB3: combo-phy0 PMA READY: STUS0=00000001 CTRL0=00000111 CTRL3=00000011 BGR=00030010
+USB3: GSNPSID=33313130 (expect 3331xxxx)
+USB3: [after init] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: CAPLENGTH=30 HCIVERSION=0120 HCSPARAMS1=02000140 HCCPARAMS1=0118FFC5
+USB3: preflight HCRST ok: USBCMD=00000000 USBSTS=00000011
+USB3: [after HCRST] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: xHCI registered for XhciDxe: Success
+SunxiUsbDxe: EHCI0 register: Success
+SunxiUsbDxe: EHCI1 register: Success
+SunxiUsbDxe: OS hand-off (USB back to reset) armed: Success
+SunxiPmic: found RCCU_TWI0=0x00010001 PL_CFG0=0xFFFFF122
+SunxiPmic: TWI CCR=0x00000029 CNTR=0x00000044 STAT=0x000000F8 LCR=0x0000003A DRV_CTRL=0x00F81000
+SunxiPmic: AXP8191 hand-off 0x10-0x3F: FF 17 17 9E 9E 9E 9E 86 BA C6 C8 00 00 00 00 03 C1 BC E1 08 1C 17 17 17 1C 0D 0D 0D 07 0D 0D 0D 0D 0D 0D 0D 0D 1C 17 1C 17 14 17 0C 1C 1C 1C 0C
+SunxiPmic: Radxa Cubie A7A does not use DC1SW1, nothing written
+SunxiSocHandoff: NPU SRAM to NPU: SRAM_CTRL_REG2 0x00000002 -> 0x00000000
+SunxiMmc: init (SMHC0 @ 0x4020000)
+SunxiMmc: cold init: PF cfg0=00222222 pull=00001555 dat=00000000 pow_mod_sel=0AAAA6AA
+SunxiMmc: controller up, STATUS=00000106 (card present bit8=1)
+SunxiMmc: card ready: SDHC/SDXC, 122138624 blocks (59638 MB), RCA 0001, 4-bit
+SunxiMmc: block-0 read OK â€” MBR sig=0xAA55 (expect 0x55AA), bytes[0..3]=00 00 00 00
+SunxiMmc: self-test 8 MB read: Success, 0 retries
+SunxiMmc: BlockIo installed (handle 139F32A98)
+SunxiPcie: Radxa Cubie A7A has no PERST# in its board table - PCIe left off
+Error: Image at 00139EA0000 start failed: Unsupported
+HDMI: PWSR pd1=8 pd10=8  ccu168c=00070001  top1+20=10100000
+HDMI: TOPPHY lock=1 r00=00000017 r20=E80F5A00 r24=00000080 (live 00000017/E80F5A00/00000080)
+HDMI: SNPS PHY lock=1 PHY_CONF0=2E PHY_STAT0=F3 (b1=HPD, b7:4=RXSENSE)
+HDMI: TCON-TV +90=800001F0 +9c=077F0437 io_tri=00000000/00000000
+HDMI: DE PLL lock=1 pll=FD113100 de=80000000 bgr=00010001 fb=FE000000
+HDMI: DE top+104=00000100 vch0+00=FF008405 +18=FE000000 bld+00=00000101
+HDMI: up - 1920x1080p60, framebuffer FE000000 via DE352 VCH0
+SunxiSimpleFbGop: 1920x1080 @ 0xFE000000 (status=Success)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+[2J[001;001H[=3h[2J[001;001
+PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)
+BOOTCOUNT 1 (SetVariable Success)
+EhcInitSched: PeriodFrame Buf=0x7FFFF000 PhyAddr=0x7FFFF000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFEF080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFFF000 ASYNCBASE=0x7FFEF080 CFGFLAG=0x00000001 PORTSC=0x00001000
+EhcInitSched: PeriodFrame Buf=0x7FFEE000 PhyAddr=0x7FFEE000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFDE080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFEE000 ASYNCBASE=0x7FFDE080 CFGFLAG=0x00000001 PORTSC=0x00001400
+UsbRootHubResetPort: reset not finished in time on port 0
+UsbEnumerateNewDev: failed to reset port 0 - Time out
+========================================================
+ Radxa Cubie A7A UEFI  (Allwinner A733, ARMv8.2-A)
+ Firmware: v0.6.5   Vendor: Radxa Cubie A7A EDK2 Port (by-ai-for-ai)
+ Built by AI, for AI  -  https://by-ai-for-ai.com
+ ESC/F2 Setup   F11/F7 Boot Menu
+========================================================
+[2J[001;001HPlatformBds: boot artwork: Not Found
+[024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 3 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 2 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 1 BLKDEV 0: DISK blocks=122138624 x 512 = 59638 MB
+BLKDEV 0 path: VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+BLKDEV 1: partition blocks=1048576 x 512 = 512 MB
+BLKDEV 2: partition blocks=8419295 x 512 = 4110 MB
+BLKDEV: 1 filesystem(s) mounted
+Discovered 5 boot option(s):
+  Boot0003  Debian (native EDK2 hand-off)  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(9E1D4A7B-3C2F-4B6E-A8D1-5F0C9B2E7A34)
+  Boot0000  BootManagerMenuApp  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(EEC25BDC-67F2-4D95-B1D5-F81B2039D11D)
+  Boot0001  SD card (58 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+  Boot0002  Enter Setup  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(462CAA21-7614-4503-836E-8AB6F4662331)
+  Boot0004  UEFI Shell  ->  MemoryMapped(0xB,0x13F59E000,0x13FABB467)/FvFile(7C04A583-9E3E-4F1C-AD65-E05268D0B4D1)
+BootMgr: kept Boot0000 BootManagerMenuApp, removed 0 stale copies
+......BootDebian: looking for \Image on a USB volume...
+BootDebian: no USB volume with \Image (Not Found)
+Error: Image at 001392C0000 start failed: Not Found
+[0m[30m[40m[2J[001;001H[0m[37m[40m[002;030HGNU GRUB  version 2.14
+
+[004;002HÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿[005;002H³[005;079H³[006;002H³[006;079H³[007;002H³[007;079H³[008;002H³[008;079H³[009;002H³[009;079H³[010;002H³[010;079H³[011;002H³[011;079H³[012;002H³[012;079H³[013;002H³[013;079H³[014;002H³[014;079H³[015;002H³[015;079H³[016;002H³[016;079H³[017;002H³[017;079H³[018;002HÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ[019;002H[020;002H     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line.                           [005;080H [0m[30m[47m[005;003H*No Linux yet on this card - Radxa Cubie A7A firmware bring-up              [0m[37m[40m[005;078H[006;003H                                                                            [006;078H[007;003H                                                                            [007;078H[008;003H                                                                            [008;078H[009;003H                                                                            [009;078H[010;003H                                                                            [010;078H[011;003H                                                                            [011;078H[012;003H                                                                            [012;078H[013;003H                                                                            [013;078H[014;003H                                                                            [014;078H[015;003H                                                                            [015;078H[016;003H                                                                            [016;078H[017;003H                                                                            [017;078H[017;080H [005;078H[023;001H                                                                               [024;001H                                                                               [005;078H......
+
+
+[84]HELLO! BOOT0 is starting!
+[87]BOOT0 commit : {9f6fab4f-dirty}
+[101]dram_para_total:0xf
+[103]vaild para:6  select dram para0
+[107][mmc]: mmc driver ver 2024-03-20 10:36
+[117][mmc]: Wrong media type 0x0
+[120][mmc]: ***Try SD card 0***
+[130][mmc]: HSSDR52/SDR25 4 bit
+[133][mmc]: 50000000 Hz
+[135][mmc]: 59638 MB
+[137][mmc]: ***SD/MMC 0 init OK!!!***
+[143]boot param - magic error 
+[146]DRAM BOOT DRIVE INFO: V0.601
+[151]DRAM_VCC set to 560 mv
+[154]DRAM CLK =1800 MHZ
+[156]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[309]Training result is = 7
+[311]DRAM Pstate 1 training, frequency is 1200 Mhz
+[493]Training result is = 7
+[496]DRAM Pstate 2 training, frequency is 800 Mhz
+[843]Training result is = 7
+[846]DRAM Pstate 3 training, frequency is 400 Mhz
+[5863]Training result is = 7
+[5866]DRAM Pstate 0 training, frequency is 1800 Mhz
+[5875]Actual DRAM SIZE =6144 M
+[5878]DRAM SIZE =6144 MBytes, para1 = a10a, para2 = 18001001, dram_tpr13 = 10065
+[5893]DRAM simple test OK.
+[5899]error:bad magic.
+[6061]error: dtb not found for scp
+[6065]mmc not para
+[6066]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 64bit detected
+NOTICE:  BL31: v2.5(debug):5fc237a6a
+NOTICE:  BL31: Built : 09:05:28, Feb 26 2025
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+
+EDK2-STUB: copying FD to 0x41000000
+JNOTICE:  [SCP] :wait arisc ready....
+NOTICE:  [SCP] :arisc version: [d463b9da43dc50320f21ba51c6c51afe2db20d83]
+NOTICE:  [SCP] :arisc startup ready
+NOTICE:  [SCP] :arisc startup notify message feedback
+NOTICE:  [SCP] :sunxi-arisc driver is starting
+AEDK2: CEntryPoint
+EDK2: PrePiMain enteredEDK2: ArchInitialize done
+EDK2: HobConstructor done
+EDK2: InvalidateDataCacheRange done
+EDK2: ProcessLibraryConstructorList done
+DRAM: boot0 reported 6144 MB, but 0x160000000 is 0x60000000 again (map wraps every 4096 MB) - using 4096 MB
+DRAM: boot0 measured 4096 MB, firmware window 4096 MB
+MMU1MMU2EDK2: MemoryPeim done
+UEFI firmware (version v0.6.5 built at 11:24:36 on Dec  6 2026)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+SunxiUsbDxe: entry
+  ENTRY PHY @0x06B00000 +0x10=0x00000000 +0x18=0x00000000 +0x1A00(CCU)=0x00000008
+SunxiUsbDxe: PD on begin
+  R_CCU+0x01AC (r_ppu) was 0x00000001
+  PCK600 USB2 status was 0x00000008
+  PCK600 USB2 already on
+SunxiUsbDxe: PD on done
+SunxiUsbDxe: CCU init begin
+  CCU+0x05C0 (AHB gate) was 0x110103FF
+  CCU+0x05E0 (mbus gate0) was 0xF1055803
+  CCU+0x05E4 (mbus gate1) was 0x00000004
+  CCU+0x05A4 (msi_lite2) was 0x00030001
+  CCU+0x05A4 (msi_lite2) now 0x00030001
+  CCU+0x1A00 (res_dcap/phy mclk) was 0x00000008
+  CCU+0x1300 (usb0_clk/phy_rst) was 0x00000000
+  CCU+0x1304 (usb0 gate+rst) was 0x00000000
+  CCU+0x1308 (usb1_clk/phy_rst) was 0x00000000
+  CCU+0x130C (usb1 gate+rst) was 0x00000000
+  CCU+0x1340 (usb_ref) was 0x80000000
+  CCU+0x1348 (usb2_u2_ref) was 0x00000000
+    after = 0x80000000
+  CCU+0x1350 (usb2_suspend) was 0x00000000
+    after = 0x81000000
+  CCU+0x1354 (usb2_mf/bus) was 0x00000000
+    after = 0x80000000
+  CCU+0x135C (usb2_rst) was 0x00000000
+    after = 0x00010000
+  CCU+0x13C0 (serdes_phy_cfg) was 0x00000000
+  CCU+0x13C0 now 0x80000000
+  CCU+0x13C4 (serdes_rst) was 0x00000000
+  CCU+0x13C4 now 0x00010000
+  SERDES+0x0008 (usb3p1_bgr) was 0x00000000
+  SERDES+0x0008 now 0x00030000
+SunxiUsbDxe: CCU init done
+SunxiUsbDxe: PHY init begin
+  SYSCFG+0x160 (rescal) was 0x00C80103
+  SYSCFG+0x164 (res0)   was 0xC8C8C8C8
+  SYSCFG+0x160 now 0x00C80112  +0x164 now 0xC8C8C800
+  SYSCFG+0x160 (rescal) was 0x00C80112
+  SYSCFG+0x164 (res0)   was 0xC8C8C800
+  SYSCFG+0x160 now 0x00C80132  +0x164 now 0xC8C80000
+  OTG+0x420 (phy_cfg) was 0x00000001
+  OTG+0x420 (phy_cfg) now 0x00000000
+  HCI@0x04101000: assert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x808 was 0x00000000
+  HCI@0x04101000 +0x810 was 0x00034818
+  HCI@0x04101000 +0x800 was 0x00000000
+  HCI@0x04101000 +0x818 was 0x063333D4
+  HCI@0x04101000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04101000: deassert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04101000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  HCI@0x04200000: assert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x808 was 0x00000000
+  HCI@0x04200000 +0x810 was 0x00034818
+  HCI@0x04200000 +0x800 was 0x00000000
+  HCI@0x04200000 +0x818 was 0x063333D4
+  HCI@0x04200000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04200000: deassert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04200000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  SYSCFG+0x160 (pre-bit10) = 0x00C80132
+  SYSCFG+0x160 (post-bit10) = 0x00C80532
+  PHY@0x06B00000 PRE  +0x10=0x000E2418 +0x18=0x143333D4 +0x30=0x00000000 +0x38=0x00000000
+  PHY@0x06B00000 POST +0x10=0x000E2430 +0x18=0x143338D6 +0x30=0x00000000 +0x38=0x00000000
+  VBUS1 (Radxa Cubie A7A: PM5 -> 1): Success
+  VBUS0 (Radxa Cubie A7A: PL2 -> 1): Success
+SunxiUsbDxe: PHY init done
+SunxiUsbDxe: EHCI0 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI0 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI0 PORTSC0=0x00003000
+SunxiUsbDxe: EHCI1 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI1 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI1 PORTSC0=0x00003000
+USB3: combo-phy0 PMA READY: STUS0=00000001 CTRL0=00000111 CTRL3=00000011 BGR=00030010
+USB3: GSNPSID=33313130 (expect 3331xxxx)
+USB3: [after init] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: CAPLENGTH=30 HCIVERSION=0120 HCSPARAMS1=02000140 HCCPARAMS1=0118FFC5
+USB3: preflight HCRST ok: USBCMD=00000000 USBSTS=00000011
+USB3: [after HCRST] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: xHCI registered for XhciDxe: Success
+SunxiUsbDxe: EHCI0 register: Success
+SunxiUsbDxe: EHCI1 register: Success
+SunxiUsbDxe: OHCI0 register: Success
+SunxiUsbDxe: OHCI1 register: Success
+SunxiUsbDxe: OS hand-off (USB back to reset) armed: Success
+SunxiPmic: found RCCU_TWI0=0x00010001 PL_CFG0=0xFFFFF122
+SunxiPmic: TWI CCR=0x00000029 CNTR=0x00000044 STAT=0x000000F8 LCR=0x0000003A DRV_CTRL=0x00F81000
+SunxiPmic: AXP8191 hand-off 0x10-0x3F: FF 17 17 9E 9E 9E 9E 86 BA C6 C8 00 00 00 00 03 C1 BC E1 08 1C 17 17 17 1C 0D 0D 0D 07 0D 0D 0D 0D 0D 0D 0D 0D 1C 17 1C 17 14 17 0C 1C 1C 1C 0C
+SunxiPmic: Radxa Cubie A7A does not use DC1SW1, nothing written
+SunxiSocHandoff: NPU SRAM to NPU: SRAM_CTRL_REG2 0x00000002 -> 0x00000000
+SunxiMmc: init (SMHC0 @ 0x4020000)
+SunxiMmc: cold init: PF cfg0=00222222 pull=00001555 dat=00000000 pow_mod_sel=0AAAA6AA
+SunxiMmc: controller up, STATUS=00000106 (card present bit8=1)
+SunxiMmc: card ready: SDHC/SDXC, 122138624 blocks (59638 MB), RCA 0001, 4-bit
+SunxiMmc: block-0 read OK â€” MBR sig=0xAA55 (expect 0x55AA), bytes[0..3]=00 00 00 00
+SunxiMmc: self-test 8 MB read: Success, 0 retries
+SunxiMmc: BlockIo installed (handle 139E87E18)
+SunxiPcie: Radxa Cubie A7A has no PERST# in its board table - PCIe left off
+Error: Image at 00139DD9000 start failed: Unsupported
+HDMI: PWSR pd1=8 pd10=8  ccu168c=00070001  top1+20=10100000
+HDMI: TOPPHY lock=1 r00=00000017 r20=E80F5A00 r24=00000080 (live 00000017/E80F5A00/00000080)
+HDMI: SNPS PHY lock=1 PHY_CONF0=2E PHY_STAT0=F3 (b1=HPD, b7:4=RXSENSE)
+HDMI: TCON-TV +90=800001F0 +9c=077F0437 io_tri=00000000/00000000
+HDMI: DE PLL lock=1 pll=FD113100 de=80000000 bgr=00010001 fb=FE000000
+HDMI: DE top+104=00000100 vch0+00=FF008405 +18=FE000000 bld+00=00000101
+HDMI: up - 1920x1080p60, framebuffer FE000000 via DE352 VCH0
+SunxiSimpleFbGop: 1920x1080 @ 0xFE000000 (status=Success)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+[2J[001;001H[=3h[2J[001;001
+PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)
+BOOTCOUNT 1 (SetVariable Success)
+EhcInitSched: PeriodFrame Buf=0x7FFFF000 PhyAddr=0x7FFFF000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFEF080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFFF000 ASYNCBASE=0x7FFEF080 CFGFLAG=0x00000001 PORTSC=0x00001000
+EhcInitSched: PeriodFrame Buf=0x7FFEE000 PhyAddr=0x7FFEE000 Bytes=0x1000
+EhcInitSched: ReclaimHead PciAddr=0x7FFDE080
+EhcInitHC: pre-PSE  USBCMD=0x00080B01 USBSTS=0x00000000 PERLISTBASE=0x7FFEE000 ASYNCBASE=0x7FFDE080 CFGFLAG=0x00000001 PORTSC=0x00001400
+UsbRootHubResetPort: reset not finished in time on port 0
+UsbEnumerateNewDev: failed to reset port 0 - Time out
+========================================================
+ Radxa Cubie A7A UEFI  (Allwinner A733, ARMv8.2-A)
+ Firmware: v0.6.5   Vendor: Radxa Cubie A7A EDK2 Port (by-ai-for-ai)
+ Built by AI, for AI  -  https://by-ai-for-ai.com
+ ESC/F2 Setup   F11/F7 Boot Menu
+========================================================
+[2J[001;001HPlatformBds: boot artwork: Not Found
+[024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 3 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 2 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 1 BLKDEV 0: DISK blocks=122138624 x 512 = 59638 MB
+BLKDEV 0 path: VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+BLKDEV 1: partition blocks=1048576 x 512 = 512 MB
+BLKDEV 2: partition blocks=8419295 x 512 = 4110 MB
+BLKDEV: 1 filesystem(s) mounted
+Discovered 5 boot option(s):
+  Boot0003  Debian (native EDK2 hand-off)  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04BF)/FvFile(9E1D4A7B-3C2F-4B6E-A8D1-5F0C9B2E7A34)
+  Boot0000  BootManagerMenuApp  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04BF)/FvFile(EEC25BDC-67F2-4D95-B1D5-F81B2039D11D)
+  Boot0001  SD card (58 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+  Boot0002  Enter Setup  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04BF)/FvFile(462CAA21-7614-4503-836E-8AB6F4662331)
+  Boot0004  UEFI Shell  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04BF)/FvFile(7C04A583-9E3E-4F1C-AD65-E05268D0B4D1)
+BootMgr: kept Boot0000 BootManagerMenuApp, removed 0 stale copies
+......BootDebian: looking for \Image on a USB volume...
+BootDebian: no USB volume with \Image (Not Found)
+Error: Image at 00138F53000 start failed: Not Found
+[0m[30m[40m[2J[001;001H[0m[37m[40m[002;030HGNU GRUB  version 2.14
+
+[004;002HÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿[005;002H³[005;079H³[006;002H³[006;079H³[007;002H³[007;079H³[008;002H³[008;079H³[009;002H³[009;079H³[010;002H³[010;079H³[011;002H³[011;079H³[012;002H³[012;079H³[013;002H³[013;079H³[014;002H³[014;079H³[015;002H³[015;079H³[016;002H³[016;079H³[017;002H³[017;079H³[018;002HÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ[019;002H[020;002H     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line.                           [005;080H [0m[30m[47m[005;003H*No Linux yet on this card - Radxa Cubie A7A firmware bring-up              [0m[37m[40m[005;078H[006;003H                                                                            [006;078H[007;003H                                                                            [007;078H[008;003H                                                                            [008;078H[009;003H                                                                            [009;078H[010;003H                                                                            [010;078H[011;003H                                                                            [011;078H[012;003H                                                                            [012;078H[013;003H                                                                            [013;078H[014;003H                                                                            [014;078H[015;003H                                                                            [015;078H[016;003H                                                                            [016;078H[017;003H                                                                            [017;078H[017;080H [005;078H[023;001H                                                                               [024;001H                                                                               [005;078H......
+
+
+[96]HELLO! BOOT0 is starting!
+[99]BOOT0 commit : {9f6fab4f-dirty}
+[114]dram_para_total:0xf
+[116]vaild para:6  select dram para0
+[120][mmc]: mmc driver ver 2024-03-20 10:36
+[130][mmc]: Wrong media type 0x0
+[133][mmc]: ***Try SD card 0***
+[143][mmc]: HSSDR52/SDR25 4 bit
+[146][mmc]: 50000000 Hz
+[148][mmc]: 59638 MB
+[150][mmc]: ***SD/MMC 0 init OK!!!***
+[156]boot param - magic error 
+[159]DRAM BOOT DRIVE INFO: V0.601
+[164]DRAM_VCC set to 560 mv
+[167]DRAM CLK =1800 MHZ
+[169]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[321]Training result is = 7
+[324]DRAM Pstate 1 training, frequency is 1200 Mhz
+[506]Training result is = 7
+[509]DRAM Pstate 2 training, frequency is 800 Mhz
+[856]Training result is = 7
+[859]DRAM Pstate 3 training, frequency is 400 Mhz
+[5862]Training result is = 7
+[5865]DRAM Pstate 0 training, frequency is 1800 Mhz
+[5874]Actual DRAM SIZE =6144 M
+[5877]DRAM SIZE =6144 MBytes, para1 = a10a, para2 = 18001001, dram_tpr13 = 10065
+[5892]DRAM simple test OK.
+[5898]error:bad magic.
+[6060]error: dtb not found for scp
+[6064]mmc not para
+[6066]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 64bit detected
+NOTICE:  BL31: v2.5(debug):5fc237a6a
+NOTICE:  BL31: Built : 09:05:28, Feb 26 2025
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+
+EDK2-STUB: copying FD to 0x41000000
+JNOTICE:  [SCP] :wait arisc ready....
+NOTICE:  [SCP] :arisc version: [d463b9da43dc50320f21ba51c6c51afe2db20d83]
+NOTICE:  [SCP] :arisc startup ready
+NOTICE:  [SCP] :arisc startup notify message feedback
+NOTICE:  [SCP] :sunxi-arisc driver is starting
+AEDK2: CEntryPoint
+EDK2: PrePiMain enteredEDK2: ArchInitialize done
+EDK2: HobConstructor done
+EDK2: InvalidateDataCacheRange done
+EDK2: ProcessLibraryConstructorList done
+DRAM: boot0 reported 6144 MB, but 0x160000000 is 0x60000000 again (map wraps every 4096 MB) - using 4096 MB
+DRAM: boot0 measured 4096 MB, firmware window 4096 MB
+MMU1MMU2EDK2: MemoryPeim done
+UEFI firmware (version v0.6.5 built at 11:24:36 on Dec  6 2026)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+SunxiUsbDxe: entry
+  ENTRY PHY @0x06B00000 +0x10=0x00000000 +0x18=0x00000000 +0x1A00(CCU)=0x00000008
+SunxiUsbDxe: PD on begin
+  R_CCU+0x01AC (r_ppu) was 0x00000001
+  PCK600 USB2 status was 0x00000008
+  PCK600 USB2 already on
+SunxiUsbDxe: PD on done
+SunxiUsbDxe: CCU init begin
+  CCU+0x05C0 (AHB gate) was 0x110103FF
+  CCU+0x05E0 (mbus gate0) was 0xF1055803
+  CCU+0x05E4 (mbus gate1) was 0x00000004
+  CCU+0x05A4 (msi_lite2) was 0x00030001
+  CCU+0x05A4 (msi_lite2) now 0x00030001
+  CCU+0x1A00 (res_dcap/phy mclk) was 0x00000008
+  CCU+0x1300 (usb0_clk/phy_rst) was 0x00000000
+  CCU+0x1304 (usb0 gate+rst) was 0x00000000
+  CCU+0x1308 (usb1_clk/phy_rst) was 0x00000000
+  CCU+0x130C (usb1 gate+rst) was 0x00000000
+  CCU+0x1340 (usb_ref) was 0x80000000
+  CCU+0x1348 (usb2_u2_ref) was 0x00000000
+    after = 0x80000000
+  CCU+0x1350 (usb2_suspend) was 0x00000000
+    after = 0x81000000
+  CCU+0x1354 (usb2_mf/bus) was 0x00000000
+    after = 0x80000000
+  CCU+0x135C (usb2_rst) was 0x00000000
+    after = 0x00010000
+  CCU+0x13C0 (serdes_phy_cfg) was 0x00000000
+  CCU+0x13C0 now 0x80000000
+  CCU+0x13C4 (serdes_rst) was 0x00000000
+  CCU+0x13C4 now 0x00010000
+  SERDES+0x0008 (usb3p1_bgr) was 0x00000000
+  SERDES+0x0008 now 0x00030000
+SunxiUsbDxe: CCU init done
+SunxiUsbDxe: PHY init begin
+  SYSCFG+0x160 (rescal) was 0x00C80103
+  SYSCFG+0x164 (res0)   was 0xC8C8C8C8
+  SYSCFG+0x160 now 0x00C80112  +0x164 now 0xC8C8C800
+  SYSCFG+0x160 (rescal) was 0x00C80112
+  SYSCFG+0x164 (res0)   was 0xC8C8C800
+  SYSCFG+0x160 now 0x00C80132  +0x164 now 0xC8C80000
+  OTG+0x420 (phy_cfg) was 0x00000001
+  OTG+0x420 (phy_cfg) now 0x00000000
+  HCI@0x04101000: assert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x808 was 0x00000000
+  HCI@0x04101000 +0x810 was 0x00034818
+  HCI@0x04101000 +0x800 was 0x00000000
+  HCI@0x04101000 +0x818 was 0x063333D4
+  HCI@0x04101000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04101000: deassert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04101000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  HCI@0x04200000: assert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x808 was 0x00000000
+  HCI@0x04200000 +0x810 was 0x00034818
+  HCI@0x04200000 +0x800 was 0x00000000
+  HCI@0x04200000 +0x818 was 0x063333D4
+  HCI@0x04200000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04200000: deassert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04200000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  SYSCFG+0x160 (pre-bit10) = 0x00C80132
+  SYSCFG+0x160 (post-bit10) = 0x00C80532
+  PHY@0x06B00000 PRE  +0x10=0x000E2418 +0x18=0x143333D4 +0x30=0x00000000 +0x38=0x00000000
+  PHY@0x06B00000 POST +0x10=0x000E2430 +0x18=0x143338D6 +0x30=0x00000000 +0x38=0x00000000
+  VBUS1 (Radxa Cubie A7A: PM5 -> 1): Success
+  VBUS0 (Radxa Cubie A7A: PL2 -> 1): Success
+SunxiUsbDxe: PHY init done
+SunxiUsbDxe: EHCI0 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI0 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI0 PORTSC0=0x00003000
+SunxiUsbDxe: EHCI1 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI1 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI1 PORTSC0=0x00003000
+USB3: combo-phy0 PMA READY: STUS0=00000001 CTRL0=00000111 CTRL3=00000011 BGR=00030010
+USB3: GSNPSID=33313130 (expect 3331xxxx)
+USB3: [after init] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: CAPLENGTH=30 HCIVERSION=0120 HCSPARAMS1=02000140 HCCPARAMS1=0118FFC5
+USB3: preflight HCRST ok: USBCMD=00000000 USBSTS=00000011
+USB3: [after HCRST] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: xHCI registered for XhciDxe: Success
+SunxiUsbDxe: EHCI0 register: Success
+SunxiUsbDxe: EHCI1 register: Success
+SunxiUsbDxe: OHCI0 register: Success
+SunxiUsbDxe: OHCI1 register: Success
+SunxiUsbDxe: OS hand-off (USB back to reset) armed: Success
+SunxiPmic: found RCCU_TWI0=0x00010001 PL_CFG0=0xFFFFF122
+SunxiPmic: TWI CCR=0x00000029 CNTR=0x00000044 STAT=0x000000F8 LCR=0x0000003A DRV_CTRL=0x00F81000
+SunxiPmic: AXP8191 hand-off 0x10-0x3F: FF 17 17 9E 9E 9E 9E 86 BA C6 C8 00 00 00 00 03 C1 BC E1 08 1C 17 17 17 1C 0D 0D 0D 07 0D 0D 0D 0D 0D 0D 0D 0D 1C 17 1C 17 14 17 0C 1C 1C 1C 0C
+SunxiPmic: Radxa Cubie A7A does not use DC1SW1, nothing written
+SunxiSocHandoff: NPU SRAM to NPU: SRAM_CTRL_REG2 0x00000002 -> 0x00000000
+SunxiMmc: init (SMHC0 @ 0x4020000)
+SunxiMmc: cold init: PF cfg0=00222222 pull=00001555 dat=00000000 pow_mod_sel=0AAAA6AA
+SunxiMmc: controller up, STATUS=00000106 (card present bit8=1)
+SunxiMmc: card ready: SDHC/SDXC, 122138624 blocks (59638 MB), RCA 0001, 4-bit
+SunxiMmc: block-0 read OK â€” MBR sig=0xAA55 (expect 0x55AA), bytes[0..3]=00 00 00 00
+SunxiMmc: self-test 8 MB read: Success, 0 retries
+SunxiMmc: BlockIo installed (handle 139E87E18)
+SunxiPcie: Radxa Cubie A7A has no PERST# in its board table - PCIe left off
+Error: Image at 00139DD9000 start failed: Unsupported
+HDMI: PWSR pd1=8 pd10=8  ccu168c=00070001  top1+20=10100000
+HDMI: TOPPHY lock=1 r00=00000017 r20=E80F5A00 r24=00000080 (live 00000017/E80F5A00/00000080)
+HDMI: SNPS PHY lock=1 PHY_CONF0=2E PHY_STAT0=F3 (b1=HPD, b7:4=RXSENSE)
+HDMI: TCON-TV +90=800001F0 +9c=077F0437 io_tri=00000000/00000000
+HDMI: DE PLL lock=1 pll=FD113100 de=80000000 bgr=00010001 fb=FE000000
+HDMI: DE top+104=00000100 vch0+00=FF008405 +18=FE000000 bld+00=00000101
+HDMI: up - 1920x1080p60, framebuffer FE000000 via DE352 VCH0
+SunxiSimpleFbGop: 1920x1080 @ 0xFE000000 (status=Success)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+[2J[001;001H[=3h[2J[001;001
+PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)
+BOOTCOUNT 1 (SetVariable Success)
+A733EhciDxe: port 0 low-speed (K state) - released to the companion controller
+UsbRootHubResetPort: release low/full speed device (0) to UHCI
+UsbEnumerateNewDev: failed to reset port 0 - Not Found
+A733EhciDxe: port 0 low-speed (K state) - released to the companion controller
+UsbRootHubResetPort: release low/full speed device (0) to UHCI
+UsbEnumerateNewDev: failed to reset port 0 - Not Found
+========================================================
+ Radxa Cubie A7A UEFI  (Allwinner A733, ARMv8.2-A)
+ Firmware: v0.6.5   Vendor: Radxa Cubie A7A EDK2 Port (by-ai-for-ai)
+ Built by AI, for AI  -  https://by-ai-for-ai.com
+ ESC/F2 Setup   F11/F7 Boot Menu
+========================================================
+[2J[001;001HPlatformBds: boot artwork: Not Found
+[024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 3 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 2 [024;003HESC/F2 Setup    F11/F7 Boot Menu    v0.6.5    starting in 1 BLKDEV 0: DISK blocks=122138624 x 512 = 59638 MB
+BLKDEV 0 path: VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+BLKDEV 1: partition blocks=1048576 x 512 = 512 MB
+BLKDEV 2: partition blocks=8419295 x 512 = 4110 MB
+BLKDEV: 1 filesystem(s) mounted
+Discovered 5 boot option(s):
+  Boot0003  Debian (native EDK2 hand-off)  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04C7)/FvFile(9E1D4A7B-3C2F-4B6E-A8D1-5F0C9B2E7A34)
+  Boot0000  BootManagerMenuApp  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04C7)/FvFile(EEC25BDC-67F2-4D95-B1D5-F81B2039D11D)
+  Boot0001  SD card (58 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+  Boot0002  Enter Setup  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04C7)/FvFile(462CAA21-7614-4503-836E-8AB6F4662331)
+  Boot0004  UEFI Shell  ->  MemoryMapped(0xB,0x13F588000,0x13FAB04C7)/FvFile(7C04A583-9E3E-4F1C-AD65-E05268D0B4D1)
+BootMgr: kept Boot0000 BootManagerMenuApp, removed 0 stale copies
+......BootDebian: looking for \Image on a USB volume...
+BootDebian: no USB volume with \Image (Not Found)
+Error: Image at 00138F4A000 start failed: Not Found
+[0m[30m[40m[2J[001;001H[0m[37m[40m[002;030HGNU GRUB  version 2.14
+
+[004;002HÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿[005;002H³[005;079H³[006;002H³[006;079H³[007;002H³[007;079H³[008;002H³[008;079H³[009;002H³[009;079H³[010;002H³[010;079H³[011;002H³[011;079H³[012;002H³[012;079H³[013;002H³[013;079H³[014;002H³[014;079H³[015;002H³[015;079H³[016;002H³[016;079H³[017;002H³[017;079H³[018;002HÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ[019;002H[020;002H     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line.                           [005;080H [0m[30m[47m[005;003H*No Linux yet on this card - Radxa Cubie A7A firmware bring-up              [0m[37m[40m[005;078H[006;003H                                                                            [006;078H[007;003H                                                                            [007;078H[008;003H                                                                            [008;078H[009;003H                                                                            [009;078H[010;003H                                                                            [010;078H[011;003H                                                                            [011;078H[012;003H                                                                            [012;078H[013;003H                                                                            [013;078H[014;003H                                                                            [014;078H[015;003H                                                                            [015;078H[016;003H                                                                            [016;078H[017;003H                                                                            [017;078H[017;080H [005;078H[023;001H                                                                               [024;001H                                                                               [005;078H[0m[30m[40m[2J[001;001H[0m[37m[40m[0m[30m[40m[2J[001;001H[0m[37m[40mNothing to boot yet.
+[0m[30m[40m[2J[001;001H[0m[37m[40m[002;030HGNU GRUB  version 2.14
+
+[004;002HÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿[005;002H³[005;079H³[006;002H³[006;079H³[007;002H³[007;079H³[008;002H³[008;079H³[009;002H³[009;079H³[010;002H³[010;079H³[011;002H³[011;079H³[012;002H³[012;079H³[013;002H³[013;079H³[014;002H³[014;079H³[015;002H³[015;079H³[016;002H³[016;079H³[017;002H³[017;079H³[018;002HÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ[019;002H[020;002H     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
       before booting or `c' for a command-line.                           [005;080H [0m[30m[47m[005;003H*No Linux yet on this card - Radxa Cubie A7A firmware bring-up              [0m[37m[40m[005;078H[006;003H                                                                            [006;078H[007;003H                                                                            [007;078H[008;003H                                                                            [008;078H[009;003H                                                                            [009;078H[010;003H                                                                            [010;078H[011;003H                                                                            [011;078H[012;003H                                                                            [012;078H[013;003H                                                                            [013;078H[014;003H                                                                            [014;078H[015;003H                                                                            [015;078H[016;003H                                                                            [016;078H[017;003H                                                                            [017;078H[017;080H [005;078H[023;001H                                                                               [024;001H                                                                               [005;078H

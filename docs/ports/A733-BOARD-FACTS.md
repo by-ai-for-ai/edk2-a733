@@ -163,3 +163,10 @@ Sources (facts only, no code copied):
 - A7A PMIC hand-off (vs Zero 3W/4 Pro): 0x11 = 0x17 -> **DC1SW1 OFF at hand-off** (Radxa U-Boot turns it on later) -> A7A
   Ethernet needs EnableDc1Sw1 = TRUE; 0x19 = 0xC6 (dcdc8 1.2 V; OPi 0xE4 = 3.1 V); 0x1F = 0x03; 0x22 = 0xE1 and
   0x35/0x36 = 0x1C/0x17 (as the 4 Pro). HDMI PHY tuning (snps_phy, resistor_select 1) identical on all three boards.
+- **2026-12-06 06:53 A7A USB keyboard works in EDK2** (pkg bbadcf92). Chain: VBUS PM5 + PL2 (board table UsbVbus1/UsbVbus0)
+  -> the blue USB3 ports' USB2 pair is on EHCI1 (not the dwc3) -> low-speed keyboard shows K state (PORTSC 0x1400) ->
+  A733EhciDxe hands the port to the companion (EHCI 4.2.2; stock EhciDxe reset it and the A733 never finished the reset)
+  -> OhciDxe (imported from edk2-rk3588) enumerates it. Fixes low/full-speed USB on USB2-only ports on every A733 board.
+- Reproducibility note: the ~/edk2 workspace carries a local commit e7f9651 (PrePi FDT entry, MemoryInitPeiLib, EHCI debug
+  prints, NonDiscoverablePciDeviceIo). EHCI part = debug prints only (now superseded by A733EhciDxe). Still to check whether
+  the ArmVirtPkg/PrePi and ArmPlatformPkg changes affect our builds; if so, they must move into this repo.
