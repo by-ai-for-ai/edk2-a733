@@ -1,0 +1,22 @@
+cycle 1: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 1: Linux up after 88 s
+cycle 2: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 2: Linux up after 84 s
+cycle 3: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 3: Linux up after 83 s
+cycle 4: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 4: Linux up after 91 s
+cycle 5: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 5: Linux up after 83 s
+cycle 6: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 6: Linux up after 85 s
+cycle 7: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 7: Linux up after 84 s
+cycle 8: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 8: Linux up after 84 s
+cycle 9: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 9: Linux up after 85 s
+cycle 10: DRAM: boot0 reported 6144 MB, but memory from 4096 MB up lands in low memory (the map wraps or folds) - using 4096 MB|
+cycle 10: Linux up after 83 s
+
+[exited with code 0]
