@@ -1,0 +1,34 @@
+0 /root/tcpm.log
+0 /root/fusb.log
+0 total
+connected
+port0
+port1
+port1-partner
+[host] device
+[source] sink
+[  332.750363] [    T480] usb 1-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[  332.750369] [    T480] usb 1-1: Product: RayNeo AR Glasses
+[  332.750375] [    T480] usb 1-1: SerialNumber: <redacted>
+[  332.753986] [    T480] hid-generic 0003:1BBB:AF50.0004: device has no listeners, quitting
+[  332.771081] [    T119] switcher phy-switcher: conf:0x406 status:0xa mode:0, set mux state STATE_SAFE -> STATE_SAFE
+[  332.778804] [    T319] switcher phy-switcher: conf:0x406 status:0xa mode:4, set mux state STATE_SAFE -> STATE_DP_C
+[  332.778898] [    T319] mode: 19, submode: 18, orientation: REVERSE, state: STATE_DP_C
+[  332.778908] [    T319] switcher phy-switcher: conf:0x406 status:0xa mode:4, set mux state STATE_DP_C -> STATE_DP_C
+[  332.844422] [    T319] switcher phy-switcher: conf:0x406 status:0x8a mode:4, set mux state STATE_DP_C -> STATE_DP_C
+[  332.844446] [    T319] hotplug gpio for phy mux not config yet
+[  332.844620] [    T319] mode: 19, submode: 82, orientation: REVERSE, state: STATE_DP_C
+[  332.844632] [    T319] sunxi:sunxidrm:[ERR]: [EDP_ERR]: edp_sink_extcon_evt
+[  332.873678] [    T319] switcher phy-switcher: conf:0x406 status:0x8a mode:4, set mux state STATE_DP_C -> STATE_DP_C
+[  333.025988] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->desc->connector_type: 10
+[  333.026007] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->hpd_state_now: 1
+[  333.026100] [    T639] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
+[  333.040067] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->desc->connector_type: 10
+[  333.040079] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->hpd_state_now: 1
+[  333.040084] [    T639] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
+[  333.055517] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->desc->connector_type: 10
+[  333.055530] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->hpd_state_now: 1
+[  333.055535] [    T639] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
+[  333.069467] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->desc->connector_type: 10
+[  333.069479] [    T639] sunxi:sunxidrm:[INFO]: [EDP_INFO]: drm_edp->hpd_state_now: 1
+[  333.069484] [    T639] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes

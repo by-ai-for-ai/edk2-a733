@@ -1,0 +1,233 @@
+/sys/kernel/debug/usb/fusb302-1-0022:
+log
+
+/sys/kernel/debug/usb/tcpm-1-0022:
+log
+[    6.350387] Unable to find pd-revision property or incorrect array size
+[    6.351941] Setting usb_comm capable false
+[    6.351951] Setting voltage/current limit 0 mV 0 mA
+[    6.351961] polarity 0
+[    6.352049] Requesting mux state 0, usb-role 0, orientation 0
+[    6.352354] state change INVALID_STATE -> SNK_UNATTACHED [rev1 NONE_AMS]
+[    6.352444] CC1: 0 -> 0, CC2: 0 -> 0 [state SNK_UNATTACHED, polarity 0, disconnected]
+[    6.352456] Setting usb_comm capable false
+[    6.352464] Setting voltage/current limit 0 mV 0 mA
+[    6.352468] polarity 0
+[    6.352470] Requesting mux state 0, usb-role 0, orientation 0
+[    6.352597] 1-0022: registered
+[    6.352751] cc:=2
+[    6.354398] pending state change PORT_RESET -> PORT_RESET_WAIT_OFF @ 100 ms [rev1 NONE_AMS]
+[    6.354410] state change PORT_RESET -> PORT_RESET_WAIT_OFF [delayed 100 ms]
+[    6.354413] state change PORT_RESET_WAIT_OFF -> SNK_UNATTACHED [rev1 NONE_AMS]
+[    6.354416] Start toggling
+[    6.409587] CC1: 0 -> 0, CC2: 0 -> 2 [state TOGGLING, polarity 0, connected]
+[    6.409592] state change TOGGLING -> SRC_ATTACH_WAIT [rev1 NONE_AMS]
+[    6.409597] pending state change SRC_ATTACH_WAIT -> SNK_TRY @ 200 ms [rev1 NONE_AMS]
+[    6.609618] state change SRC_ATTACH_WAIT -> SNK_TRY [delayed 200 ms]
+[    6.609629] cc:=2
+[    6.612389] pending state change SNK_TRY -> SNK_TRY_WAIT @ 100 ms [rev1 NONE_AMS]
+[    6.712429] state change SNK_TRY -> SNK_TRY_WAIT [delayed 100 ms]
+[    6.712442] state change SNK_TRY_WAIT -> SRC_TRYWAIT [rev1 NONE_AMS]
+[    6.712447] cc:=3
+[    6.714313] pending state change SRC_TRYWAIT -> SRC_TRYWAIT_UNATTACHED @ 100 ms [rev1 NONE_AMS]
+[    6.814342] state change SRC_TRYWAIT -> SRC_TRYWAIT_UNATTACHED [delayed 100 ms]
+[    6.814351] state change SRC_TRYWAIT_UNATTACHED -> SNK_UNATTACHED [rev1 NONE_AMS]
+[    6.814355] Start toggling
+[    6.815978] state change SNK_UNATTACHED -> TOGGLING [rev1 NONE_AMS]
+[    6.870639] CC1: 0 -> 0, CC2: 2 -> 2 [state TOGGLING, polarity 0, connected]
+[    6.870645] state change TOGGLING -> SRC_ATTACH_WAIT [rev1 NONE_AMS]
+[    6.870650] pending state change SRC_ATTACH_WAIT -> SRC_ATTACHED @ 200 ms [rev1 NONE_AMS]
+[    7.070686] state change SRC_ATTACH_WAIT -> SRC_ATTACHED [delayed 200 ms]
+[    7.070695] polarity 1
+[    7.070698] vbus:=1 charge=0
+[    7.071999] Requesting mux state 1, usb-role 1, orientation 2
+[    7.075535] pending state change SRC_ATTACHED -> SRC_UNATTACHED @ 480 ms [rev1 NONE_AMS]
+[    7.075545] VBUS on
+[    7.075548] state change SRC_ATTACHED -> SRC_STARTUP [rev1 NONE_AMS]
+[    7.075556] AMS POWER_NEGOTIATION start
+[    7.075560] cc:=4
+[    7.077365] state change SRC_STARTUP -> AMS_START [rev3 POWER_NEGOTIATION]
+[    7.077380] state change AMS_START -> SRC_SEND_CAPABILITIES [rev3 POWER_NEGOTIATION]
+[    7.077385] PD TX, header: 0x21a1
+[    7.086969] PD TX complete, status: 2
+[    7.086988] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[    7.237084] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[    7.237097] PD TX, header: 0x21a1
+[    7.245939] PD TX complete, status: 2
+[    7.246017] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[    7.396052] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[    7.396061] PD TX, header: 0x21a1
+[    7.404621] PD TX complete, status: 2
+[    7.404646] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[    7.554685] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[    7.554697] PD TX, header: 0x21a1
+[    7.559006] PD TX complete, status: 0
+[    7.559061] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES_TIMEOUT @ 60 ms [rev3 POWER_NEGOTIATION]
+[    7.560752] PD RX, header: 0x1042 [1]
+[    7.560760] state change SRC_SEND_CAPABILITIES -> SRC_NEGOTIATE_CAPABILITIES [rev2 POWER_NEGOTIATION]
+[    7.560767] Requested 5000 mV, 500 mA for 500 / 500 mA
+[    7.560771] PD TX, header: 0x363
+[    7.565004] PD TX complete, status: 0
+[    7.565063] Setting usb_comm capable true
+[    7.565070] pending state change SRC_NEGOTIATE_CAPABILITIES -> SRC_TRANSITION_SUPPLY @ 35 ms [rev2 POWER_NEGOTIATION]
+[    7.600102] state change SRC_NEGOTIATE_CAPABILITIES -> SRC_TRANSITION_SUPPLY [delayed 35 ms]
+[    7.600109] PD TX, header: 0x566
+[    7.603011] PD TX complete, status: 0
+[    7.603077] state change SRC_TRANSITION_SUPPLY -> SRC_READY [rev2 POWER_NEGOTIATION]
+[    7.622540] AMS POWER_NEGOTIATION finished
+[    7.622544] cc:=4
+[    7.624240] AMS DISCOVER_IDENTITY start
+[    7.624246] PD TX, header: 0x176f
+[    7.627627] PD TX complete, status: 0
+[    7.630036] PD RX, header: 0x524f [1]
+[    7.630042] Rx VDM cmd 0xff008041 type 1 cmd 1 len 5
+[    7.630049] AMS DISCOVER_IDENTITY finished
+[    7.630051] cc:=4
+[    7.631818] Identity: 0000:0000.0000
+[    7.631831] AMS DISCOVER_SVIDS start
+[    7.631834] PD TX, header: 0x196f
+[    7.634954] PD TX complete, status: 0
+[    7.636834] PD RX, header: 0x244f [1]
+[    7.636841] Rx VDM cmd 0xff008042 type 1 cmd 2 len 2
+[    7.636848] AMS DISCOVER_SVIDS finished
+[    7.636850] cc:=4
+[    7.638516] SVID 1: 0xff01
+[    7.638528] AMS DISCOVER_MODES start
+[    7.638531] PD TX, header: 0x1b6f
+[    7.641613] PD TX complete, status: 0
+[    7.643564] PD RX, header: 0x264f [1]
+[    7.643571] Rx VDM cmd 0xff018043 type 1 cmd 3 len 2
+[    7.643578] AMS DISCOVER_MODES finished
+[    7.643580] cc:=4
+[    7.645248]  Alternate mode 0: SVID 0xff01, VDO 1: 0x00000405
+[    7.675729] AMS DFP_TO_UFP_ENTER_MODE start
+[    7.675734] PD TX, header: 0x1d6f
+[    7.680017] PD TX complete, status: 0
+[    7.680779] PD RX, header: 0x184f [1]
+[    7.680786] Rx VDM cmd 0xff018144 type 1 cmd 4 len 1
+[    7.680793] AMS DFP_TO_UFP_ENTER_MODE finished
+[    7.680795] cc:=4
+[    7.682567] AMS STRUCTURED_VDMS start
+[    7.682572] PD TX, header: 0x2f6f
+[    7.685995] PD TX complete, status: 0
+[    7.687968] PD RX, header: 0x2a4f [1]
+[    7.687974] Rx VDM cmd 0xff018150 type 1 cmd 16 len 2
+[    7.687980] AMS STRUCTURED_VDMS finished
+[    7.687982] cc:=4
+[    7.795435] AMS STRUCTURED_VDMS start
+[    7.795440] PD TX, header: 0x216f
+[    7.798690] PD TX complete, status: 0
+[    7.800316] PD RX, header: 0x1c4f [1]
+[    7.800321] Rx VDM cmd 0xff018151 type 1 cmd 17 len 1
+[    7.800327] AMS STRUCTURED_VDMS finished
+[    7.800329] cc:=4
+[    7.868204] PD RX, header: 0x2e4f [1]
+[    7.868211] Rx VDM cmd 0xff018106 type 0 cmd 6 len 2
+[  788.323366] CC1: 0 -> 0, CC2: 2 -> 0 [state SRC_READY, polarity 1, disconnected]
+[  788.323373] state change SRC_READY -> SNK_UNATTACHED [rev2 NONE_AMS]
+[  788.332947] Start toggling
+[  788.334852] VBUS off
+[  788.334856] VBUS VSAFE0V
+[  792.576765] CC1: 0 -> 0, CC2: 0 -> 2 [state TOGGLING, polarity 0, connected]
+[  792.576773] state change TOGGLING -> SRC_ATTACH_WAIT [rev2 NONE_AMS]
+[  792.576780] pending state change SRC_ATTACH_WAIT -> SNK_TRY @ 200 ms [rev2 NONE_AMS]
+[  792.776988] state change SRC_ATTACH_WAIT -> SNK_TRY [delayed 200 ms]
+[  792.777002] cc:=2
+[  792.778844] pending state change SNK_TRY -> SNK_TRY_WAIT @ 100 ms [rev2 NONE_AMS]
+[  792.878985] state change SNK_TRY -> SNK_TRY_WAIT [delayed 100 ms]
+[  792.878998] state change SNK_TRY_WAIT -> SRC_TRYWAIT [rev2 NONE_AMS]
+[  792.879003] cc:=3
+[  792.881291] pending state change SRC_TRYWAIT -> SRC_TRYWAIT_UNATTACHED @ 100 ms [rev2 NONE_AMS]
+[  792.981503] state change SRC_TRYWAIT -> SRC_TRYWAIT_UNATTACHED [delayed 100 ms]
+[  792.981518] state change SRC_TRYWAIT_UNATTACHED -> SNK_UNATTACHED [rev2 NONE_AMS]
+[  792.981524] Start toggling
+[  792.983070] state change SNK_UNATTACHED -> TOGGLING [rev2 NONE_AMS]
+[  793.038334] CC1: 0 -> 0, CC2: 2 -> 2 [state TOGGLING, polarity 0, connected]
+[  793.038342] state change TOGGLING -> SRC_ATTACH_WAIT [rev2 NONE_AMS]
+[  793.038348] pending state change SRC_ATTACH_WAIT -> SRC_ATTACHED @ 200 ms [rev2 NONE_AMS]
+[  793.238395] state change SRC_ATTACH_WAIT -> SRC_ATTACHED [delayed 200 ms]
+[  793.238408] polarity 1
+[  793.238412] vbus:=1 charge=0
+[  793.239703] Requesting mux state 1, usb-role 1, orientation 2
+[  793.243423] pending state change SRC_ATTACHED -> SRC_UNATTACHED @ 480 ms [rev2 NONE_AMS]
+[  793.243431] VBUS on
+[  793.243434] state change SRC_ATTACHED -> SRC_STARTUP [rev2 NONE_AMS]
+[  793.243498] AMS POWER_NEGOTIATION start
+[  793.243502] cc:=4
+[  793.245169] state change SRC_STARTUP -> AMS_START [rev3 POWER_NEGOTIATION]
+[  793.245177] state change AMS_START -> SRC_SEND_CAPABILITIES [rev3 POWER_NEGOTIATION]
+[  793.245181] PD TX, header: 0x21a1
+[  793.255010] PD TX complete, status: 2
+[  793.255069] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[  793.405281] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[  793.405295] PD TX, header: 0x21a1
+[  793.414837] PD TX complete, status: 2
+[  793.414919] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[  793.565043] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[  793.565058] PD TX, header: 0x21a1
+[  793.573653] PD TX complete, status: 2
+[  793.573715] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES @ 150 ms [rev3 POWER_NEGOTIATION]
+[  793.723928] state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES [delayed 150 ms]
+[  793.723941] PD TX, header: 0x21a1
+[  793.728514] PD TX complete, status: 0
+[  793.728578] pending state change SRC_SEND_CAPABILITIES -> SRC_SEND_CAPABILITIES_TIMEOUT @ 60 ms [rev3 POWER_NEGOTIATION]
+[  793.729306] PD RX, header: 0x1042 [1]
+[  793.729313] state change SRC_SEND_CAPABILITIES -> SRC_NEGOTIATE_CAPABILITIES [rev2 POWER_NEGOTIATION]
+[  793.729321] Requested 5000 mV, 500 mA for 500 / 500 mA
+[  793.729325] PD TX, header: 0x363
+[  793.733609] PD TX complete, status: 0
+[  793.733671] Setting usb_comm capable true
+[  793.733678] pending state change SRC_NEGOTIATE_CAPABILITIES -> SRC_TRANSITION_SUPPLY @ 35 ms [rev2 POWER_NEGOTIATION]
+[  793.768820] state change SRC_NEGOTIATE_CAPABILITIES -> SRC_TRANSITION_SUPPLY [delayed 35 ms]
+[  793.768829] PD TX, header: 0x566
+[  793.773107] PD TX complete, status: 0
+[  793.773271] state change SRC_TRANSITION_SUPPLY -> SRC_READY [rev2 POWER_NEGOTIATION]
+[  793.773396] AMS POWER_NEGOTIATION finished
+[  793.773399] cc:=4
+[  793.775158] AMS DISCOVER_IDENTITY start
+[  793.775166] PD TX, header: 0x176f
+[  793.778222] PD TX complete, status: 0
+[  793.781535] PD RX, header: 0x524f [1]
+[  793.781542] Rx VDM cmd 0xff008041 type 1 cmd 1 len 5
+[  793.781547] AMS DISCOVER_IDENTITY finished
+[  793.781549] cc:=4
+[  793.783406] Identity: 0000:0000.0000
+[  793.783416] AMS DISCOVER_SVIDS start
+[  793.783420] PD TX, header: 0x196f
+[  793.786534] PD TX complete, status: 0
+[  793.789584] PD RX, header: 0x244f [1]
+[  793.789590] Rx VDM cmd 0xff008042 type 1 cmd 2 len 2
+[  793.789596] AMS DISCOVER_SVIDS finished
+[  793.789599] cc:=4
+[  793.791267] SVID 1: 0xff01
+[  793.791274] AMS DISCOVER_MODES start
+[  793.791278] PD TX, header: 0x1b6f
+[  793.794518] PD TX complete, status: 0
+[  793.796394] PD RX, header: 0x264f [1]
+[  793.796403] Rx VDM cmd 0xff018043 type 1 cmd 3 len 2
+[  793.796410] AMS DISCOVER_MODES finished
+[  793.796413] cc:=4
+[  793.798079]  Alternate mode 0: SVID 0xff01, VDO 1: 0x00000405
+[  793.798591] AMS DFP_TO_UFP_ENTER_MODE start
+[  793.798596] PD TX, header: 0x1d6f
+[  793.801912] PD TX complete, status: 0
+[  793.803343] PD RX, header: 0x184f [1]
+[  793.803349] Rx VDM cmd 0xff018144 type 1 cmd 4 len 1
+[  793.803355] AMS DFP_TO_UFP_ENTER_MODE finished
+[  793.803358] cc:=4
+[  793.805109] AMS STRUCTURED_VDMS start
+[  793.805114] PD TX, header: 0x2f6f
+[  793.809787] PD TX complete, status: 0
+[  793.811351] PD RX, header: 0x2a4f [1]
+[  793.811356] Rx VDM cmd 0xff018150 type 1 cmd 16 len 2
+[  793.811363] AMS STRUCTURED_VDMS finished
+[  793.811366] cc:=4
+[  793.913121] AMS STRUCTURED_VDMS start
+[  793.913126] PD TX, header: 0x216f
+[  793.917130] PD TX complete, status: 0
+[  793.920079] PD RX, header: 0x1c4f [1]
+[  793.920088] Rx VDM cmd 0xff018151 type 1 cmd 17 len 1
+[  793.920097] AMS STRUCTURED_VDMS finished
+[  793.920100] cc:=4
+[  793.986630] PD RX, header: 0x2e4f [1]
+[  793.986639] Rx VDM cmd 0xff018106 type 0 cmd 6 len 2

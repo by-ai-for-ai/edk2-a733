@@ -1,0 +1,10 @@
+# Cubie A7A boot medium order, 2026-12-06 (edk2-a733 v0.7.0-beta.1 in SPI + on SD)
+## SD sector 256 zeroed -> boot0 from SPI-NOR:
+[1054]HELLO! BOOT0 is starting!
+[1108]spinor id is: ef 60 17, read cmd: 03
+[7985]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+## SD boot0 restored at sector 256 -> boot0 from SD (no SPI access):
+[65]HELLO! BOOT0 is starting!
+[104][mmc]: ***Try SD card 0***
+[6042]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+(Lines copied from a7a-r4-boot.log lines 745ff and 1105ff; the SD boot0 never reads the SPI flash.)
