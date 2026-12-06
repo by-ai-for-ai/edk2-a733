@@ -36,9 +36,16 @@
   NonDiscoverableDeviceRegistrationLib
   A733BoardLib
   A733GpioLib
+  MemoryAllocationLib
+  BaseMemoryLib
+  DevicePathLib
 
 [Depex]
   TRUE
 
 [Guids]
   gEfiEventExitBootServicesGuid
+
+[Protocols]
+  gOhciDeviceProtocolGuid          ## PRODUCES
+  gEfiDevicePathProtocolGuid       ## PRODUCES

@@ -34,6 +34,61 @@
 #include <Library/TimerLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
 #include <Guid/EventGroup.h>
+#include <Library/MemoryAllocationLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/DevicePathLib.h>
+#include <Protocol/DevicePath.h>
+#include <Protocol/OhciDeviceProtocol.h>
+
+//
+// OHCI companions (USB 1.1) for low/full-speed devices that EHCI hands over: keyboards, mice. Consumed by
+// A733Pkg OhciDxe (imported from edk2-rk3588, BSD-2-Clause-Patent). Same registration as edk2-rk3588 UsbHcd.c.
+//
+#pragma pack (1)
+typedef struct {
+  VENDOR_DEVICE_PATH          Vendor;
+  UINT32                      BaseAddress;
+  EFI_DEVICE_PATH_PROTOCOL    End;
+} SUNXI_OHCI_DEVICE_PATH;
+#pragma pack ()
+
+STATIC
+EFI_STATUS
+RegisterOhciController (
+  IN UINT32  BaseAddress
+  )
+{
+  OHCI_DEVICE_PROTOCOL    *Ohci;
+  SUNXI_OHCI_DEVICE_PATH  *Path;
+  EFI_HANDLE              Handle;
+  EFI_STATUS              Status;
+
+  Ohci = AllocateZeroPool (sizeof (*Ohci));
+  if (Ohci == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+  Ohci->BaseAddress = BaseAddress;
+  Path = (SUNXI_OHCI_DEVICE_PATH *)CreateDeviceNode (HARDWARE_DEVICE_PATH, HW_VENDOR_DP, sizeof (*Path));
+  if (Path == NULL) {
+    FreePool (Ohci);
+    return EFI_OUT_OF_RESOURCES;
+  }
+  CopyGuid (&Path->Vendor.Guid, &gOhciDeviceProtocolGuid);
+  Path->BaseAddress = BaseAddress;                      // device paths must be unique
+  SetDevicePathNodeLength (&Path->Vendor, sizeof (*Path) - sizeof (Path->End));
+  SetDevicePathEndNode (&Path->End);
+
+  Handle = NULL;
+  Status = gBS->InstallMultipleProtocolInterfaces (&Handle,
+                  &gEfiDevicePathProtocolGuid, Path,
+                  &gOhciDeviceProtocolGuid, Ohci,
+                  NULL);
+  if (EFI_ERROR (Status)) {
+    FreePool (Path);
+    FreePool (Ohci);
+  }
+  return Status;
+}
 
 //
 // CCU - Allwinner A733 (sun60iw2) Clock Control Unit
@@ -1025,11 +1080,13 @@ SunxiUsbDxeEntry (
              );
   DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: EHCI1 register: %r\n", Status));
 
-  // NOTE: EDK2 has no OhciDxe in MdeModulePkg, so we cannot register
-  // OHCI companions even though they exist on the board (full-speed
-  // and low-speed devices like keyboards land here in Linux).
-  // The Razer keyboard on this board is a full-speed device on
-  // OHCI0 - it will not enumerate under UEFI without an OHCI driver.
+  // OHCI companions: EDK2 has no OhciDxe in MdeModulePkg; A733Pkg carries one (see Drivers/OhciDxe/README.md).
+  // Addresses from the vendor DTs: ohci0-controller@4101400, ohci1-controller@4200400 (clocks/resets already set
+  // above together with EHCI: CCU USB gates 0x00110011).
+  Status = RegisterOhciController (0x04101400);
+  DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: OHCI0 register: %r\n", Status));
+  Status = RegisterOhciController (0x04200400);
+  DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: OHCI1 register: %r\n", Status));
 
   Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_CALLBACK,
                                SunxiUsbOnExitBootServices, NULL,

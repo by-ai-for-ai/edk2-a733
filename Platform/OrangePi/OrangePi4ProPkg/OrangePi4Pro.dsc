@@ -32,6 +32,7 @@
 
 ################################################################################
 [LibraryClasses.common]
+  DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf   # OhciDxe (32-bit DMA, see PcdDmaDeviceLimit)
   #
   # Platform/SoC libraries (our custom code)
   #
@@ -164,6 +165,7 @@
 
 ################################################################################
 [PcdsFixedAtBuild.common]
+  gEmbeddedTokenSpaceGuid.PcdDmaDeviceLimit|0xFFFFFFFF       # OHCI is a 32-bit bus master: DMA buffers below 4 GB
   #
   # Serial / UART (NS16550, UART0 on Orange Pi 4 Pro)
   # TODO: verify UART0 base and which UART is on the 40-pin debug header.
@@ -360,6 +362,7 @@
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
+  Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf   # USB 1.1 companions (keyboards on USB2-only ports)
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
