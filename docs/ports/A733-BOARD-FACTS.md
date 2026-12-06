@@ -167,6 +167,6 @@ Sources (facts only, no code copied):
   -> the blue USB3 ports' USB2 pair is on EHCI1 (not the dwc3) -> low-speed keyboard shows K state (PORTSC 0x1400) ->
   A733EhciDxe hands the port to the companion (EHCI 4.2.2; stock EhciDxe reset it and the A733 never finished the reset)
   -> OhciDxe (imported from edk2-rk3588) enumerates it. Fixes low/full-speed USB on USB2-only ports on every A733 board.
-- Reproducibility note: the ~/edk2 workspace carries a local commit e7f9651 (PrePi FDT entry, MemoryInitPeiLib, EHCI debug
-  prints, NonDiscoverablePciDeviceIo). EHCI part = debug prints only (now superseded by A733EhciDxe). Still to check whether
-  the ArmVirtPkg/PrePi and ArmPlatformPkg changes affect our builds; if so, they must move into this repo.
+- Reproducibility checked: the ~/edk2 workspace commit e7f9651 (PrePi entry/FDT, MemoryInitPeiLib debug, EHCI debug prints,
+  NonDiscoverablePciDeviceIo) is exactly what this repo ships as patches/0001 (verified identical) and 0002. Builds depend on
+  0001 (ArmVirtPkg PrePi; its entry prologue is the movz x10,#0x250 needle the packager looks for).
