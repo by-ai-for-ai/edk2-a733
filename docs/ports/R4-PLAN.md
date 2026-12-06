@@ -18,7 +18,7 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
       Gate each on the DT compatible or make it board-aware.
 - [ ] **The 4 Pro cannot be tested** (bench unit dead). Either keep r3 as the 4 Pro image, or say "not booted on a 4 Pro"
       in the r4 notes. No 4 Pro firmware release from `multiboard`.
-- [ ] **Source-built artifacts only:** etnaviv.ko from linux-a733 patch 0026 (NPU hwdb), kernel + all three DTBs from
+- [~] **Source-built artifacts only:** (2026-12-06: linux-a733 build.sh now builds all 3 DTBs; fresh build OK - Zero 3W DTB content = tested, A7A = tested + model name, etnaviv.ko carries the hwdb entry. Mesa: the 4 Pro's source was /var/tmp/mesa-main.tar.xz = GitLab archive of commit 3978c342b8e6ebcc394787da1f680d20e8d2abf4, which is NOT in upstream mesa/mesa (a fork's main) -> ship that tarball (sha256 4364c953...) + patches as the source; libteflon building on the A7A. Pending: board test of the source-built kernel + libteflon.) etnaviv.ko from linux-a733 patch 0026 (NPU hwdb), kernel + all three DTBs from
       build.sh, libteflon.so from Mesa main 3978c34 + linux-a733/mesa/npu 0001-0017. Re-run MobileNetV1, SSD and MobileDet
       on both boards against those builds (today's numbers came from the 4 Pro backup binaries).
 - [ ] **Card maker** (Zero 3W, A7A): takes the user's own official vendor image (pinned SHA-256 per board/version),
