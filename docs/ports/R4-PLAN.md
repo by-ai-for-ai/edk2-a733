@@ -12,7 +12,7 @@ plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **n
       UUID could supply a grub.cfg that hardcodes another board's DTB).
 - [ ] **Build from the image builder, never from today's cards.** Those carry the WiFi key, set passwords, an SSH key and
       host keys. Release gate: count matches of the WiFi key / password / SSH key in every final image (must be 0).
-- [ ] **Audit every a733-* script, service and rule for Orange Pi 4 Pro assumptions** (board-init was found by accident):
+- [x] **Audit every a733-* script, service and rule for Orange Pi 4 Pro assumptions** (2026-12-06: board-init gated; a733-config refuses non-4-Pro by name; UART Bluetooth gated to 4 Pro/Zero 3W; ethernet-leds acts only on DT LED nodes; bt-reset/bt-addr generic; wifi-firmware = harmless download on the A7A - A7A USB WiFi still TODO) (board-init was found by accident):
       a733-config (writes mtd0 - the A7A has an 8 MB mtd0 with a different layout), a733-bluetooth (ttyS1, SDIO AIC8800;
       the A7A's is USB), a733-ethernet-leds (YT8531), a733-wifi-firmware (SDIO 8800d80 only), a733-bt-addr, a733-bt-reset.
       Gate each on the DT compatible or make it board-aware.

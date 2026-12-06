@@ -2028,3 +2028,4 @@ orangepizero3w login: [   21.481080][  T621] sunxi:sunxidrm:[ERR]: [EDP_ERR]: su
 [   23.308986][  T621] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
 [   23.323836][  T621] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
 [   23.337663][  T621] sunxi:sunxidrm:[ERR]: [EDP_ERR]: sunxi_edp_connector_get_modes
+[ 1547.108010][  T462] Bluetooth: hci0: Opcode 0x0c03 failed: -110
