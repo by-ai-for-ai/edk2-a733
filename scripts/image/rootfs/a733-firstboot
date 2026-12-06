@@ -1,13 +1,23 @@
 #!/bin/bash
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 # First boot of a fresh image: grow the root partition to fill the disk,
-# create SSH host keys, unblock Bluetooth/WiFi. Runs once.
+# create SSH host keys, name the host after the board, unblock Bluetooth/WiFi. Runs once.
 set -u
 ROOT=$(findmnt -no SOURCE /)
 DISK=/dev/$(lsblk -no PKNAME "$ROOT")
 PART=$(cat /sys/class/block/$(basename "$ROOT")/partition)
-sgdisk -e "$DISK" >/dev/null 2>&1 || true          # move backup GPT to the end of a bigger disk
 growpart "$DISK" "$PART" && resize2fs "$ROOT"
 ssh-keygen -A
+# One image serves several boards: name the host after the board's device tree (the image ships as 'a733').
+COMPAT=$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null)
+NAME=
+for c in xunlong,orangepi-4-pro:orangepi4pro xunlong,orangepi-zero3w:orangepizero3w radxa,cubie-a7a:cubiea7a; do
+  grep -qx "${c%%:*}" <<<"$COMPAT" && NAME=${c##*:}
+done
+if [ -n "$NAME" ] && [ "$(cat /etc/hostname)" = a733 ]; then
+  echo "$NAME" > /etc/hostname
+  sed -i "s/^127\.0\.1\.1.*/127.0.1.1 $NAME/" /etc/hosts
+  hostname "$NAME"
+fi
 rfkill unblock all || true
 systemctl disable a733-firstboot.service

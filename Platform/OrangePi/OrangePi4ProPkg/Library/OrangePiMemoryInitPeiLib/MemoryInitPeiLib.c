@@ -222,8 +222,8 @@ MemoryPeim (
   }
 
   //
-  // RAM above the boot window (8 and 16 GB boards). EDK2 runs entirely inside
-  // PcdSystemMemorySize (4 GB, present on every variant); whatever boot0
+  // RAM above the boot window. EDK2 starts inside PcdSystemMemorySize (1 GB,
+  // present on every A733 board); whatever boot0
   // measured beyond that (MemoryTable[0].Length, set by
   // ArmPlatformGetVirtualMemoryMap from boot0's DRAM parameters) becomes
   // ordinary system memory for the OS.
