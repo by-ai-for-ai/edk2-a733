@@ -134,9 +134,14 @@ Sources (facts only, no code copied):
   DP link defaults: 2 lanes x 2.7 Gb/s (edp_lane_cnt/rate unset). USB controller host-only (no role switch) for now.
 
 ## Cubie A7A first look (2026-12-06, Radxa rsdk-t8 on SD)
-- **DRAM: 6 GB LPDDR5** at 1800 MHz (Radxa boot0 commit 9f6fab4f, DRAM driver V0.601, para1 a10a, para2 18001001).
-  > 4 GB is already handled: MemoryInitPeiLib adds Dram - window above the 4 GB firmware window as system memory
-  (expect "DRAM: boot0 measured 6144 MB"). Only boards with < 4 GB remain a gap.
+- **DRAM: 4 GB LPDDR5 (as labelled, model RS501-D4S8R42W28, Rev V1.10D) - but Radxa's boot0 MISDETECTS 6 GB.**
+  Radxa boot0 (commit 9f6fab4f, DRAM driver V0.601, 1800 MHz) prints "Actual DRAM SIZE =6144 M" (para2 18001001) and
+  U-Boot "DRAM: 6 GiB". Proof it is 4 GB: Linux booted with mem=4G, then writes to 0x140000000, 0x150000000, 0x170000000,
+  0x190000000, 0x1b0000000, 0x1bffff000 each appeared at the address 4 GB lower (0x40000000 ... 0xbffff000): the physical
+  map WRAPS every 4 GB. With the full "6 GB", Radxa's own image hard-hangs under a 5 GB memtester (it overwrites itself).
+  Radxa's image is only stable on this board with mem=4G (added to the test card's extlinux.conf; backup .orig).
+  -> EDK2 MUST NOT trust boot0's size above 4 GB: probe for aliasing (with cache maintenance, save/restore both words)
+  before adding memory above the 4 GB window (MemoryInitPeiLib.c:237). The Zero 3W boot0 on this board: size not captured.
 - **PMIC = AXP8191** ("PMU: AXP8191 VER_A" from Radxa U-Boot); the AXP318W print on the package is the marking only.
   AXP515 (battery) absent ("bmu_axp515_probe pmic_bus_read fail").
 - An Orange Pi Zero 3W vendor card (boot0 @ sector 16) also boots on the A7A: BROM takes boot0 at sector 16 too, and the
