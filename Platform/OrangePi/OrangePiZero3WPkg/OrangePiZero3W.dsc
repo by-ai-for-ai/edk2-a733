@@ -288,6 +288,8 @@
 
 ################################################################################
 [Components.AARCH64]
+  # Development harness (not in the FD): started from GRUB over serial, watchdog-guarded
+  Platform/OrangePi/OrangePiZero3WPkg/Application/DpProbe/DpProbe.inf
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.

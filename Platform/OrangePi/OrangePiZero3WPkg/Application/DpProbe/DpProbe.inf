@@ -1,0 +1,31 @@
+## @file
+#  DpProbe - development harness for USB-C DisplayPort in the firmware (Orange Pi Zero 3W). Not part of the FD.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = DpProbe
+  FILE_GUID      = 6f0d3c1a-4b2e-4a7f-9d61-a7330d000001
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = DpProbeMain
+
+[Sources]
+  DpProbe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
