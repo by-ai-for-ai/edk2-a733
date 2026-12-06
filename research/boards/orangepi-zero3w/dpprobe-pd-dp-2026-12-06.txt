@@ -1,0 +1,46 @@
+DpProbe: command 'pd-dp'; watchdog before: CFG 0x00000001 MODE 0x00000000
+DpProbe: watchdog armed: CFG 0x00000001 MODE 0x000000B1
+DpProbe: R-CCU TWI 0x00010001, PL_CFG1 0x00FFFFFF (before)
+DpProbe: R-CCU TWI 0x00030003, PL_CFG1 0x0033FFFF, TWI STAT 0xF8 (after init)
+DpProbe: CC1 STATUS0 0x23 (COMP 1), CC2 STATUS0 0x02 (COMP 0), VBUSOK 0
+DpProbe: sink (Rd) on CC2 -> VBUS on (PL8)
+DpProbe: VBUSOK 1 after VBUS on
+DpProbe: SWITCHES0 0x88 SWITCHES1 0xB6 CONTROL0 0x28
+DpProbe: PD TX type 1 id 0: no GoodCRC (retries failed)
+DpProbe: PD TX type 1 id 0: no GoodCRC (retries failed)
+DpProbe: PD TX type 1 id 0 obj 2: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0041 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x1042 type 2 obj 1: 1700C832
+DpProbe: Request RDO 0x1700C832 (object position 1)
+DpProbe: PD TX type 3 id 1 obj 0: sent (GoodCRC)
+DpProbe: PD TX type 6 id 2 obj 0: sent (GoodCRC)
+DpProbe: PD TX type 15 id 3 obj 1: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0241 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x0441 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x0641 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x524F type 15 obj 5: FF008041 6C000000 00000000 00000000 00000008
+DpProbe: Discover Identity: Success
+DpProbe: PD TX type 15 id 4 obj 1: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0841 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x244F type 15 obj 2: FF008042 FF010000
+DpProbe: Discover SVIDs: Success (VDO1 0xFF010000)
+DpProbe: PD TX type 15 id 5 obj 1: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0A41 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x264F type 15 obj 2: FF018043 00000405
+DpProbe: Discover Modes (DP): Success, mode VDO 0x00000405
+DpProbe: PD TX type 15 id 6 obj 1: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0C41 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x184F type 15 obj 1: FF018144
+DpProbe: Enter Mode: Success
+DpProbe: PD TX type 15 id 7 obj 2: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0E41 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x2A4F type 15 obj 2: FF018150 0000000A
+DpProbe: DP Status: Success, sink status 0x0000000A
+DpProbe: PD TX type 15 id 0 obj 2: sent (GoodCRC)
+DpProbe: PD RX tok 0xE0 hdr 0x0041 type 1 obj 0
+DpProbe: PD RX tok 0xE0 hdr 0x1C4F type 15 obj 1: FF018151
+DpProbe: DP Configure 0x00000406 (pins 0x04): Success
+DpProbe: PD RX tok 0xE0 hdr 0x2E4F type 15 obj 2: FF018106 0000008A
+DpProbe: Attention: status 0x0000008A, HPD 1
+DpProbe: PD/DP alt-mode sequence finished (VBUS left on; Linux takes the port over)
+DpProbe: watchdog stopped: MODE 0x000000B0. Done.
