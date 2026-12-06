@@ -1,5 +1,5 @@
 /** @file
-  Radxa Cubie A7A board description - DRAFT, every action disabled.
+  Radxa Cubie A7A board description - every action checked against the board's live evidence (2026-12-06).
 
   Values in the comments come from the device tree (alexcaoys/allwinner-bsp
   configs/linux-6.18/sun60i-a733-cubie-a7a.dts). Each pin is switched to
@@ -18,14 +18,14 @@ STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   "Radxa",
   "Radxa",
   "radxa,cubie-a7a",
-  A733_PIN_NONE,     // PciePower: DT power-gpios = PE11 active-high          -> A733_PIN_DEF ('E', 11, 1)
-  A733_PIN_NONE,     // PciePerst: DT reset-gpios = PE13 (same notation as the
-                     //            Orange Pi's PD22, asserted = low)           -> A733_PIN_DEF ('E', 13, 0)
-  A733_PIN_NONE,     // PcieWake:  DT wake-gpios  = PE12                       -> A733_PIN_DEF ('E', 12, 1)
+  A733_PIN_DEF ('E', 11, 1),  // PciePower: Radxa live DT power-gpios = PE11 active-high (slot 3V3 = dcdc1, 1V8 = bldo1)
+  A733_PIN_DEF ('E', 13, 0),  // PciePerst: Radxa live DT reset-gpios = PE13, asserted low; live gpio-141 'reset' out hi
+  A733_PIN_DEF ('E', 12, 1),  // PcieWake: Radxa live DT wake-gpios = PE12; live gpio-140 'wake' out hi
   A733_PIN_DEF ('M', 5, 1),  // UsbVbus1: usb1-vbus PM5 active-high - live under Radxa 5.15: gpio-389 out hi
   A733_PIN_DEF ('L', 2, 1),  // UsbVbus0: usb0-vbus PL2 active-high - live: gpio-354 out hi. Host-only USB-A ports;
                              //           without these the ports are unpowered under EDK2 (no keyboard, 2026-12-06)
-  FALSE,             // EnableDc1Sw1: DT gmac0 phy3v3-supply = dc1sw1          -> TRUE after the PMIC dump
+  TRUE,              // EnableDc1Sw1: gmac0 phy3v3-supply = dc1sw1 (Radxa live DT, only consumer); OFF at EDK2 hand-off
+                     //               (AXP 0x11 = 0x17) - Radxa U-Boot turns it on, so do we, for the OS's Ethernet PHY
   FALSE,             // HasSpiNor: 25Q64JW fitted (mtd0 8 MB, photo); kept FALSE until the SD soak
   TRUE               // HasEthernet: gmac0 RGMII
 };
