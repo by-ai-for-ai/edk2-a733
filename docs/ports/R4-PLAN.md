@@ -1,4 +1,4 @@
-# r4: one Ubuntu image for every A733 board + SD card maker (plan, 2026-12-06)
+# r4: one Ubuntu image for every A733 board + SD card maker (plan, 2026-12-06; RELEASED 2026-12-06 as ubuntu-26.04-images-2026.12.06-r4, testers: issue #6)
 
 Goal: one OS image that boots on the Orange Pi 4 Pro, Orange Pi Zero 3W and Radxa Cubie A7A, with GPU and NPU working,
 plus a card-maker tool for boards whose firmware lives on the SD card. Rule: **no vendor binaries in any release.**
