@@ -1,0 +1,153 @@
+Linux cubiea7a 6.18.65-a733 #2 SMP PREEMPT Tue Dec  1 11:38:37 EST 2026 aarch64 GNU/Linux
+BOOT_IMAGE=/vmlinuz-618 root=PARTUUID=a733e07a-02 rootwait rootfstype=ext4 console=tty1 console=ttyS0,115200 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil video=HDMI-A-1:e
+
+ regulator                      use open bypass  opmode voltage current     min     max
+---------------------------------------------------------------------------------------
+ regulator-dummy                 28   47      0 unknown     0mV     0mA     0mV     0mV 
+    spi0.0-vcc                    1                                 0mA     0mV     0mV
+    2540000.spi-spi               1                                 0mA     0mV     0mV
+    0-0050-vcc                    0                                 0mA     0mV     0mV
+    4100000.udc-controller-udc    0                                 0mA     0mV     0mV
+    4200400.ohci1-controller-hci   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-hci   1                                 0mA     0mV     0mV
+    1c10000.ve2-ve                0                                 0mA     0mV     0mV
+    1c0e000.ve-ve                 0                                 0mA     0mV     0mV
+    7023017.s_pwm0-pwm            1                                 0mA     0mV     0mV
+    axp8191-dcdc1                 4    3      0 unknown  3300mV     0mA  1000mV  3800mV 
+       6000000.pcie-pcie3v3       1                                 0mA  3300mV  3300mV
+       axp8191-dc1sw1             1    1      0 unknown  3300mV     0mA     0mV     0mV 
+          4500000.ethernet-phy3v3   2                                 0mA  3300mV  3300mV
+       axp8191-dc1sw2             3    3      0 unknown  3300mV     0mA     0mV     0mV 
+          4500000.ethernet-dwmac3v3   2                                 0mA  3300mV  3300mV
+          4022000.mmc-vmmc        0                                 0mA  3300mV  3400mV
+          4020000.mmc-vmmc        1                                 0mA  3300mV  3400mV
+    axp8191-dcdc2                 2    1      0 unknown   800mV     0mA   500mV  1540mV 
+       5520000.hdmi0-dcdc2        1                                 0mA     0mV     0mV
+    axp8191-dcdc3                 2    1      0 unknown   970mV     0mA   500mV  1540mV 
+       cpu6-cpu                   1                                 0mA   970mV   970mV
+    axp8191-dcdc4                 1    0      0 unknown   800mV     0mA   500mV  1540mV 
+    axp8191-dcdc5                 2    1      0 unknown   840mV     0mA   500mV  1540mV 
+       cpu0-cpu                   1                                 0mA   840mV   840mV
+    axp8191-dcdc6                 1    0      0 unknown   560mV     0mA   500mV  2760mV 
+    axp8191-dcdc7                 1    0      0 unknown  1080mV     0mA   500mV  1540mV 
+    axp8191-dcdc8                 1    0      0 unknown  1200mV     0mA   500mV  3400mV 
+    axp8191-dcdc9                 1    0      0 unknown  1240mV     0mA   500mV  3400mV 
+    axp8191-aldo1                 1    0      0 unknown  3300mV     0mA   500mV  3400mV 
+    aldo2                         0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    aldo3                         0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    aldo4                         0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-aldo5                 1    1      0 unknown  3300mV     0mA   500mV  3400mV 
+       3-001a-rglt0               1                                 0mA  3300mV  3300mV
+    aldo6                         0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-bldo1                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       6000000.pcie-pcie1v8       1                                 0mA  1800mV  1800mV
+    axp8191-bldo2                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    bldo3                         0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-bldo4                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       3-001a-rglt1               1                                 0mA  1800mV  1800mV
+    axp8191-bldo5                 0    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo1                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    axp8191-cldo2                 1    1      0 unknown  1800mV     0mA   500mV  3400mV 
+       5520000.hdmi0-cldo2        1                                 0mA     0mV     0mV
+    axp8191-cldo3                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    cldo4                         0    0      0 unknown  1800mV     0mA     0mV     0mV 
+    axp8191-cldo5                 3    3      0 unknown  3300mV     0mA   500mV  3400mV 
+       6c00000.serdes-serdes1v8   1                                 0mA     0mV     0mV
+       4022000.mmc-vqmmc          0                                 0mA  3300mV  3400mV
+       4020000.mmc-vqmmc          1                                 0mA     0mV     0mV
+    axp8191-dldo1                 1    0      0 unknown  1800mV     0mA   500mV  3400mV 
+    dldo2                         0    0      0 unknown  3300mV     0mA     0mV     0mV 
+    dldo3                         0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    dldo4                         0    0      0 unknown  3300mV     0mA     0mV     0mV 
+    dldo5                         0    0      0 unknown  2800mV     0mA     0mV     0mV 
+    axp8191-dldo6                 1    0      0 unknown  2500mV     0mA   500mV  3400mV 
+    axp8191-eldo1                 1    0      0 unknown  1075mV     0mA   500mV  1500mV 
+    eldo2                         0    0      0 unknown   800mV     0mA     0mV     0mV 
+    eldo3                         0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    eldo4                         0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    eldo5                         0    0      0 unknown  1200mV     0mA     0mV     0mV 
+    axp8191-eldo6                 1    0      0 unknown   800mV     0mA   500mV  1500mV 
+    axp8191-rtcldo                1    0      0 unknown  1800mV     0mA  1800mV  1800mV 
+ vdd_sys                          1    0      0 unknown   900mV     0mA   900mV   900mV 
+ usb0-vbus                        2    2      0 unknown  5000mV     0mA  5000mV  5000mV 
+    4200400.ohci1-controller-drvvbus   1                                 0mA     0mV     0mV
+    4200000.ehci1-controller-drvvbus   1                                 0mA     0mV     0mV
+ usb1-vbus                        1    1      0 unknown  5000mV     0mA  5000mV  5000mV 
+    12.usbc2-drvvbus              1                                 0mA     0mV     0mV
+ eeprom_wp                        1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+ wifi_power_en                    1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+ wifi_chip_en                     1    0      0 unknown  3300mV     0mA  3300mV  3300mV 
+
+gpiochip0: 352 GPIOs, parent: platform/2000000.pinctrl, 2000000.pinctrl:
+ gpio-32  (PIN_7               )
+ gpio-33  (PIN_11              )
+ gpio-41  (PIN_8               )
+ gpio-42  (PIN_10              )
+ gpio-71  (                    |eeprom-wp           ) out hi 
+ gpio-106 (PIN_24              )
+ gpio-107 (PIN_23              )
+ gpio-108 (PIN_19              )
+ gpio-109 (PIN_21              )
+ gpio-110 (PIN_26              )
+ gpio-112 (PIN_28              )
+ gpio-113 (PIN_27              )
+ gpio-116 (PIN_32              )
+ gpio-140 (                    |wake                ) out hi 
+ gpio-141 (                    |reset               ) out hi 
+ gpio-166 (                    |cd                  ) in  lo IRQ ACTIVE LOW
+ gpio-240 (                    |PHY reset           ) out hi ACTIVE LOW
+ gpio-310 (PIN_5               )
+ gpio-311 (PIN_3               )
+ gpio-312 (PIN_16              )
+ gpio-313 (PIN_18              )
+ gpio-314 (                    |radxa:green:power   ) out lo ACTIVE LOW
+ gpio-315 (                    |radxa:blue:user     ) out lo 
+ gpio-320 (PIN_12              )
+ gpio-321 (PIN_36              )
+ gpio-322 (PIN_35              )
+ gpio-323 (PIN_38              )
+ gpio-324 (PIN_40              )
+ gpio-325 (PIN_29              )
+ gpio-326 (PIN_31              )
+ gpio-327 (PIN_33              )
+ gpio-328 (PIN_37              )
+
+gpiochip1: 64 GPIOs, parent: platform/7025000.pinctrl, 7025000.pinctrl:
+ gpio-2   (                    |usb0-vbus           ) out hi 
+ gpio-6   (PIN_13              )
+ gpio-7   (PIN_15              )
+ gpio-10  (PIN_22              )
+ gpio-32  (                    |wifi_power_en       ) out hi 
+ gpio-33  (                    |wifi_chip_en        ) out hi 
+ gpio-37  (                    |usb1-vbus           ) out hi 
+
+[    0.309129] [     T13]  process_one_work+0x148/0x28c
+[    0.309164] [     T13]  worker_thread+0x180/0x300
+[    0.309196] [     T13]  kthread+0x12c/0x1e4
+[    0.309226] [     T13]  ret_from_fork+0x10/0x20
+[    0.331621] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1950000uV
+[    0.331631] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1950000uV
+[    0.334731] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1950000uV
+[    0.334740] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1950000uV
+[    0.334871] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1300000uV
+[    0.334878] [     T26] axp8191-cldo5: Restricting voltage, 3300000-1300000uV
+[    3.097948] [     T13] sunxi:pcie-rc-6000000.pcie:[ERR]: Speed change timeout
+[   13.754209] [    T187] aicbsp_init
+[   13.754240] [    T187] RELEASE_DATE:2026_0123_5f7be68d
+[   13.754255] [    T187] aicbsp_resv_mem_init 
+[   13.934333] [    T187] aicbsp: aicbsp_set_subsys, subsys: AIC_WIFI, state to: 1
+[   13.934368] [    T187] aicbsp: aicbsp_set_subsys, power state change to 1 dure to AIC_WIFI
+[   13.934375] [    T187] aicbsp: aicbsp_platform_power_on
+[   15.951646] [    T187] aicbsp: aicbsp_set_subsys, fail to set AIC_WIFI power state to 1
+[   15.951669] [    T187] AICWFDBG(LOGERROR)	rwnx_mod_init, set power on fail!
+[   17.476863] [     T13] debugfs: '2535000.i2s3_plat' already exists in 'allwinner-hdmi'
+[   17.498297] [    T241] sunxi:sound-ac101:[ERR]: 2701 ac101_set_params_from_of(): irq-gpio (-2) is invalid
+[   17.508709] [    T241] sunxi:sound-ac101:[ERR]: 2712 ac101_set_params_from_of(): jack-det-gpio (0) is invalid
+[   17.524307] [    T241] sunxi:sound-ac101:[ERR]: 2805 ac101_set_params_from_of(): irq_gpio        -> 4294967294
+[   17.534202] [    T241] sunxi:sound-ac101:[ERR]: 2806 ac101_set_params_from_of(): det_gpio        -> 0
+[   17.551839] [     T13] sunxi-snd-mach soc@3000000:i2s0_mach: ASoC: DAPM unknown pin HS MIC Jack
+[   17.566635] [     T13] sunxi-snd-mach soc@3000000:i2s0_mach: ASoC: DAPM unknown pin HP Jack
+[   17.633352] [     T13] sunxi:sound-ac101:[ERR]: 1725 ac101_probe(): try read ac101 5 times but failed, ac101 probe failed
+[   17.644227] [     T13] sunxi-ac101 3-001a: ASoC error (-1): at snd_soc_component_probe() on sunxi-ac101.3-001a
+[   17.654186] [     T13] sunxi-snd-mach soc@3000000:i2s0_mach: ASoC: failed to instantiate card -1
+[   17.663064] [     T13] sunxi-snd-mach soc@3000000:i2s0_mach: probe with driver sunxi-snd-mach failed with error -1

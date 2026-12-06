@@ -170,3 +170,11 @@ Sources (facts only, no code copied):
 - Reproducibility checked: the ~/edk2 workspace commit e7f9651 (PrePi entry/FDT, MemoryInitPeiLib debug, EHCI debug prints,
   NonDiscoverablePciDeviceIo) is exactly what this repo ships as patches/0001 (verified identical) and 0002. Builds depend on
   0001 (ArmVirtPkg PrePi; its entry prologue is the movz x10,#0x250 needle the packager looks for).
+- **2026-12-06 07:00 LINUX 6.18 BOOTS ON THE CUBIE A7A through EDK2** (fw pkg af36bafd: DC1SW1 on 0x11 0x17->0x1F, PCIe
+  pins PE11/PE13/PE12 driven, link DOWN with the FPC empty = expected). DT = alexcaoys allwinner-bsp
+  sun60i-a733-cubie-a7a.dts UNCHANGED (sha 718b6d24 compiled), vetted: every always-on rail ON at hand-off (incl. eldo6 via
+  0x23 = 0x08), no pinned voltages except rtcldo, every driven pin = Radxa's live pins (eeprom-wp PC7 also in Radxa's DT).
+  Result: no failed units, 3.8 GiB (4 GB, stable), Ethernet end0 (generic PHY driver for the Maxio 7b74.4412 PHY) DHCP,
+  HDMI connected, USB keyboard on OHCI, SPI-NOR mtd0 8 MB, fan pwm-fan, 25-30 C.
+  Gaps: WiFi/BT AIC8800 is the USB variant (a69c:8d80 before fw load) - our kernel ships only the SDIO driver; image
+  Bluetooth service is 4 Pro-specific (ttyS1); Ethernet MAC is random (Radxa U-Boot passes a SID-based mac_addr).
