@@ -14,12 +14,14 @@
 
 [Sources]
   DpProbe.c
+  DpPhyTables.h
 
 [Packages]
   MdePkg/MdePkg.dec
 
 [LibraryClasses]
   BaseLib
+  BaseMemoryLib
   DebugLib
   IoLib
   TimerLib

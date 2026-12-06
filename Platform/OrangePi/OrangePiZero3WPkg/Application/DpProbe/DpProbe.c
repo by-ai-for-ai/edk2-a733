@@ -11,6 +11,7 @@
     wdt-hang    arm the watchdog for 8 s and spin forever (the board must reset by itself)
     fusb-id     read the FUSB302-compatible USB-C controller (R_TWI1, 0x22): device ID and status (read-only)
     pd-dp       USB-C source: detect a sink, VBUS on, USB PD contract, enter DisplayPort alt mode (logs every message)
+    dp-video    pd-dp, then PHY + DP controller + link training + 1080p60 from TCON-TV1 (the firmware framebuffer)
 
   Facts (verified, not assumed):
   - Watchdog 0x02050000, A523 layout (Linux sunxi_wdt.c "allwinner,sun55i-a523-wdt"): CTRL 0x0c, CFG 0x10, MODE 0x14,
@@ -23,6 +24,7 @@
 
 #include <Uefi.h>
 #include <Library/BaseLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/TimerLib.h>
@@ -602,6 +604,485 @@ CmdPdDp (
   DEBUG ((DEBUG_ERROR, "DpProbe: PD/DP alt-mode sequence finished (VBUS left on; Linux takes the port over)\n"));
 }
 
+//
+// Stage 3: DisplayPort video. Combo PHY 0 in DP mode (tables in DpPhyTables.h), the DP controller (Xilinx DPTX-style
+// register map, A733 "trilinear dp14"), DPCD link training per the DisplayPort 1.2 spec, the 1080p60 stream from
+// TCON-TV1, and the Display Engine switched from TV0 (HDMI) to TV1.
+// Addresses and live values: research/boards/orangepi-zero3w/dp-live-*.txt (Linux with the glasses in DP mode) and
+// the A733 BSP register tables (ccu-sun60iw2.c, tcon_top_type.h, trilinear_dp14.h, sunxi-cadence-combophy.c).
+//
+#include "DpPhyTables.h"
+
+#define CCU                0x02002000UL
+#define CCU_AHB_GATE       (CCU + 0x05C0)      // key 0x010000FF; serdes AHB gate bit 8
+#define CCU_MBUS_GATE      (CCU + 0x05E0)      // key 0x41055800; serdes MBUS gate bit 28
+#define CCU_PLL_VIDEO1     (CCU + 0x0140)      // live 0xFD726200: 2376 MHz, /8 = 297 MHz ("video1-4x"), lock bit 28
+#define CCU_SERDES_CFG     (CCU + 0x13C0)      // live 0x81000005: pll-peri0-600m / 6
+#define CCU_SERDES_RST     (CCU + 0x13C4)      // bit 16
+#define CCU_TCONTV1        (CCU + 0x160C)      // gate bit 0, reset bit 16
+#define CCU_EDP_TV         (CCU + 0x1640)      // live 0x81000001: video1-4x / 2 = 148.5 MHz
+#define CCU_EDP            (CCU + 0x164C)      // gate bit 0, reset bit 16
+#define CCU_DPSS_TOP1      (CCU + 0x16CC)      // gate bit 0, reset bit 16
+#define RTC_CCU_DCXO       0x0709016CUL        // dcxo-serdes0 gate bit 4
+
+#define TCON_TOP1          0x05510000UL        // +0x00 bit 5 tv1 -> eDP; +0x20 bit 21 tv1 clock gate
+#define TCON_TV0           0x05730000UL
+#define TCON_TV1           0x05731000UL
+#define DE_TOP             0x05008000UL        // DP (TV1) live: +0x10 0xfff5, +0x30 0xa810, +0x94 0x01000004
+
+#define COMBO_TOP          0x06C01000UL        // +0x0 reset/link ctl (bit 12 Type-C direction), +0x8 IDDQ, +0xC, +0x900 status
+#define SERDES_TOP         0x06C06000UL        // +0x4 lane/clock enables (live 0xff1), +0xc24 lane map (live 0x3210)
+#define AUX_PHY            0x06C01E00UL        // live +0 0x03331131, +4 0x00010e0d
+#define CPHY               0x06C80000UL        // 16-bit registers at byte offset (index << 1)
+
+#define DPTX               0x05740000UL
+#define DPTX_TOP           0x05760000UL
+#define TX_LINK_BW         0x000
+#define TX_LANE_CNT        0x004
+#define TX_ENH_FRAME       0x008
+#define TX_TPS             0x00C
+#define TX_SCRAMBLE_DIS    0x014
+#define TX_CAPS_CFG        0x01C
+#define TX_OUTPUT_EN       0x080
+#define TX_SOFT_RESET      0x090
+#define TX_SRC_EN          0x094
+#define TX_AUX_CMD         0x100
+#define TX_AUX_WFIFO       0x104
+#define TX_AUX_ADDR        0x108
+#define TX_AUX_CLKDIV      0x10C
+#define TX_AUX_TIMEOUT     0x110
+#define TX_HPD_STATE       0x128
+#define TX_INT_STATE       0x130
+#define TX_AUX_RDATA       0x134
+#define TX_AUX_RCODE       0x138
+#define TX_INT_MASK        0x144
+#define TX_AUX_STATUS      0x14C
+
+STATIC
+VOID
+PhyW (
+  IN UINT16  Index,
+  IN UINT16  Value
+  )
+{
+  MmioWrite16 (CPHY + ((UINTN)Index << 1), Value);
+}
+
+STATIC
+BOOLEAN
+WaitBits (
+  IN UINTN   Addr,
+  IN UINT32  Mask,
+  IN UINTN   TimeoutUs
+  )
+{
+  UINTN  Us;
+
+  for (Us = 0; Us < TimeoutUs; Us += 5) {
+    if (MmioRead32 (Addr) & Mask) {
+      return TRUE;
+    }
+    MicroSecondDelay (5);
+  }
+  return FALSE;
+}
+
+// combo0_dp_phy_reset(false)
+STATIC
+VOID
+PhyHoldReset (
+  VOID
+  )
+{
+  MmioWrite32 (COMBO_TOP + 0x0, 0);
+  MmioWrite32 (SERDES_TOP + 0x4, 0);
+  MmioWrite32 (COMBO_TOP + 0xC, 0);
+  MicroSecondDelay (1000);
+}
+
+// combo0_dp_phy_reset(true): release the PHY and the DP link, wait for the PLLs and lanes.
+STATIC
+VOID
+PhyRelease (
+  VOID
+  )
+{
+  BOOLEAN  A;
+  BOOLEAN  B;
+  BOOLEAN  C;
+
+  MmioAnd32 (COMBO_TOP + 0x8, ~(UINT32)(BIT0 | BIT1));
+  MmioWrite32 (COMBO_TOP + 0x0, 0x000);
+  MmioWrite32 (COMBO_TOP + 0x0, 0x001);
+  MicroSecondDelay (1000);
+  MmioWrite32 (COMBO_TOP + 0x0, 0x101);
+  MicroSecondDelay (1000);
+  MmioWrite32 (COMBO_TOP + 0x0, 0x131);
+  MicroSecondDelay (1000);
+  MmioOr32 (COMBO_TOP + 0x0, BIT12);             // Type-C orientation REVERSE
+  MicroSecondDelay (1000);
+  A = WaitBits (COMBO_TOP + 0x900, BIT0, 5000);
+  MmioAndThenOr32 (SERDES_TOP + 0x4, ~(UINT32)0xFF1, 0xFF1);
+  MmioOr32 (COMBO_TOP + 0xC, BIT0);
+  B = WaitBits (COMBO_TOP + 0x900, BIT4, 5000);
+  MicroSecondDelay (1000);
+  MmioAndThenOr32 (COMBO_TOP + 0xC, ~(UINT32)(0x3F << 4), 1 << 4);
+  C = WaitBits (COMBO_TOP + 0x900, 0x3F << 8, 500000);
+  DEBUG ((DEBUG_ERROR, "DpProbe: PHY release: cmn ready %u, pll %u, lanes %u; top0 %08x top900 %08x serdes4 %08x\n",
+          A, B, C, MmioRead32 (COMBO_TOP), MmioRead32 (COMBO_TOP + 0x900), MmioRead32 (SERDES_TOP + 0x4)));
+}
+
+STATIC
+VOID
+PhySetLevel (
+  IN UINT8  Sw,
+  IN UINT8  Pre
+  )
+{
+  UINTN  Lane;
+
+  Sw  = (Sw > 3) ? 3 : Sw;
+  Pre = (Pre > 3) ? 3 : Pre;
+  for (Lane = 0; Lane < 4; Lane++) {
+    PhyW ((UINT16)(0x41E7 + Lane * 0x200), 0x0001);
+  }
+  MicroSecondDelay (10);
+  for (Lane = 0; Lane < 4; Lane++) {
+    PhyW ((UINT16)(0x4040 + Lane * 0x200), 0x08A4);
+  }
+  for (Lane = 0; Lane < 4; Lane++) {
+    MmioWrite16 (CPHY + 0x818C + Lane * 0x400, mDpLevelHbr[Sw][Pre][0][Lane]);
+    MmioWrite16 (CPHY + 0x80A0 + Lane * 0x400, mDpLevelHbr[Sw][Pre][1][Lane]);
+    MmioWrite16 (CPHY + 0x8098 + Lane * 0x400, mDpLevelHbr[Sw][Pre][2][Lane]);
+  }
+  MicroSecondDelay (10);
+  for (Lane = 0; Lane < 4; Lane++) {
+    PhyW ((UINT16)(0x41E7 + Lane * 0x200), 0x0000);
+  }
+}
+
+STATIC
+VOID
+PhyBringUp (
+  VOID
+  )
+{
+  UINTN  Index;
+  UINTN  Lane;
+
+  // set_lanes(4): reset, lane/mux setup for REVERSE, release, all four lanes on
+  PhyHoldReset ();
+  MmioAnd32 (COMBO_TOP + 0x8, ~(UINT32)(BIT0 | BIT1));
+  for (Index = 0; Index < ARRAY_SIZE (mDpPhyMuxReverse); Index++) {
+    if (mDpPhyMuxReverse[Index][0] == PHY_MARK_TOP4) {
+      MmioWrite32 (COMBO_TOP + 0x4, 0x01100001);
+    } else if (mDpPhyMuxReverse[Index][0] == PHY_MARK_DIR) {
+      MmioOr32 (COMBO_TOP + 0x0, BIT12);
+    } else {
+      PhyW (mDpPhyMuxReverse[Index][0], mDpPhyMuxReverse[Index][1]);
+    }
+  }
+  PhyRelease ();
+  PhyW (0x4011, 0x0100);
+  // set_rate(2700): reset, HBR table, release
+  PhyHoldReset ();
+  MmioAnd32 (COMBO_TOP + 0x8, ~(UINT32)(BIT0 | BIT1));
+  MmioWrite32 (COMBO_TOP + 0x4, 0x01100001);
+  for (Index = 0; Index < ARRAY_SIZE (mDpPhyHbr); Index++) {
+    PhyW (mDpPhyHbr[Index][0], mDpPhyHbr[Index][1]);
+  }
+  PhyRelease ();
+  // lane map controller -> PHY: identity (DT lane_remap = 0 1 2 3; Linux leaves 0x3210, reset value 0xffff = unmapped)
+  MmioWrite32 (SERDES_TOP + 0xC24, 0x3210);
+  // lane polarity: all four inverted on this board (DT lane_invert = 1 1 1 1)
+  for (Lane = 0; Lane < 4; Lane++) {
+    MmioOr16 (CPHY + ((0xF000 + Lane * 0x100) << 1), BIT8);
+  }
+  PhySetLevel (0, 0);
+}
+
+STATIC
+VOID
+AuxPhyOn (
+  VOID
+  )
+{
+  MmioWrite32 (AUX_PHY + 0x4, 0x00010E0D);
+  MmioWrite32 (AUX_PHY + 0x8, 0);
+  MmioWrite32 (AUX_PHY + 0x0, 0x03331100);
+  MicroSecondDelay (100);
+  MmioOr32 (AUX_PHY + 0x0, BIT4 | BIT5 | BIT0);
+  DEBUG ((DEBUG_ERROR, "DpProbe: AUX PHY +0 %08x +4 %08x\n", MmioRead32 (AUX_PHY), MmioRead32 (AUX_PHY + 4)));
+}
+
+// One AUX transaction. Cmd 0x9 native read, 0x8 native write. Returns the reply code (0 = ACK) or -1.
+STATIC
+INTN
+DpAux (
+  IN     UINT8   Cmd,
+  IN     UINT32  Addr,
+  IN OUT UINT8   *Data,
+  IN     UINTN   Len
+  )
+{
+  UINTN   Index;
+  UINTN   Us;
+  UINT32  St;
+  UINTN   Try;
+
+  for (Try = 0; Try < 7; Try++) {
+    for (Us = 0; (MmioRead32 (DPTX + TX_AUX_STATUS) & BIT2) && Us < 20000; Us += 10) {   // request in progress
+      MicroSecondDelay (10);
+    }
+    MmioRead32 (DPTX + TX_INT_STATE);                                   // clear stale reply/timeout flags
+    MmioWrite32 (DPTX + TX_AUX_ADDR, Addr);
+    if (Cmd == 0x8) {
+      for (Index = 0; Index < Len; Index++) {
+        MmioWrite32 (DPTX + TX_AUX_WFIFO, Data[Index]);
+      }
+    }
+    MmioWrite32 (DPTX + TX_AUX_CMD, ((UINT32)Cmd << 8) | (UINT32)(Len - 1));
+    for (Us = 0; Us < 20000; Us += 10) {
+      MicroSecondDelay (10);
+      St = MmioRead32 (DPTX + TX_AUX_STATUS);
+      if (St & BIT3) {                                                  // reply error
+        break;
+      }
+      if (St & BIT0) {                                                  // reply received
+        St = MmioRead32 (DPTX + TX_AUX_RCODE);
+        if (St == 0) {
+          if (Cmd == 0x9) {
+            for (Index = 0; Index < Len; Index++) {
+              Data[Index] = (UINT8)MmioRead32 (DPTX + TX_AUX_RDATA);
+            }
+          }
+          return 0;
+        }
+        if (St == 2) {                                                  // DEFER: retry
+          break;
+        }
+        return (INTN)St;                                                // NACK
+      }
+      if (MmioRead32 (DPTX + TX_INT_STATE) & BIT3) {                    // reply timeout
+        break;
+      }
+    }
+    MicroSecondDelay (500);
+  }
+  return -1;
+}
+
+STATIC
+VOID
+DumpRange (
+  IN CONST CHAR8  *Name,
+  IN UINTN        Base,
+  IN UINTN        Size
+  )
+{
+  UINTN   Off;
+  UINT32  W[4];
+
+  DEBUG ((DEBUG_ERROR, "### %a %08lx+%lx\n", Name, (UINT64)Base, (UINT64)Size));
+  for (Off = 0; Off < Size; Off += 16) {
+    W[0] = MmioRead32 (Base + Off);      W[1] = MmioRead32 (Base + Off + 4);
+    W[2] = MmioRead32 (Base + Off + 8);  W[3] = MmioRead32 (Base + Off + 12);
+    if (W[0] | W[1] | W[2] | W[3]) {
+      DEBUG ((DEBUG_ERROR, "%08lx: %08x %08x %08x %08x\n", (UINT64)(Base + Off), W[0], W[1], W[2], W[3]));
+    }
+    if ((Off & 0x3FFF) == 0) {
+      WdtPet ();
+    }
+  }
+}
+
+STATIC
+VOID
+CmdDpVideo (
+  VOID
+  )
+{
+  UINT8    Caps[16];
+  UINT8    St[8];
+  UINT8    B[4];
+  UINTN    Try;
+  UINTN    Lane;
+  UINT8    Sw;
+  UINT8    Pre;
+  UINT8    ReqSw;
+  UINT8    ReqPre;
+  BOOLEAN  Done;
+  INTN     Rc;
+  UINTN    Off;
+
+  // 0. USB-C: power contract + DP alt mode (stage 2); the sink must report HPD.
+  CmdPdDp ();
+
+  // 1. Clocks and resets.
+  DEBUG ((DEBUG_ERROR, "DpProbe: clocks before: ahb %08x mbus %08x pllv1 %08x serdescfg %08x rst %08x tv1 %08x edptv %08x edp %08x dpss1 %08x dcxo %08x\n",
+          MmioRead32 (CCU_AHB_GATE), MmioRead32 (CCU_MBUS_GATE), MmioRead32 (CCU_PLL_VIDEO1), MmioRead32 (CCU_SERDES_CFG),
+          MmioRead32 (CCU_SERDES_RST), MmioRead32 (CCU_TCONTV1), MmioRead32 (CCU_EDP_TV), MmioRead32 (CCU_EDP),
+          MmioRead32 (CCU_DPSS_TOP1), MmioRead32 (RTC_CCU_DCXO)));
+  MmioOr32 (RTC_CCU_DCXO, BIT4);
+  MmioWrite32 (CCU_AHB_GATE, MmioRead32 (CCU_AHB_GATE) | 0x010000FF | BIT8);
+  MmioWrite32 (CCU_MBUS_GATE, MmioRead32 (CCU_MBUS_GATE) | 0x41055800 | BIT28);
+  MmioWrite32 (CCU_SERDES_CFG, 0x81000005);
+  MmioOr32 (CCU_SERDES_RST, BIT16);
+  if (!(MmioRead32 (CCU_PLL_VIDEO1) & BIT28)) {
+    MmioWrite32 (CCU_PLL_VIDEO1, 0xED726200);              // Linux live value 0xFD726200 without the read-only lock bit
+    WaitBits (CCU_PLL_VIDEO1, BIT28, 20000);
+  }
+  MmioWrite32 (CCU_EDP_TV, 0x81000001);
+  MmioWrite32 (CCU_EDP, 0x00010001);
+  MmioWrite32 (CCU_TCONTV1, 0x00010001);
+  MmioWrite32 (CCU_DPSS_TOP1, 0x00010001);
+  MicroSecondDelay (100);
+  DEBUG ((DEBUG_ERROR, "DpProbe: clocks after: ahb %08x mbus %08x pllv1 %08x serdescfg %08x rst %08x edp %08x\n",
+          MmioRead32 (CCU_AHB_GATE), MmioRead32 (CCU_MBUS_GATE), MmioRead32 (CCU_PLL_VIDEO1), MmioRead32 (CCU_SERDES_CFG),
+          MmioRead32 (CCU_SERDES_RST), MmioRead32 (CCU_EDP)));
+  WdtPet ();
+
+  // 2. PHY + AUX PHY.
+  PhyBringUp ();
+  AuxPhyOn ();
+  WdtPet ();
+
+  // 3. DP controller: top, AUX (DP mode, divider 200, timeout 440), interrupts unmasked (polled), SST channel 0.
+  MmioWrite32 (DPTX_TOP + 0x0, 1);
+  MmioWrite32 (DPTX_TOP + 0x4, 1);
+  MmioAnd32 (DPTX + TX_CAPS_CFG, ~(UINT32)BIT1);
+  MmioWrite32 (DPTX + TX_AUX_CLKDIV, 200);
+  MmioWrite32 (DPTX + TX_AUX_TIMEOUT, 440);
+  MmioAnd32 (DPTX + TX_INT_MASK, ~(UINT32)0x7F);
+  MmioAndThenOr32 (DPTX + TX_SRC_EN, ~(UINT32)0x7, 0x1);
+  MmioOr32 (DPTX + TX_OUTPUT_EN, BIT0);
+  MicroSecondDelay (1000);
+  DEBUG ((DEBUG_ERROR, "DpProbe: DPTX core id %08x caps %08x hpd %08x\n", MmioRead32 (DPTX + 0xFC),
+          MmioRead32 (DPTX + 0xF8), MmioRead32 (DPTX + TX_HPD_STATE)));
+
+  // 4. DPCD capabilities.
+  ZeroMem (Caps, sizeof (Caps));
+  Rc = DpAux (0x9, 0x000, Caps, 16);
+  DEBUG ((DEBUG_ERROR, "DpProbe: DPCD 000-00f (%d): %02x %02x %02x %02x %02x %02x %02x %02x ...\n", Rc, Caps[0], Caps[1],
+          Caps[2], Caps[3], Caps[4], Caps[5], Caps[6], Caps[7]));
+  if (Rc != 0) {
+    return;
+  }
+  B[0] = 1;
+  DpAux (0x8, 0x600, B, 1);                                  // sink power D0
+
+  // 5. Link training at 2.7 Gbps x 4 (DP 1.2 spec 3.5.1).
+  MmioWrite32 (DPTX + TX_SCRAMBLE_DIS, 1);
+  MmioWrite32 (DPTX + TX_LINK_BW, 0x0A);
+  MmioWrite32 (DPTX + TX_LANE_CNT, 4);
+  MmioWrite32 (DPTX + TX_ENH_FRAME, (Caps[2] & BIT7) ? 1 : 0);
+  B[0] = 0x0A; B[1] = (UINT8)(4 | (Caps[2] & BIT7));
+  DpAux (0x8, 0x100, B, 2);
+  B[0] = 0x00; B[1] = 0x01;
+  DpAux (0x8, 0x107, B, 2);                                  // no SSC, 8b/10b
+  MmioOr32 (DPTX + TX_SOFT_RESET, BIT4);                     // link soft reset
+  MicroSecondDelay (5000);
+  Sw = 0; Pre = 0;
+  PhySetLevel (Sw, Pre);
+
+  MmioWrite32 (DPTX + TX_TPS, 1);
+  MicroSecondDelay (2000);
+  B[0] = 0x21;
+  DpAux (0x8, 0x102, B, 1);                                  // TPS1, scrambling disabled
+  Done = FALSE;
+  for (Try = 0; Try < 10 && !Done; Try++) {
+    B[0] = B[1] = B[2] = B[3] = (UINT8)(Sw | (Pre << 3) | ((Sw == 3) ? BIT2 : 0) | ((Pre == 3) ? BIT5 : 0));
+    DpAux (0x8, 0x103, B, 4);
+    MicroSecondDelay (500);
+    DpAux (0x9, 0x202, St, 6);
+    Done = ((St[0] & 0x11) == 0x11) && ((St[1] & 0x11) == 0x11);
+    DEBUG ((DEBUG_ERROR, "DpProbe: CR try %u sw %u pre %u: 202..207 %02x %02x %02x %02x %02x %02x\n", Try, Sw, Pre,
+            St[0], St[1], St[2], St[3], St[4], St[5]));
+    ReqSw  = St[4] & 3;                                      // lane 0 adjust request (all lanes driven alike)
+    ReqPre = (St[4] >> 2) & 3;
+    if (!Done && (ReqSw != Sw || ReqPre != Pre)) {
+      Sw = ReqSw; Pre = ReqPre;
+      PhySetLevel (Sw, Pre);
+    }
+    WdtPet ();
+  }
+  DEBUG ((DEBUG_ERROR, "DpProbe: clock recovery %a\n", Done ? "DONE" : "FAILED"));
+
+  if (Done) {
+    MmioWrite32 (DPTX + TX_TPS, 2);
+    B[0] = 0x22;
+    DpAux (0x8, 0x102, B, 1);                                // TPS2
+    Done = FALSE;
+    for (Try = 0; Try < 10 && !Done; Try++) {
+      MicroSecondDelay (500);
+      DpAux (0x9, 0x202, St, 6);
+      Done = ((St[0] & 0x77) == 0x77) && ((St[1] & 0x77) == 0x77) && (St[2] & BIT0);
+      DEBUG ((DEBUG_ERROR, "DpProbe: EQ try %u sw %u pre %u: 202..207 %02x %02x %02x %02x %02x %02x\n", Try, Sw, Pre,
+              St[0], St[1], St[2], St[3], St[4], St[5]));
+      ReqSw  = St[4] & 3;
+      ReqPre = (St[4] >> 2) & 3;
+      if (!Done && (ReqSw != Sw || ReqPre != Pre)) {
+        Sw = ReqSw; Pre = ReqPre;
+        PhySetLevel (Sw, Pre);
+        B[0] = B[1] = B[2] = B[3] = (UINT8)(Sw | (Pre << 3));
+        DpAux (0x8, 0x103, B, 4);
+      }
+    }
+    DEBUG ((DEBUG_ERROR, "DpProbe: channel equalisation %a\n", Done ? "DONE" : "FAILED"));
+  }
+  MmioWrite32 (DPTX + TX_TPS, 0);
+  B[0] = 0x00;
+  DpAux (0x8, 0x102, B, 1);
+  MmioWrite32 (DPTX + TX_SCRAMBLE_DIS, 0);
+  WdtPet ();
+
+  // 6. Video: CEA 1920x1080p60 (148.5 MHz), RGB 8 bpc; Linux's live values for this mode.
+  MmioWrite32 (DPTX + 0x820, 2200);  MmioWrite32 (DPTX + 0x824, 1125);  MmioWrite32 (DPTX + 0x828, 3);
+  MmioWrite32 (DPTX + 0x82C, 44);    MmioWrite32 (DPTX + 0x830, 5);     MmioWrite32 (DPTX + 0x834, 1920);
+  MmioWrite32 (DPTX + 0x838, 1080);  MmioWrite32 (DPTX + 0x83C, 192);   MmioWrite32 (DPTX + 0x840, 41);
+  MmioWrite32 (DPTX + 0x844, 0x20);  MmioWrite32 (DPTX + 0x848, 0);     MmioWrite32 (DPTX + 0x84C, 0x4666);
+  MmioWrite32 (DPTX + 0x850, 0x061A0040); MmioWrite32 (DPTX + 0x854, 0x8000);
+  MmioWrite32 (DPTX + 0x858, 1);     MmioWrite32 (DPTX + 0x85C, 0x5A0); MmioWrite32 (DPTX + 0x860, 0);
+  MmioWrite32 (DPTX + 0x864, 0xF);   MmioWrite32 (DPTX + 0x810, 0x2004); MmioWrite32 (DPTX + 0x808, 0xAE);
+
+  // 7. TCON-TV1 = TCON-TV0's 1080p60 timing; TV1 -> eDP, TV1 clock gate; DE output from TV0 to TV1.
+  MmioOr32 (TCON_TOP1 + 0x00, BIT5);
+  MmioOr32 (TCON_TOP1 + 0x20, BIT21);
+  for (Off = 0x004; Off < 0x100; Off += 4) {
+    if (Off != 0x090) {
+      MmioWrite32 (TCON_TV1 + Off, MmioRead32 (TCON_TV0 + Off));
+    }
+  }
+  MmioWrite32 (TCON_TV1 + 0x304, MmioRead32 (TCON_TV0 + 0x304));
+  MmioWrite32 (TCON_TV1 + 0x308, MmioRead32 (TCON_TV0 + 0x308));
+  MmioWrite32 (TCON_TV1 + 0x338, 0);
+  MmioWrite32 (TCON_TV1 + 0x33C, 0);
+  MmioWrite32 (TCON_TV1 + 0x000, 0x80000000);
+  MmioWrite32 (TCON_TV1 + 0x090, MmioRead32 (TCON_TV0 + 0x090));
+  MmioWrite32 (DE_TOP + 0x010, 0x0000FFF5);
+  MmioWrite32 (DE_TOP + 0x030, 0x0000A810);
+  MmioWrite32 (DE_TOP + 0x094, 0x01000004);
+  DEBUG ((DEBUG_ERROR, "DpProbe: TCON-TV1 +90 %08x +9c %08x, top1 +0 %08x +20 %08x\n", MmioRead32 (TCON_TV1 + 0x90),
+          MmioRead32 (TCON_TV1 + 0x9C), MmioRead32 (TCON_TOP1), MmioRead32 (TCON_TOP1 + 0x20)));
+
+  // 8. Stream on, then read what the sink says.
+  MmioWrite32 (DPTX + 0x800, 1);
+  MmioWrite32 (DPTX + 0x804, 1);
+  for (Try = 0; Try < 6; Try++) {
+    MicroSecondDelay (500000);
+    WdtPet ();
+    DpAux (0x9, 0x200, St, 8);
+    DEBUG ((DEBUG_ERROR, "DpProbe: sink 200..207 %02x %02x %02x %02x %02x %02x %02x %02x (205 bit0 = in sync); DPTX input %08x fifo %08x frame %08x\n",
+            St[0], St[1], St[2], St[3], St[4], St[5], St[6], St[7], MmioRead32 (DPTX + 0x80C), MmioRead32 (DPTX + 0x86C),
+            MmioRead32 (DPTX + 0x870)));
+  }
+  DumpRange ("cdns_phy", CPHY, 0x20000);
+  DumpRange ("edp", DPTX, 0x1000);
+  DumpRange ("combo0_page", COMBO_TOP, 0x1000);
+  DumpRange ("serdes_top", SERDES_TOP, 0x1000);
+  (VOID)Lane;
+}
+
 STATIC
 VOID
 CmdFusbId (
@@ -668,6 +1149,8 @@ DpProbeMain (
     CmdFusbId ();
   } else if (StrnCmp (Cmd, L"pd-dp", 5) == 0) {
     CmdPdDp ();
+  } else if (StrnCmp (Cmd, L"dp-video", 8) == 0) {
+    CmdDpVideo ();
   } else if (StrnCmp (Cmd, L"wdt-check", 9) != 0) {
     DEBUG ((DEBUG_ERROR, "DpProbe: unknown command\n"));
   }
