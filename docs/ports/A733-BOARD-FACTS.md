@@ -132,3 +132,13 @@ Sources (facts only, no code copied):
   DP pin C entered, HPD high; DP-1 connected, EDID 1920x1080. Gotcha: the connector altmodes node must use the mainline format
   (displayport { svid = /bits/ 16 <0xff01>; vdo = <0x1c46>; }) - the vendor's 32-bit svid gives no port alt mode on 6.18.
   DP link defaults: 2 lanes x 2.7 Gb/s (edp_lane_cnt/rate unset). USB controller host-only (no role switch) for now.
+
+## Cubie A7A first look (2026-12-06, Radxa rsdk-t8 on SD)
+- **DRAM: 6 GB LPDDR5** at 1800 MHz (Radxa boot0 commit 9f6fab4f, DRAM driver V0.601, para1 a10a, para2 18001001).
+  > 4 GB is already handled: MemoryInitPeiLib adds Dram - window above the 4 GB firmware window as system memory
+  (expect "DRAM: boot0 measured 6144 MB"). Only boards with < 4 GB remain a gap.
+- **PMIC = AXP8191** ("PMU: AXP8191 VER_A" from Radxa U-Boot); the AXP318W print on the package is the marking only.
+  AXP515 (battery) absent ("bmu_axp515_probe pmic_bus_read fail").
+- An Orange Pi Zero 3W vendor card (boot0 @ sector 16) also boots on the A7A: BROM takes boot0 at sector 16 too, and the
+  Zero 3W boot0 trained this board's DRAM. (It then ran the Zero 3W kernel + DT - never do that on purpose.)
+- With NO card, the board printed nothing on UART0: the SPI-NOR holds no bootable image (BROM -> FEL), to be confirmed by reading it.
