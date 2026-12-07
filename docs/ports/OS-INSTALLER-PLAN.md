@@ -1,0 +1,69 @@
+# "Install an OS" from the firmware menu: plan (2026-12-07)
+
+Goal: a firmware menu entry, like the Raspberry Pi 5's network install, that downloads an OS release and installs it,
+even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (training data for the `byai` assistant).
+
+## Architecture
+- **Everything in UEFI first.** A firmware app fetches a signed manifest, lists the OSes, downloads the image in blocks,
+  decompresses (xz), verifies SHA-256 per block, and writes the target disk. A signed Linux installer (for Wi-Fi) can be
+  added later as one more manifest entry.
+- **Trust rests on signatures, not on TLS.** The firmware embeds the manifest public key (RSA-3072, active + spare);
+  the manifest carries a SHA-256 for every image block. v1 can therefore download over plain HTTP; TLS comes later
+  (needs OpenSSL, CA roots and a trusted clock: set the clock to max(build date, manifest `issued`)).
+- **Image**: the same `.img.xz`, rebuilt as multi-block xz (`--block-size=32MiB`), so the firmware fetches blocks with
+  HTTP Range requests: bounded RAM, resume per block, verify before write. `xz -d` still works for users.
+- **SD self-install** (Zero 3W / A7A firmware on the same card): never write sectors 1..65535 (boot0, boot package);
+  write the data from 65536 up first and MBR bytes 440..511 (disk id a7330004, table, 55AA) last.
+
+## Verified facts (2026-12-07)
+- NVMe (SunxiPcieDxe + NvmExpressDxe) is already in all three FDFs. No network drivers anywhere yet.
+- SunxiMmcDxe is read-only: `SunxiMmcWriteBlocks` returns EFI_WRITE_PROTECTED. SD writes (CMD24/25) must be built.
+- `UsbBusDxe` always selects configuration 0 (`UsbEnumer.c` ~line 830): USB NICs whose CDC-ECM function is in a later
+  configuration (likely the RTL8152B HAT) won't bind without a configuration-select quirk.
+- edk2 has no xz/LZMA2 decoder (only `LzmaDec.c`). Candidates: XZ Embedded (0BSD) or the LZMA SDK Xz files (public
+  domain); confirm the licence text of the exact version imported.
+- Cubie A7A Ethernet: `allwinner,sunxi-gmac-210` / `snps,dwmac-5.20` at 0x04500000 (DWMAC4/5 = Ethernet QoS), PHY ID
+  0x7b744412 (Maxio, Linux uses the generic PHY driver), RGMII, 1000/full on our bench.
+- A BSD-2-Clause-Patent EQoS SNP driver exists: edk2-porting/edk2-rk3588
+  `edk2-rockchip/Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe` (Mario Bălănică 2025, Jared McNeill 2022; every
+  file checked: BSD-2-Clause-Patent). It binds to `gDwcEqosPlatformDeviceProtocolGuid`, so we write only an A733
+  platform glue driver (base, clocks/resets, RGMII mode, PHY reset/25 MHz fanout, MAC address). Import with credit.
+
+## Milestones (each tested on hardware)
+1. **A7A Ethernet**: import DwcEqosSnpDxe + A733 glue + Snp/Mnp/Arp/Ip4/Udp4/Dhcp4. Test: shell `ifconfig -s eth0 dhcp`,
+   `ping` the gateway. Glue facts from a live-register diff (Linux vs firmware), register facts only.
+2. **HTTP**: Dns/Tcp/HttpDxe/HttpUtilities. Test: shell `http` pulls 100 MB from a LAN server, SHA-256 matches, MB/s noted.
+3. **Manifest + install log**: InstallOs app skeleton from the boot menu; signed manifest verified; tampered one refused.
+4. **xz block decoder**: host unit test, then firmware. Test: block hashes match.
+5. **Install to a USB stick** on the A7A. Test: the stick boots Ubuntu.
+6. **SD write path** (CMD24/25) and **self-install** on the Zero 3W / A7A; pull power mid-write, firmware still boots.
+7. **Blank NVMe** (4 Pro, when a board is available). 8. **USB NICs** (Zero 3W HAT quirk, phone tethering via RNDIS/NCM).
+9. **TLS** (direct GitHub). 10. **Linux installer payload** (Wi-Fi).
+
+## Manifest (draft)
+`manifest.json` + `manifest.json.sig` (RSA-PSS/SHA-256 over the exact bytes):
+
+    {"schema":1,"issued":"2026-12-07T00:00:00Z","serial":1,
+     "os":[{"id":"ubuntu-26.04-xfce-r4.1","name":"Ubuntu 26.04 XFCE","type":"disk-image",
+       "boards":["opi4pro","cubie-a7a","opizero3w"],"min_fw":"0.8.0","raw_size":0,"raw_sha256":"...",
+       "disk_id":"a7330004","first_data_lba":65536,"urls":["http://mirror/...img.xz"],
+       "blocks":[{"coff":0,"csize":0,"rsize":33554432,"sha256":"...","zero":false}]}]}
+
+## Install log (JSONL, one event per line)
+
+    {"v":1,"sid":"<random>","seq":17,"t_ms":48211,"fw":"0.8.0","board":"cubie-a7a","step":"WRITE_BLOCK",
+     "result":"FAIL","err":"MEDIA_WRITE","efi_status":"0x8000000000000007",
+     "ctx":{"target":"usb","lba":1234567,"block":41,"retries":3,"nic":"eqos","link":"1000/full","mbps":11.2}}
+
+Fixed `step` enum (NIC_DETECT, LINK, DHCP, DNS, HTTP_CONNECT, MANIFEST_FETCH, MANIFEST_VERIFY, TARGET_SELECT,
+TARGET_PROBE, BLOCK_FETCH, BLOCK_VERIFY, DECOMPRESS, WRITE_BLOCK, READBACK, MBR_COMMIT, DONE), fixed `err` classes,
+raw EFI_STATUS, free text only in `ctx.msg`. Sinks: UART + RAM ring; on success `\EFI\byai\install-<sid>.jsonl` on
+the new ESP; on failure any writable FAT volume. MACs/serials hashed; upload opt-in only. A fault-injection build flag
+generates labelled failure scenarios on purpose.
+
+## Open decisions (Jacob)
+- Where the plain-HTTP download mirror lives (bandwidth for ~1.5 GB per install).
+- Who holds the manifest signing key, and where (offline).
+- Rebuilding the release image as multi-block xz (same file name and format).
+
+Plan drafted with Fable 5, claims checked against the tree and hardware by Claude.
