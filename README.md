@@ -1039,3 +1039,10 @@ prompted:
 BSD-2-Clause-Patent ([LICENSE](LICENSE)), the same as upstream EDK2. The boot artwork is © Jacob George, used
 with permission. [LICENSING.md](LICENSING.md) lists every part of the firmware kits and the Ubuntu images: what is
 shipped, what is fetched on first boot instead, and where the kernel's GPL source is.
+
+## Have an A733 board you want fully supported? Send it in.
+
+Own an Allwinner A733 board we don't support yet, or a variant (another RAM size, a new revision)? Send it to us and
+we'll port the firmware and the Ubuntu image to it, in the open. You choose whether we send it back (we pay return
+shipping) or keep it as a test unit credited to you. How it works, and the terms you agree to:
+**[Send in your A733 board](https://github.com/by-ai-for-ai/edk2-a733/blob/main/docs/program/send-in-your-board.md)**.
