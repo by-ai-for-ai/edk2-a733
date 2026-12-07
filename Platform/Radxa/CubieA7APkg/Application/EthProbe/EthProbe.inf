@@ -1,0 +1,28 @@
+## @file
+#  EthProbe - development harness for the Cubie A7A Ethernet in the firmware. Not part of the FD.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = EthProbe
+  FILE_GUID      = 6f0d3c1a-4b2e-4a7f-9d61-a7330d000002
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = EthProbeMain
+
+[Sources]
+  EthProbe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib

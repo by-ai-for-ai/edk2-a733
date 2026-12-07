@@ -1,0 +1,10 @@
+EthProbe: before: ptp 00000000 phy 00000000 bgr 00000000 mbus 00000805 | PH cfg FFFFFFFF FFFFFFFF 0000FF00 dat 00020000 drv 00000000 | glue 00000000
+EthProbe: after : ptp 80000000 phy 80000005 bgr 00030001 mbus 00000805 | PH cfg 55555555 55555555 0000FF01 dat 00030000 drv 55555555 | glue 00011146
+EthProbe: MAC version 00002053 (expect ..53)
+EthProbe: PHY id 7B74 4412 (expect 7b74 4412), BMCR 1140, BMSR 7949
+EthProbe: after 2700 ms BMSR 796D (aneg 1 link 1), ANLPAR CDE1, 1000T-STAT 7800
+EthProbe: MAC in-band status 00000000: link 0, speed code 0, full duplex 0 (MAC_CONFIG 00000000)
+EthProbe: with RE: in-band status 00000000: link 0, speed code 0, full duplex 0 (MAC_CONFIG 00000001)
+EthProbe: after SWR (1 ms) + RE/TE: in-band status 000D0000: link 1, speed code 2, full duplex 1
+EthProbe: glue regs 40 00000000 48 00000000 84 00000200 8c 03080808 90 03080832 c0 00000010
+EthProbe . Done.
