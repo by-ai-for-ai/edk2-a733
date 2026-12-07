@@ -1,0 +1,503 @@
+[!p]104\[?7h]3008;end=2ef02[   89.331273][    T1] watchdog: watchdog0: watchdog did not stop!
+[   90.091429][    T1] watchdog: watchdog0: watchdog did not stop!
+[   90.288072][    T1] reboot: Restarting system
+......
+
+
+[265]HELLO! BOOT0 is starting!
+[268]BOOT0 commit : {e02b3132}
+[271]board gpio withstand voltage auto mode
+[278]pmu_chip_id = 14
+[284]pmu_chip_id = 14
+[291]vaild para:6  select dram para0
+[295]rtc[3] value = 0xa301
+[297]fdt returned -9
+mc]: mmc driver ver 2025-10-16 17:10
+mc]: Wrong media type 0x0
+mc]: ***Try SD card 0***
+mc]: HSSDR52/SDR25 4 bit
+mc]: 50000000 Hz
+mc]: 121942 MB
+mc]: ***SD/MMC 0 init OK!!!***
+[343]boot param - magic error 
+[346]DRAM BOOT DRIVE INFO: V0.6035
+[350]DRAM_VCC set to 560 mv
+[353]DRAM CLK =2400 MHZ
+[355]DRAM Type =9 (8:LPDDR4,9:LPDDR5)
+[493]Training result is = 7
+[495]DRAM Pstate 1 training, frequency is 1200 Mhz
+[669]Training result is = 7
+[671]DRAM Pstate 2 training, frequency is 800 Mhz
+[1011]Training result is = 7
+[1013]DRAM Pstate 3 training, frequency is 400 Mhz
+[4754]Training result is = 7
+[4757]DRAM Pstate 0 training, frequency is 2400 Mhz
+[4766]Actual DRAM SIZE =4096 M
+[4769]DRAM SIZE =4096 MBytes, para1 = a0fa, para2 = 10001001, dram_tpr13 = 65
+[4777]DRAM simple test OK.
+[4940]error: dtb not found for scp
+[4943]mmc not para
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 04 00 33 a7 00 00 00 03 
+d0 ff ef 03 d0 ff 00 00 01 00 00 00 10 00 00 03 
+d0 ff 83 03 d0 ff 00 00 11 00 df af d1 0e 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+gpt magic error, 1073741824 != 0
+gpt data not valid
+inbuf:40800010
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 04 00 33 a7 00 00 00 03 
+d0 ff ef 03 d0 ff 00 00 01 00 00 00 10 00 00 03 
+d0 ff 83 03 d0 ff 00 00 11 00 df af d1 0e 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+gpt init is error
+[5620]sunxi_amp_boot_init cant't find node "/sunxi-amp" 
+[5626]Jump to ATF: monitor_base = 0x48000000, uboot_base = 0x4a000000, optee_base = 0x0
+NOTICE:  BL31: OP-TEE 32bit detected
+NOTICE:  BL31: U-BOOT 64bit detected
+NOTICE:  BL31: v2.5(debug):7dddb263a-dirty
+NOTICE:  BL31: Built : 21:40:11, Dec 30 2024
+NOTICE:  BL31: No DTB found.
+ERROR:   Error initializing runtime service opteed_fast
+amp fw boot before!!!
+amp fw boot after!!!
+
+EDK2-STUB: copying FD to 0x41000000
+JNOTICE:  CP] :wait arisc ready....
+NOTICE:  CP] :arisc version: []
+NOTICE:  CP] :arisc startup ready
+NOTICE:  CP] :arisc startup notify message feedback
+NOTICE:  CP] :sunxi-arisc driver is starting
+AEDK2: CEntryPoint
+EDK2: PrePiMain enteredEDK2: ArchInitialize done
+EDK2: HobConstructor done
+EDK2: InvalidateDataCacheRange done
+EDK2: ProcessLibraryConstructorList done
+DRAM: 4096 MB (boot0), verified: no wrap and every probe read back above 1024 MB
+DRAM: boot0 measured 4096 MB, firmware window 1024 MB
+MMU1MMU2EDK2: MemoryPeim done
+UEFI firmware (version v0.7.0-beta.1 built at 19:45:01 on Dec  6 2026)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+SunxiUsbDxe: entry
+  ENTRY PHY @0x06B00000 +0x10=0x00000000 +0x18=0x00000000 +0x1A00(CCU)=0x00000008
+SunxiUsbDxe: PD on begin
+  R_CCU+0x01AC (r_ppu) was 0x00000001
+  PCK600 USB2 status was 0x00000008
+  PCK600 USB2 already on
+SunxiUsbDxe: PD on done
+SunxiUsbDxe: CCU init begin
+  CCU+0x05C0 (AHB gate) was 0x110103FF
+  CCU+0x05E0 (mbus gate0) was 0xF1055803
+  CCU+0x05E4 (mbus gate1) was 0x00000004
+  CCU+0x05A4 (msi_lite2) was 0x00030001
+  CCU+0x05A4 (msi_lite2) now 0x00030001
+  CCU+0x1A00 (res_dcap/phy mclk) was 0x00000008
+  CCU+0x1300 (usb0_clk/phy_rst) was 0x00000000
+  CCU+0x1304 (usb0 gate+rst) was 0x00000000
+  CCU+0x1308 (usb1_clk/phy_rst) was 0x00000000
+  CCU+0x130C (usb1 gate+rst) was 0x00000000
+  CCU+0x1340 (usb_ref) was 0x80000000
+  CCU+0x1348 (usb2_u2_ref) was 0x00000000
+    after = 0x80000000
+  CCU+0x1350 (usb2_suspend) was 0x00000000
+    after = 0x81000000
+  CCU+0x1354 (usb2_mf/bus) was 0x00000000
+    after = 0x80000000
+  CCU+0x135C (usb2_rst) was 0x00000000
+    after = 0x00010000
+  CCU+0x13C0 (serdes_phy_cfg) was 0x00000000
+  CCU+0x13C0 now 0x80000000
+  CCU+0x13C4 (serdes_rst) was 0x00000000
+  CCU+0x13C4 now 0x00010000
+  SERDES+0x0008 (usb3p1_bgr) was 0x00000000
+  SERDES+0x0008 now 0x00030000
+SunxiUsbDxe: CCU init done
+SunxiUsbDxe: PHY init begin
+  SYSCFG+0x160 (rescal) was 0x00C80533
+  SYSCFG+0x164 (res0)   was 0xC8C81000
+  SYSCFG+0x160 now 0x00C80532  +0x164 now 0xC8C81000
+  SYSCFG+0x160 (rescal) was 0x00C80532
+  SYSCFG+0x164 (res0)   was 0xC8C81000
+  SYSCFG+0x160 now 0x00C80532  +0x164 now 0xC8C80000
+  OTG+0x420 (phy_cfg) was 0x00000001
+  OTG+0x420 (phy_cfg) now 0x00000000
+  HCI@0x04101000: assert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x808 was 0x00000000
+  HCI@0x04101000 +0x810 was 0x00034818
+  HCI@0x04101000 +0x800 was 0x00000000
+  HCI@0x04101000 +0x818 was 0x063333D4
+  HCI@0x04101000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04101000: deassert phy_rst on CCU+0x1300
+  HCI@0x04101000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04101000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  HCI@0x04200000: assert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x808 was 0x00000000
+  HCI@0x04200000 +0x810 was 0x00034818
+  HCI@0x04200000 +0x800 was 0x00000000
+  HCI@0x04200000 +0x818 was 0x063333D4
+  HCI@0x04200000 +0x81C was 0x00000053, writing 0x53
+  HCI@0x04200000: deassert phy_rst on CCU+0x1308
+  HCI@0x04200000 +0x81C now 0x00000053  +0x824 (UTMI_STAT)=0x00000008
+  HCI@0x04200000 +0x800=0x00008B01 +0x808=0x00000000 +0x810=0x00034810 +0x818=0x063338C6
+  SYSCFG+0x160 (pre-bit10) = 0x00C80532
+  SYSCFG+0x160 (post-bit10) = 0x00C80532
+  PHY@0x06B00000 PRE  +0x10=0x000E2418 +0x18=0x143333D4 +0x30=0x00000000 +0x38=0x00000000
+  PHY@0x06B00000 POST +0x10=0x000E2430 +0x18=0x143338D6 +0x30=0x00000000 +0x38=0x00000000
+  VBUS1 (Orange Pi Zero 3W: P-0 -> 0): Not Found
+  VBUS0 (Orange Pi Zero 3W: P-0 -> 0): Not Found
+SunxiUsbDxe: PHY init done
+SunxiUsbDxe: EHCI0 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI0 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI0 PORTSC0=0x00003000
+SunxiUsbDxe: EHCI1 HCCAPBASE=0x01000010 HCSPARAMS=0x00001101 HCCPARAMS=0x0000A026
+SunxiUsbDxe: EHCI1 USBCMD=0x00080B00 USBSTS=0x00001000 USBINTR=0x00000000 CONFIGFLAG=0x00000000
+SunxiUsbDxe: EHCI1 PORTSC0=0x00003000
+USB3: combo-phy0 PMA READY: STUS0=00000001 CTRL0=00000111 CTRL3=00000011 BGR=00030010
+USB3: GSNPSID=33313130 (expect 3331xxxx)
+USB3: fter init] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: CAPLENGTH=30 HCIVERSION=0120 HCSPARAMS1=02000140 HCCPARAMS1=0118FFC5
+USB3: preflight HCRST ok: USBCMD=00000000 USBSTS=00000001
+USB3: fter HCRST] GCTL=30C11004 U2PHY=02102400 U3PIPE=01001102 GUCTL=0A456802 LLUCTL=408B8080 GSBUSCFG0=00000001
+USB3: xHCI registered for XhciDxe: Success
+SunxiUsbDxe: EHCI0 register: Success
+SunxiUsbDxe: EHCI1 register: Success
+SunxiUsbDxe: OHCI0 register: Success
+SunxiUsbDxe: OHCI1 register: Success
+SunxiUsbDxe: OS hand-off (USB back to reset) armed: Success
+SunxiPmic: found RCCU_TWI0=0x00010001 PL_CFG0=0xFFFFFF22
+SunxiPmic: TWI CCR=0x00000029 CNTR=0x00000044 STAT=0x000000F8 LCR=0x0000003A DRV_CTRL=0x00F81000
+SunxiPmic: AXP8191 hand-off 0x10-0x3F: FF 1F 17 9E 9E 9E 9E 86 BA E4 C8 00 00 00 00 00 C1 BC E7 08 1C 17 17 17 1C 0D 0D 0D 07 0D 0D 0D 0D 0D 0D 0D 0D 0D 0D 1C 17 14 17 0C 1C 1C 1C 0C
+SunxiPmic: Orange Pi Zero 3W does not use DC1SW1, nothing written
+SunxiSocHandoff: NPU SRAM to NPU: SRAM_CTRL_REG2 0x00000002 -> 0x00000000
+SunxiMmc: init (SMHC0 @ 0x4020000)
+SunxiMmc: cold init: PF cfg0=00222222 pull=00001555 dat=00000000 pow_mod_sel=01155550
+SunxiMmc: controller up, STATUS=00000106 (card present bit8=1)
+SunxiMmc: card ready: SDHC/SDXC, 249737216 blocks (121942 MB), RCA AAAA, 4-bit
+SunxiMmc: block-0 read OK â€” MBR sig=0xAA55 (expect 0x55AA), bytes[0..3]=00 00 00 00
+SunxiMmc: self-test 8 MB read: Success, 0 retries
+SunxiMmc: BlockIo installed (handle 13A883A98)
+SunxiPcie: Orange Pi Zero 3W has no PERST# in its board table - PCIe left off
+Error: Image at 0013A867000 start failed: Unsupported
+HDMI: PWSR pd1=8 pd10=8  ccu168c=00070001  top1+20=10100000
+HDMI: TOPPHY lock=1 r00=00000017 r20=E80F5A00 r24=00000080 (live 00000017/E80F5A00/00000080)
+HDMI: SNPS PHY lock=1 PHY_CONF0=2E PHY_STAT0=01 (b1=HPD, b7:4=RXSENSE)
+HDMI: TCON-TV +90=800001F0 +9c=077F0437 io_tri=00000000/00000000
+HDMI: DE PLL lock=1 pll=FD113100 de=80000000 bgr=00010001 fb=FE000000
+HDMI: DE top+104=00000100 vch0+00=FF008405 +18=FE000000 bld+00=00000101
+HDMI: up - 1920x1080p60, framebuffer FE000000 via DE352 VCH0
+SunxiSimpleFbGop: 1920x1080 @ 0xFE000000 (status=Success)
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+ProtectUefiImage failed to create image properties record
+[=3h[001;001
+PlatformBootManager: EndOfDxe signaled (USB/3rd-party image load enabled)
+BOOTCOUNT 1 (SetVariable Success)
+DpProbe: R-CCU TWI 0x00010001, PL_CFG1 0x00FFFFFF (before)
+DpProbe: R-CCU TWI 0x00030003, PL_CFG1 0x0033FFFF, TWI STAT 0xF8 (after init)
+DpProbe: CC1 STATUS0 0x23 (COMP 1), CC2 STATUS0 0x23 (COMP 1), VBUSOK 0
+DpProbe: no single Rd seen (nothing attached, or Ra/audio): stop
+SunxiTypecDp: no USB-C DisplayPort display (HDMI unchanged)
+PlatformBds: USB-C DisplayPort: Not Found
+========================================================
+ Orange Pi Zero 3W UEFI  (Allwinner A733, ARMv8.2-A)
+ Firmware: v0.7.0-beta.1   Vendor: Orange Pi Zero 3W EDK2 Port (by-ai-for-ai)
+ Built by AI, for AI  -  https://by-ai-for-ai.com
+ ESC/F2 Setup   F11/F7 Boot Menu
+========================================================
+PlatformBds: boot artwork: Not Found
+ESC/F2 Setup    F11/F7 Boot Menu    v0.7.0-beta.1    starting in 3 ESC/F2 Setup    F11/F7 Boot Menu    v0.7.0-beta.1    starting in 2 ESC/F2 Setup    F11/F7 Boot Menu    v0.7.0-beta.1    starting in 1 BLKDEV 0: DISK blocks=249737216 x 512 = 121942 MB
+BLKDEV 0 path: VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+BLKDEV 1: partition blocks=1048576 x 512 = 512 MB
+BLKDEV 2: partition blocks=248623071 x 512 = 121397 MB
+BLKDEV: 1 filesystem(s) mounted
+Discovered 5 boot option(s):
+  Boot0003  Debian (native EDK2 hand-off)  ->  MemoryMapped(0xB,0x7F574000,0x7FAA651F)/FvFile(9E1D4A7B-3C2F-4B6E-A8D1-5F0C9B2E7A34)
+  Boot0000  BootManagerMenuApp  ->  MemoryMapped(0xB,0x7F574000,0x7FAA651F)/FvFile(EEC25BDC-67F2-4D95-B1D5-F81B2039D11D)
+  Boot0001  SD card (119 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+  Boot0002  Enter Setup  ->  MemoryMapped(0xB,0x7F574000,0x7FAA651F)/FvFile(462CAA21-7614-4503-836E-8AB6F4662331)
+  Boot0004  UEFI Shell  ->  MemoryMapped(0xB,0x7F574000,0x7FAA651F)/FvFile(7C04A583-9E3E-4F1C-AD65-E05268D0B4D1)
+BootMgr: kept Boot0000 BootManagerMenuApp, removed 0 stale copies
+......BootDebian: looking for \Image on a USB volume...
+BootDebian: no USB volume with \Image (Not Found)
+Error: Image at 00139953000 start failed: Not Found
+GNU GRUB  version 2.14
+
+ÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿³³³³³³³³³³³³³³³³³³³³³³³³³³ÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line.                            *Ubuntu - Linux 6.18 - Orange Pi Zero 3W                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        The highlighted entry will be executed automatically in 5s.                    The highlighted entry will be executed automatically in 4s.                    The highlighted entry will be executed automatically in 3s.                    The highlighted entry will be executed automatically in 2s.                    The highlighted entry will be executed automatically in 1s.                    The highlighted entry will be executed automatically in 0s.                 [    0.000000][    T0] AW BSP version: allwinner-bsp-9baf1421
+[    0.000000][    T0] null-device:msilite0-ahb-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:usb-sys-ahb-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:vid-out1-ahb-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:vid-out0-ahb-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:msilite2-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:msilite0-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:serdes-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:vid-in-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:ve-dec-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:iommu1-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:iommu0-mbus-gate: connection ID is greater than 16
+[    0.000000][    T0] null-device:vo0-tconlcd0-bus: connection ID is greater than 16
+[    0.000000][    T0] null-device:vo0-tconlcd1-bus: connection ID is greater than 16
+[    0.000000][    T0] null-device:vo0-tconlcd2-bus: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-2x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-800m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-600m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-480m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-480m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-160m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-300m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-300m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-150m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-400m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-400m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri0-200m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-800m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-600m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-600m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-480m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-480m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-160m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-300m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-300m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-150m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-400m-all-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-400m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-peri1-200m-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video2-3x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video1-3x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video0-3x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video2-4x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video1-4x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-video0-4x-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-audio1-div5-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-audio1-div2-auto: connection ID is greater than 16
+[    0.000000][    T0] null-device:pll-audio1-4x-auto: connection ID is greater than 16
+[    0.069819][    T1] iommu_master csi_iommu: attach fail:-517
+[    0.069864][    T1] sunxi-iommu-v2 3900000.iommu: master probe failed with -517
+[    0.606579][    T1] sunxi:ccu_ddr-2002000.clk_ddr:RR]: failed to find dram_clk
+[    0.617861][    T1] Maybe there is no phy reg for aux_hpd
+[    0.700943][   T81] sunxi-drm soc@3000000:sunxi-drm: late IOMMU probe at driver bind, something fishy here!
+[    0.710846][   T81] Modules linked in:
+[    0.714631][   T81] CPU: 5 UID: 0 PID: 81 Comm: kworker/u32:3 Not tainted 6.18.65-a733 #2 PREEMPT 
+[    0.723632][   T81] Hardware name: Xunlong Orange Pi Zero 3W/Orange Pi Zero 3W, BIOS v0.7.0-beta.1 Dec  6 2026
+[    0.733683][   T81] Workqueue: events_unbound deferred_probe_work_func
+[    0.740258][   T81] pstate: 60400005 (nZCv daif +PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[    0.747957][   T81] pc : __iommu_probe_device+0x1d8/0x4d8
+[    0.753393][   T81] lr : __iommu_probe_device+0x1d8/0x4d8
+[    0.758828][   T81] sp : ffff8000820d3660
+[    0.762862][   T81] x29: ffff8000820d3670 x28: 0000000000000000 x27: ffff8000814268d8
+[    0.770745][   T81] x26: 0000000000000000 x25: ffff800081380738 x24: ffff800081af5260
+[    0.778627][   T81] x23: ffff8000810f9a28 x22: 0000000000000000 x21: ffff0000c18be280
+[    0.786509][   T81] x20: ffff0000c0d51c10 x19: ffff0000c183c600 x18: 00000000ffffffff
+[    0.794392][   T81] x17: 646e696220726576 x16: 6972642074612065 x15: 626f727020554d4d
+[    0.802274][   T81] x14: ffff0000c20aac28 x13: ffff800081882b38 x12: 000000000000056d
+[    0.810156][   T81] x11: 00000000000001cf x10: ffff8000818dab38 x9 : ffff800081882b38
+[    0.818038][   T81] x8 : 00000000ffffefff x7 : ffff8000818dab38 x6 : 80000000fffff000
+[    0.825920][   T81] x5 : 00000000000001d0 x4 : 0000000000000000 x3 : 0000000000000000
+[    0.833801][   T81] x2 : 0000000000000000 x1 : 0000000000000000 x0 : ffff0000c0a6a380
+[    0.841682][   T81] Call trace:
+[    0.844847][   T81]  __iommu_probe_device+0x1d8/0x4d8 (P)
+[    0.850286][   T81]  iommu_probe_device+0x34/0x78
+[    0.855025][   T81]  of_iommu_configure+0x210/0x240
+[    0.859937][   T81]  of_dma_configure_id+0x8c/0x374
+[    0.864850][   T81]  sunxi_de_bind+0xf8/0x3d0
+[    0.869242][   T81]  component_bind_all+0x114/0x23c
+[    0.874157][   T81]  sunxi_drm_bind+0x624/0xdec
+[    0.878722][   T81]  try_to_bring_up_aggregate_device+0x164/0x1d0
+[    0.884856][   T81]  __component_add+0xa4/0x16c
+[    0.889420][   T81]  component_add+0x14/0x20
+[    0.893723][   T81]  drm_edp_probe+0x50/0x108
+[    0.898113][   T81]  platform_probe+0x5c/0x98
+[    0.902505][   T81]  really_probe+0xbc/0x29c
+[    0.906808][   T81]  __driver_probe_device+0x164/0x184
+[    0.911983][   T81]  driver_probe_device+0x3c/0x118
+[    0.916896][   T81]  __device_attach_driver+0xb8/0x118
+[    0.922071][   T81]  bus_for_each_drv+0x88/0xe8
+[    0.926636][   T81]  __device_attach+0xa0/0x198
+[    0.931200][   T81]  device_initial_probe+0x50/0x68
+[    0.936114][   T81]  __bus_probe_device+0x38/0xa0
+[    0.940852][   T81]  bus_probe_device_deferred+0x2c/0x78
+[    0.948142][   T81]  deferred_probe_work_func+0x88/0xc0
+[    0.955322][   T81]  process_one_work+0x148/0x28c
+[    0.961965][   T81]  worker_thread+0x180/0x300
+[    0.968328][   T81]  kthread+0x12c/0x1e4
+[    0.974146][   T81]  ret_from_fork+0x10/0x20
+[    0.991204][   T81] sunxi:sunxidrm:RR]: DP_ERR]: edp_lane_rate not set manaually, set to default: 2.7G!
+[    1.000943][   T81] sunxi:sunxidrm:RR]: DP_ERR]: edp_lane_cnt not set manaually, set to default: 2!
+[    1.045406][   T81] rm:commit_init_connecting.isra.0] *ERROR* offline mode: init connecting not found sunxi_drm_offline_mode_pre_init
+[    1.059049][   T81] rm:sunxi_drm_get_logo_info] *ERROR* init connecting not found sunxi_drm_get_logo_info
+[    1.070104][   T81] rm:sunxi_fbdev_init] *ERROR* get logo info err:-1
+[    1.185782][    T1] debugfs: 'sunxi-ohci' already exists in 'ohci'
+SELinux:  Could not open policy file <= /etc/selinux/default/policy/policy.35:  No such file or directory
+[    5.187389][  T188] RELEASE_DATE:2026_0123_5f7be68d
+[    5.193788][  T188] aicbsp_resv_mem_init 
+[    5.247933][  T188] aicbsp: aicbsp_set_subsys, subsys: AIC_WIFI, state to: 1
+[    5.256933][  T188] aicbsp: aicbsp_set_subsys, power state change to 1 dure to AIC_WIFI
+[    5.266829][  T188] aicbsp: aicbsp_platform_power_on
+[    5.289082][  T188] aicbsp: aicbsp_sdio_probe:1 vid:0xC8A1  did:0x0082
+[    5.297652][  T188] aicbsp: aicbsp_sdio_probe:2 vid:0xC8A1  did:0x0182
+[    5.306046][  T188] aicbsp: aicbsp_sdio_probe after replace:1
+[    5.313326][  T188] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    5.321861][  T188] aicbsp: aicwf_sdio_reg_init
+[    5.328550][  T188] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_patch_table_8800d80_u02.bin  
+[    5.352793][  T188] file md5:313babc74ae8b1d44dc0e0a4c4c73686
+[    5.358780][  T188] rwnx_plat_bin_fw_upload_android
+[    5.366760][  T188] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_adid_8800d80_u02.bin  
+[    5.379610][  T188] file md5:f546881a81b960d89a672578eb45a809
+[    5.387260][  T188] rwnx_plat_bin_fw_upload_android
+[    5.393350][  T188] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fw_patch_8800d80_u02.bin  
+[    5.406335][  T188] file md5:8e83d7b94620c2a5444b2aaaab1a510d
+[    6.039711][  T188] aicbt_patch_table_load bt btmode[3]:5 
+[    6.046830][  T188] aicbt_patch_table_load bt uart_baud[3]:1500000 
+[    6.054929][  T188] aicbt_patch_table_load bt uart_flowctrl[3]:1 
+[    6.062855][  T188] aicbt_patch_table_load bt lpm_enable[3]:0 
+[    6.070522][  T188] aicbt_patch_table_load bt tx_pwr[3]:28463 
+[    6.191182][  T188] aicbsp: bt patch version: - Jul 11 2024 10:38:54 - git 73d2ce5
+[    6.200181][  T188] rwnx_plat_bin_fw_upload_android
+[    6.205578][  T188] rwnx_load_firmware :firmware path = /usr/lib/firmware/aic8800d80/fmacfw_8800d80_u02.bin  
+[    6.370198][  T188] file md5:b39016c6531b5a0f6f5012eca50bc258
+[    6.489644][  T188] rd_version_val=06090101
+[    6.522444][  T188] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    6.530854][  T188] aicsdio: aicwf_sdio_reg_init
+[    6.541680][  T188] aicwf_prealloc_init enter
+[    6.546652][  T188] pre alloc rxbuff list len: 30
+[    6.551874][  T188] aicbsp: aicbsp_resv_mem_alloc_skb, alloc resv_mem_txdata succuss, id: 0, size: 98304
+[    6.562162][  T188] aicbsp: aicbsp_get_feature, set FEATURE_SDIO_CLOCK 150 MHz
+[    6.570200][  T188] tcp_ack_init 
+[    6.658768][  T188] AICWFDBG(LOGERROR)	invalid cmd: loss_enable
+[    6.665548][  T188] AICWFDBG(LOGERROR)	invalid cmd: loss_value
+[    7.304551][  T251] sunxi:sound-mach:RR]: 537 simple_parse_of(): simple_dai_link_of failed
+[    7.330402][   T13] debugfs: '2535000.i2s3_plat' already exists in 'allwinner-hdmi'
+[    7.527512][  T188] rwnx_reg_notifier Enter
+[    7.532143][  T188] ieee80211 phy0: 
+[    7.532143][  T188] *******************************************************
+[    7.532143][  T188] ** CAUTION: USING PERMISSIVE CUSTOM REGULATORY RULES **
+[    7.532143][  T188] *******************************************************
+[    7.561312][  T188] get_txpwr_max:txpwr_max:18 
+Ubuntu 26.04 LTS orangepizero3w ttyS0
+
+orangepizero3w login: 
