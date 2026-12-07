@@ -1,0 +1,37 @@
+## @file
+#  A733TestRngDxe - TEST-ONLY EFI_RNG_PROTOCOL (UnSafe timer jitter) so the network stack loads before the CE TRNG
+#  driver exists. Never in released firmware: built only with -D A733_TEST_TIMER_RNG=TRUE.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = A733TestRngDxe
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000003
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = A733TestRngDxeInitialize
+
+[Sources]
+  A733TestRngDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  DebugLib
+  RngLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiRngProtocolGuid    ## PRODUCES
+
+[Guids]
+  gEdkiiRngAlgorithmUnSafe
+
+[Depex]
+  TRUE

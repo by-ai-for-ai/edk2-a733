@@ -1,0 +1,39 @@
+## @file
+#  SunxiGmacPlatformDxe - A733 GMAC0 board glue for DwcEqosSnpDxe (clocks, pins, PHY reset, MAC address).
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = SunxiGmacPlatformDxe
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000002
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = SunxiGmacPlatformDxeInitialize
+
+[Sources]
+  SunxiGmacPlatformDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Synopsys/DesignWare/DesignWarePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gDwcEqosPlatformDeviceProtocolGuid    ## PRODUCES
+  gEfiDevicePathProtocolGuid            ## PRODUCES
+
+[Depex]
+  TRUE

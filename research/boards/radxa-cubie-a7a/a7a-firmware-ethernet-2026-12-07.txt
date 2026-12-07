@@ -1,0 +1,84 @@
+# 2026-12-07: firmware Ethernet on the Cubie A7A (v0.7.0 test build, -D A733_TEST_TIMER_RNG=TRUE)
+## boot log (network lines)
+SunxiGmac: GMAC0 at 4500000, MAC 02:xx:xx:xx:xx:xx: Success
+A733TestRng: TEST-ONLY timer-jitter RNG (UnSafe/default, no RAW) - not for release
+EqosIdentify: Synopsys DesignWare EQOS ver 0x53 (0x20) @ 0x4500000
+EqosIdentify: HW Features: 0x0A7D71F7 0x01024146 0x00C30000 0x00000023
+SunxiGmac: link 1000 Mbps
+## UEFI Shell
+Shell> ifconfig -s eth0 dhcp
+Shell> stall 20000000
+Shell> ifconfig -l eth0
+
+-----------------------------------------------------------------
+
+name         : eth0
+Media State  : Media present
+policy       : dhcp
+mac addr     : 02:xx:xx:xx:xx:xx
+
+ipv4 address : 192.168.0.206
+
+subnet mask  : 255.255.255.0
+
+default gateway: 192.168.0.1
+
+  Routes (2 entries):
+    Entry[0]
+     Subnet : 192.168.0.0
+     Netmask: 255.255.255.0
+     Gateway: 0.0.0.0
+    Entry[1]
+     Subnet : 0.0.0.0
+     Netmask: 0.0.0.0
+     Gateway: 192.168.0.1
+
+DNS server   : 
+     192.168.0.1
+
+     192.168.0.1
+
+
+-----------------------------------------------------------------
+Shell> ifconfig -s eth0 static 192.168.0.250 255.255.255.0 192.168.0.1
+Shell> stall 2000000
+Shell> ping -n 6 192.168.0.160
+Ping 192.168.0.160 16 data bytes.
+16 bytes from 192.168.0.160 : icmp_seq=1 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=2 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=3 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=4 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=5 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=6 ttl=0 time=0~9ms
+
+6 packets transmitted, 6 received, 0% packet loss, time 0ms
+
+Rtt(round trip time) min=0~9ms max=0~9ms avg=0~9ms
+Shell> echo "NETTEST . Done."
+## tcpdump on the LAN (this PC), filtered on the board's MAC
+18:34:44.213942 02:xx:xx:xx:xx:xx > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 295: 0.0.0.0.68 > 255.255.255.255.67: BOOTP/DHCP, Request from 02:xx:xx:xx:xx:xx, length 253
+18:34:47.472803 02:xx:xx:xx:xx:xx > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 307: 0.0.0.0.68 > 255.255.255.255.67: BOOTP/DHCP, Request from 02:xx:xx:xx:xx:xx, length 265
+18:35:06.473408 02:xx:xx:xx:xx:xx > ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 60: Request who-has 192.168.0.160 tell 192.168.0.250, length 46
+18:35:06.473418 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 42: Reply 192.168.0.160 is-at <pc-mac>, length 28
+18:35:06.473603 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 256, length 16
+18:35:06.473611 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 256, length 16
+18:35:07.472792 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 512, length 16
+18:35:07.472801 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 512, length 16
+18:35:08.472800 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 768, length 16
+18:35:08.472806 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 768, length 16
+18:35:09.472807 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 1024, length 16
+18:35:09.472816 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 1024, length 16
+18:35:10.472801 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 1280, length 16
+18:35:10.472807 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 1280, length 16
+18:35:11.472799 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype IPv4 (0x0800), length 50: 192.168.0.250 > 192.168.0.160: ICMP echo request, id 0, seq 1536, length 16
+18:35:11.472805 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype IPv4 (0x0800), length 50: 192.168.0.160 > 192.168.0.250: ICMP echo reply, id 0, seq 1536, length 16
+18:35:11.602116 <pc-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.250 tell 192.168.0.160, length 28
+18:35:11.603218 02:xx:xx:xx:xx:xx > <pc-mac>, ethertype ARP (0x0806), length 60: Reply 192.168.0.250 is-at 02:xx:xx:xx:xx:xx, length 46
+18:35:41.237638 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:35:42.857699 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:35:47.017770 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:35:49.017807 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:36:01.868140 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:36:03.988104 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:36:16.528317 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50
+18:36:18.388598 <router-mac> > 02:xx:xx:xx:xx:xx, ethertype ARP (0x0806), length 64: Request who-has 192.168.0.250 tell 192.168.0.1, length 50

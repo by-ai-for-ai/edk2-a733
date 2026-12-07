@@ -30,6 +30,30 @@
   # TODO: confirm with your TF-A a733 platform port.
   DEFINE FIRMWARE_BASE    = 0x41000000
 
+  #
+  # Network (OS installer milestones 1-2): IPv4 + DHCP + DNS + TCP + HTTP over GMAC0. No TLS/IPv6/PXE/HTTP Boot yet.
+  #
+  DEFINE NETWORK_SNP_ENABLE             = FALSE   # DwcEqosSnpDxe produces SNP itself
+  DEFINE NETWORK_VLAN_ENABLE            = FALSE
+  DEFINE NETWORK_IP6_ENABLE             = FALSE
+  DEFINE NETWORK_TLS_ENABLE             = FALSE
+  DEFINE NETWORK_HTTP_ENABLE            = TRUE
+  DEFINE NETWORK_HTTP_BOOT_ENABLE       = FALSE
+  DEFINE NETWORK_ALLOW_HTTP_CONNECTIONS = TRUE    # trust comes from the signed manifest, not TLS (installer plan)
+  DEFINE NETWORK_PXE_BOOT_ENABLE        = FALSE
+  DEFINE NETWORK_ISCSI_ENABLE           = FALSE
+
+!include NetworkPkg/NetworkDefines.dsc.inc
+
+  #
+  # TEST ONLY: the network stack needs EFI_RNG_PROTOCOL (DxeNetLib depex). Until the A733 crypto-engine TRNG driver
+  # exists, -D A733_TEST_TIMER_RNG=TRUE adds A733TestRngDxe (timer jitter, UnSafe). NOT for released firmware: the RNG
+  # also seeds Linux (EFI stub) and would back TCP/DHCP/TLS randomness. Without it the network drivers don't load.
+  #
+!ifndef A733_TEST_TIMER_RNG
+  DEFINE A733_TEST_TIMER_RNG = FALSE
+!endif
+
 ################################################################################
 [BuildOptions]
   GCC:*_*_AARCH64_CC_FLAGS  = -march=armv8.2-a
@@ -122,7 +146,7 @@
   CustomizedDisplayLib|MdeModulePkg/Library/CustomizedDisplayLib/CustomizedDisplayLib.inf
   FileHandleLib|MdePkg/Library/UefiFileHandleLib/UefiFileHandleLib.inf
   ShellLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
-  NetLib|NetworkPkg/Library/DxeNetLib/DxeNetLib.inf
+!include NetworkPkg/NetworkLibs.dsc.inc
   SortLib|MdeModulePkg/Library/UefiSortLib/UefiSortLib.inf
   UefiUsbLib|MdePkg/Library/UefiUsbLib/UefiUsbLib.inf
   NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
@@ -170,6 +194,10 @@
 
 ################################################################################
 [PcdsFixedAtBuild.common]
+!include NetworkPkg/NetworkFixedPcds.dsc.inc
+!if $(A733_TEST_TIMER_RNG) == TRUE
+  gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
+!endif
   gEmbeddedTokenSpaceGuid.PcdDmaDeviceLimit|0xFFFFFFFF       # OHCI is a 32-bit bus master: DMA buffers below 4 GB
   #
   # Serial / UART (NS16550, UART0 on Orange Pi 4 Pro)
@@ -417,9 +445,17 @@
   }
 
   #
-  # Network (stub — add actual PHY driver later)
+  # Network: GMAC0 board glue -> Synopsys EQoS SNP (imported, BSD-2-Clause-Patent) -> NetworkPkg stack.
   #
-  # MdeModulePkg/Universal/Network/...
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
+  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+!include NetworkPkg/NetworkComponents.dsc.inc
+!if $(A733_TEST_TIMER_RNG) == TRUE
+  Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf {
+    <LibraryClasses>
+      RngLib|MdeModulePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf
+  }
+!endif
 
   #
   # Boot Manager
