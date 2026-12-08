@@ -1,0 +1,58 @@
+# InstallOs (installer milestone 3) on the Cubie A7A, 2026-12-08
+# Firmware: -D A733_INSTALLER=TRUE -D A733_INSTALLER_DEV_KEY=TRUE, run from the UEFI Shell (no ifconfig: the app does DHCP).
+# Server: LAN http.server with the six signed test cases from tools/installer (dev key be52a04f02164647).
+# Every BYAI-LOG line parsed with json.loads: 46 lines, 0 invalid, 7 sessions.
+
+CASE manifest
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":0,"t_ms":6,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":1,"t_ms":59,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":26}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":2,"t_ms":78,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":3,"t_ms":3200,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":3101,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":4,"t_ms":3234,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json","bytes":493,"content_length":493,"ms":4}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":5,"t_ms":3269,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json.sig","bytes":384,"content_length":384,"ms":3}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":6,"t_ms":3309,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"OK","err":null,"efi_status":"0x0","ctx":{"manifest_bytes":493,"sig_bytes":384,"keys":1,"key_id":"BE52A04F02164647","key":"dev (not for release)","serial":1,"issued":"2026-12-08T08:00:00Z","os_total":2}}
+BYAI-LOG {"v":1,"sid":"C650CDD93D19E5C7","seq":7,"t_ms":3375,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DONE","result":"OK","err":null,"efi_status":"0x0","ctx":{"os_listed":1,"board":"cubie-a7a","msg":"listing only: image install arrives in milestone 5"}}
+CASE tampered
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":0,"t_ms":11,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/tampered.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":1,"t_ms":73,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":28}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":2,"t_ms":96,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":3,"t_ms":118,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":4,"t_ms":161,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/tampered.json","bytes":493,"content_length":493,"ms":13}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":5,"t_ms":197,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/tampered.json.sig","bytes":384,"content_length":384,"ms":3}}
+BYAI-LOG {"v":1,"sid":"CE4113E710E32A35","seq":6,"t_ms":236,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"FAIL","err":"BAD_SIGNATURE","efi_status":"0x800000000000001A","ctx":{"manifest_bytes":493,"sig_bytes":384,"keys":1}}
+CASE flipsig
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":0,"t_ms":11,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/flipsig.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":1,"t_ms":73,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":28}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":2,"t_ms":97,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":1,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":3,"t_ms":119,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":4,"t_ms":162,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/flipsig.json","bytes":493,"content_length":493,"ms":14}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":5,"t_ms":197,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/flipsig.json.sig","bytes":384,"content_length":384,"ms":3}}
+BYAI-LOG {"v":1,"sid":"395DFD1425B7631C","seq":6,"t_ms":236,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"FAIL","err":"BAD_SIGNATURE","efi_status":"0x800000000000001A","ctx":{"manifest_bytes":493,"sig_bytes":384,"keys":1}}
+CASE otherkey
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":0,"t_ms":11,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/otherkey.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":1,"t_ms":73,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":28}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":2,"t_ms":96,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":3,"t_ms":119,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":4,"t_ms":161,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/otherkey.json","bytes":493,"content_length":493,"ms":13}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":5,"t_ms":197,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/otherkey.json.sig","bytes":384,"content_length":384,"ms":3}}
+BYAI-LOG {"v":1,"sid":"8395B217C5137AEE","seq":6,"t_ms":236,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"FAIL","err":"BAD_SIGNATURE","efi_status":"0x800000000000001A","ctx":{"manifest_bytes":493,"sig_bytes":384,"keys":1}}
+CASE shortsig
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":0,"t_ms":11,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/shortsig.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":1,"t_ms":74,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":28}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":2,"t_ms":97,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":3,"t_ms":120,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":4,"t_ms":152,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/shortsig.json","bytes":493,"content_length":493,"ms":3}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":5,"t_ms":189,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/shortsig.json.sig","bytes":383,"content_length":383,"ms":4}}
+BYAI-LOG {"v":1,"sid":"CAF6DB7B9A1DFF02","seq":6,"t_ms":222,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"FAIL","err":"BAD_SIG_SIZE","efi_status":"0x8000000000000004","ctx":{"manifest_bytes":493,"sig_bytes":383,"keys":1}}
+CASE big
+BYAI-LOG {"v":1,"sid":"DB271E780B50F6A7","seq":0,"t_ms":11,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/big.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"DB271E780B50F6A7","seq":1,"t_ms":73,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":29}}
+BYAI-LOG {"v":1,"sid":"DB271E780B50F6A7","seq":2,"t_ms":97,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"DB271E780B50F6A7","seq":3,"t_ms":120,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"DB271E780B50F6A7","seq":4,"t_ms":164,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"FAIL","err":"TOO_LARGE","efi_status":"0x8000000000000004","ctx":{"url":"http://192.168.0.160:8088/big.json","bytes":0,"content_length":300530,"ms":13}}
+CASE missing
+BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":0,"t_ms":12,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/missing.json","launch":"shell","keys":1}}
+BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":1,"t_ms":78,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":31}}
+BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":2,"t_ms":102,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":3,"t_ms":126,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":4,"t_ms":160,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"FAIL","err":"HTTP_STATUS","efi_status":"0x800000000000000E","ctx":{"url":"http://192.168.0.160:8088/missing.json","bytes":0,"content_length":460,"ms":3}}

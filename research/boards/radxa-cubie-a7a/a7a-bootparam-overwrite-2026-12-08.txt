@@ -1,0 +1,37 @@
+# Boot0 boot-parameter block overwrites FD +0x1EF000 inside the EDK2 item (A7A), 2026-12-08
+# Found with the VERIFY_FD diagnostic stub (tools/spi-release, STUB_DEFSYM=VERIFY_FD=1), good FD (a7a-http4), FD sum32 096bd152.
+# V0 = item FD sum vs expected | V4 = staged-package FD sum vs expected | V3 = item vs staged (first diff, last diff, 8-byte words)
+# V6 = first 16 bytes of the item at the first diff | V1 = copy vs item | V5 = copy sum vs expected | V2 = copy vs item after the arisc SMC
+
+## boot 1 (first diagnostic, V0/V1/V2 only): item damaged before the stub, copy faithful, SCP start does not write the copy
+V0: 00b0683b 096bd152
+V1: ffffffff 00000000 00000000
+V2: ffffffff 00000000 00000000
+
+## boot 3, SD boot0 (new stub: copy from the staged package when it verifies)
+V0: f2ca47f1 096bd152
+V4: 096bd152 096bd152
+V3: 001ef000 001ef7f8 00000100
+V6: 746f6f62 61726170 00000000 a434706c
+V1: 001ef000 001ef7f8 00000100
+V5: 096bd152 096bd152
+V2: 001ef000 001ef7f8 00000100
+
+## SPI boot0 (SD boot0 header temporarily invalidated)
+[1108]spinor id is: ef 60 17, read cmd: 03
+[7055]spinor id is: ef 60 17, read cmd: 03
+EDK2-STUB: FD from the staged package (checksum OK)
+V0: 429ed88b 096bd152
+V4: 096bd152 096bd152
+V3: 001ef000 001ef7f8 00000100
+V6: 746f6f62 61726170 00000000 cc1eb8b9
+V1: 001ef000 001ef7f8 00000100
+V5: 096bd152 096bd152
+V2: 001ef000 001ef7f8 00000100
+
+## Conclusion
+boot0 stages the whole package at 0x42E00000 (disassembly + V4) and copies each item intact; afterwards a 2 KB block
+starting with ASCII "bootpara" (boot0's parameter block for vendor U-Boot) is written at 0x4A1FF000 = FD +0x1EF000 inside
+our u-boot item, with different contents every boot. Images whose compressed FV ended below FD +0x1EF000 never noticed;
+the installer build (FV to +0x219C48) failed with 'Decompress Failed - Invalid Parameter'. Neither a boot0 copy limit
+nor the SCP start-up is involved (V2, disassembly). Fix: stub copies the FD from the verified staged package.

@@ -77,6 +77,9 @@ def build_package(header, items):
     return bytes(out)
 
 
+UBOOT_ITEM_OFFSET = 0x800   # first item's data offset in build_package()
+
+
 def assemble_stub():
     obj = os.path.join(HERE, 'stub.o')
     binf = os.path.join(HERE, 'stub.bin')
@@ -96,6 +99,15 @@ def build_edk2_item(fd, ref_uboot_item, stub_bin=None):
     assert i > 8
     fd_len = align(len(fd), 16)
     struct.pack_into('<Q', stub, i - 8, fd_len)          # fd_size literal
+    j = stub.find(b'FDSUM\0\0\0')                      # FD checksum + staged item offset for the stub
+    if j > 0:
+        padded = fd + bytes(fd_len - len(fd))
+        fd_sum = sum(struct.unpack('<%dI' % (fd_len // 4), padded)) & 0xFFFFFFFF
+        struct.pack_into('<Q', stub, j + 8, fd_sum)
+        struct.pack_into('<Q', stub, j + 16, UBOOT_ITEM_OFFSET)   # asserted against the built package in main()
+        print('  stub: FD sum32 %08x, staged u-boot item expected at package +%#x' % (fd_sum, UBOOT_ITEM_OFFSET))
+    else:
+        print('  stub: older stub without FDSUM (copies the FD from the item; FD data must stay below FD +0x1EF000)')
     assert len(stub) <= 0xF000, 'stub too large'
     # Self-check: every `adr` in the stub must resolve inside the stub (an
     # unresolved relocation assembles as `adr xN, .`, i.e. imm 0).
@@ -167,6 +179,7 @@ def main():
     assert struct.unpack_from('<I', it, 0)[0] >> 24 == 0x14
     assert add_sum(it, 0x0C, struct.unpack_from('<I', it, 0x14)[0]) == struct.unpack_from('<I', it, 0x0C)[0]
     assert it[0x10000:0x10000 + len(fd)] == fd and it2[1][2] == items[1][2] and it2[2][2] == items[2][2]
+    assert pkg[UBOOT_ITEM_OFFSET:UBOOT_ITEM_OFFSET + len(edk2_item)] == edk2_item, 'u-boot item not at UBOOT_ITEM_OFFSET (stub item_off)'
     out = sys.argv[3] if len(sys.argv) > 3 else 'edk2-a733-boot_package.fex'
     open(out, 'wb').write(pkg)
     print('Gate B: EDK2 package parses back, checksums OK, FD/monitor/scp intact: PASS')

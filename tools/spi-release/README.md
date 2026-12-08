@@ -10,7 +10,14 @@ Goal: boot ROM -> boot0 -> ATF (BL31) -> **EDK2** from the board's SPI-NOR, with
 * `stub.S` is the first code of the item. Word 0 is an AArch64 `b`, because BL31 only enters the item in 64-bit
   mode when word 0 is `0x14xxxxxx`. The stub:
   1. does cache maintenance;
-  2. copies the unchanged FD to 0x41000000;
+  2. copies the unchanged FD to 0x41000000. Since 2026-12-08 it first checks the FD against a checksum mkpackage
+     embeds (`FDSUM` block) and, on the A7A, copies it from boot0's staged copy of the whole package at 0x42E00000
+     when that copy verifies: boot0 stamps its 2 KB boot-parameter block ("bootpara...") at 0x4A1FF000, i.e. at
+     FD +0x1EF000 inside this item, after loading it. Otherwise it copies from the item as before. It prints
+     which source it used. Older stubs without `FDSUM` keep working but need FD data below FD +0x1EF000.
+     Diagnostic build: `STUB_DEFSYM=VERIFY_FD=1` prints V0..V6 (item/staged/copy checksums and diffs).
+     Verified on the Cubie A7A from SD and from SPI; not yet booted on the Zero 3W or the 4 Pro (their boot0 may
+     stage elsewhere: then the stub falls back to the item).
   3. jumps there, passing x0-x3 through unchanged.
 
 Format facts used (all verified against vendor images):

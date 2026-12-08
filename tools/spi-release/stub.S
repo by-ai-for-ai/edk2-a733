@@ -18,6 +18,12 @@
  */
         .text
         .global _start
+.ifdef DUMP_HEADER
+        .set    DIAG_HELPERS, 1
+.endif
+.ifdef VERIFY_FD
+        .set    DIAG_HELPERS, 1
+.endif
 _start:
 .Lstart:
         mov     x19, x0
@@ -86,6 +92,56 @@ _start:
         add     x13, x13, #64
         cmp     x13, x14
         b.lo    5b
+
+        /*
+         * Choose the FD source. Something in the vendor boot chain overwrites
+         * 2 KB of this item at 0x4A1FF000 (FD +0x1EF000) after boot0 copied it
+         * there (measured 2026-12-08 with the VERIFY_FD build: item FD sum
+         * differs on every boot, the staged copy matches). boot0 keeps the
+         * whole package staged at 0x42E00000 (A7A SD boot0, from its
+         * disassembly); use the FD from there when its checksum verifies,
+         * otherwise fall back to the item exactly as before. Only this one
+         * known address is tried: the stub has no exception vectors.
+         */
+        ldr     x13, =0x42E00000
+        ldr     w14, [x13, #0x10]
+        ldr     w16, =0x89119800        /* package magic at +0x10 */
+        cmp     w14, w16
+        b.ne    .Lsrc_item
+        ldr     x14, item_off
+        add     x13, x13, x14
+        add     x13, x13, #0x10000      /* FD inside the staged u-boot item */
+        mov     x14, x13
+        add     x16, x13, x12
+50:     dc      civac, x14
+        add     x14, x14, #64
+        cmp     x14, x16
+        b.lo    50b
+        dsb     sy
+        mov     x14, xzr
+        mov     w16, wzr
+51:     ldr     w17, [x13, x14]
+        add     w16, w16, w17
+        add     x14, x14, #4
+        cmp     x14, x12
+        b.lo    51b
+        ldr     w17, fd_sum
+        cmp     w16, w17
+        b.ne    .Lsrc_item
+        mov     x10, x13                /* staged copy verified: copy from it */
+        adr     x8, msg_staged
+        b       .Lsrc_done
+.Lsrc_item:
+        adr     x8, msg_item
+.Lsrc_done:
+        ldr     x9, =0x02500000         /* x10 = source, x11 = dst, x12 = fd_size: keep them */
+52:     ldrb    w15, [x8], #1
+        cbz     w15, 54f
+53:     ldr     w16, [x9, #0x14]
+        tbz     w16, #5, 53b
+        str     w15, [x9]
+        b       52b
+54:
         mov     x13, x11
         add     x14, x11, x12
 6:      dc      ivac, x13
@@ -94,6 +150,43 @@ _start:
         b.lo    6b
         dsb     sy
 
+.ifdef VERIFY_FD
+        mov     x4, x10                 /* chosen source; helpers never touch x4-x7 */
+        mov     x6, x11                 /* dst */
+        adr     x5, .Lstart
+        sub     x5, x5, #0x1000
+        add     x5, x5, #0x10000        /* the FD in the item */
+        mov     x10, x5                 /* V0: item FD checksum vs fd_sum */
+        mov     w18, #'0'
+        bl      .Lsumfd
+        ldr     x10, =0x42E00000        /* V4: staged FD checksum vs fd_sum */
+        ldr     x13, item_off
+        add     x10, x10, x13
+        add     x10, x10, #0x10000
+        mov     x7, x10
+        mov     w18, #'4'
+        bl      .Lsumfd
+        mov     x10, x5                 /* V3: item FD vs staged FD */
+        mov     x11, x7
+        mov     w18, #'3'
+        bl      .Lcmpab
+        cmn     x25, #1                 /* V6: first 16 bytes of the item at the first damaged word */
+        b.eq    60f
+        mov     w18, #'6'
+        bl      .Ltag
+        add     x13, x5, x25
+        ldr     w14, [x13]
+        bl      .Lhex8
+        ldr     w14, [x13, #4]
+        bl      .Lhex8
+        ldr     w14, [x13, #8]
+        bl      .Lhex8
+        ldr     w14, [x13, #12]
+        bl      .Lhex8
+60:     mov     x10, x4
+        mov     x11, x6
+        ldr     x12, fd_size
+.endif
         mov     x15, x11                /* keep dst for the final clean */
 4:      ldp     x13, x14, [x10], #16
         stp     x13, x14, [x11], #16
@@ -113,6 +206,13 @@ _start:
         dsb     sy
         isb
 
+.ifdef VERIFY_FD
+        mov     w18, #'1'               /* V1: copy vs item, right after the copy */
+        bl      .Lcmpfd
+        ldr     x10, =0x41000000        /* V5: checksum of the copy (must equal fd_sum) */
+        mov     w18, #'5'
+        bl      .Lsumfd
+.endif
         ldr     x9, =0x02500000         /* "J" = copy done, jumping */
 8:      ldr     w12, [x9, #0x14]
         tbz     w12, #5, 8b
@@ -141,6 +241,10 @@ _start:
         tbz     w12, #5, 10b
         mov     w11, #'A'
         str     w11, [x9]
+.ifdef VERIFY_FD
+        mov     w18, #'2'               /* V2: copy vs item, after the arisc start SMC returned */
+        bl      .Lcmpfd
+.endif
 9:
         /*
          * Without U-Boot nothing passes a DTB: boot0/BL31 leave x0 undefined.
@@ -155,7 +259,7 @@ _start:
         ldr     x9, =0x41000000
         br      x9
 
-.ifdef DUMP_HEADER
+.ifdef DIAG_HELPERS
 /* putc: w11 = char, x9 = UART base; clobbers w12 */
 .Lputc: ldr     w12, [x9, #0x14]
         tbz     w12, #5, .Lputc
@@ -176,6 +280,98 @@ _start:
         ret
 .endif
 
+.ifdef VERIFY_FD
+/* .Ltag: print "\r\nV<w18>:" ; clobbers w11, w12 */
+.Ltag:  mov     x28, x30
+        ldr     x9, =0x02500000
+        mov     w11, #'\r'
+        bl      .Lputc
+        mov     w11, #'\n'
+        bl      .Lputc
+        mov     w11, #'V'
+        bl      .Lputc
+        mov     w11, w18
+        bl      .Lputc
+        mov     w11, #':'
+        bl      .Lputc
+        mov     x30, x28
+        ret
+/* .Lhex8: print ' ' then w14 as 8 hex digits */
+.Lhex8: mov     x28, x30
+        mov     w11, #' '
+        bl      .Lputc
+        mov     w15, #28
+        bl      .Lhex
+        mov     x30, x28
+        ret
+/* .Lsumfd: x10 = FD in the item; prints "V0: <sum> <expected>" */
+.Lsumfd:
+        mov     x24, x30
+        ldr     x12, fd_size
+        mov     x13, xzr
+        mov     w14, wzr
+40:     ldr     w16, [x10, x13]
+        add     w14, w14, w16
+        add     x13, x13, #4
+        cmp     x13, x12
+        b.lo    40b
+        mov     w23, w14
+        bl      .Ltag
+        mov     w14, w23
+        bl      .Lhex8
+        ldr     w14, fd_sum
+        bl      .Lhex8
+        mov     x30, x24
+        ret
+/* .Lcmpab: compare x10.. with x11.. over fd_size (8-byte words); prints like .Lcmpfd */
+.Lcmpab:
+        mov     x24, x30
+        b       .Lcmpcore
+/* .Lcmpfd: compare 0x41000000.. with the FD in the item (8-byte words);
+ * prints "V<n>: <first-diff-offset> <last-diff-offset> <diff-word-count>" (ffffffff 0 0 = identical) */
+.Lcmpfd:
+        mov     x24, x30
+        adr     x10, .Lstart
+        sub     x10, x10, #0x1000
+        add     x10, x10, #0x10000
+        ldr     x11, =0x41000000
+.Lcmpcore:
+        ldr     x12, fd_size
+        mov     x13, xzr
+        mov     x25, #-1
+        mov     x26, xzr
+        mov     x27, xzr
+30:     ldr     x14, [x10, x13]
+        ldr     x16, [x11, x13]
+        cmp     x14, x16
+        b.eq    31f
+        cmn     x25, #1
+        csel    x25, x13, x25, eq
+        mov     x26, x13
+        add     x27, x27, #1
+31:     add     x13, x13, #8
+        cmp     x13, x12
+        b.lo    30b
+        bl      .Ltag
+        mov     w14, w25
+        bl      .Lhex8
+        mov     w14, w26
+        bl      .Lhex8
+        mov     w14, w27
+        bl      .Lhex8
+        mov     x30, x24
+        ret
+.endif
+        .balign 8
+        .ascii  "FDSUM\0\0\0"             /* mkpackage patches the two quads below */
+fd_sum:
+        .quad   0
+item_off:
+        .quad   0
+msg_staged:
+        .asciz  "EDK2-STUB: FD from the staged package (checksum OK)\r\n"
+msg_item:
+        .asciz  "EDK2-STUB: FD from the item\r\n"
         .balign 8
 fd_size:
         .quad   0
