@@ -60,3 +60,32 @@ CeTrngProbe: rng5000-tail 93C1417FD4492E35C4012FAA5BE49E1B3059E5518787F69883A454
 CeTrngProbe: GetRNG(bogus guid) Unsupported (want Unsupported)
 CeTrngProbe: finished (Success)
 # Note: ones 65971/131072 is +2.4 sigma (sigma ~181); first boot was +0.8 sigma. A 1 MiB sample is planned for the cold-boot check.
+
+# 5) Cold boot (Jacob power-cycled the board), same firmware trng2, probe with 1 MiB bias test
+SunxiCeTrng: CE v0x00300201 TRNG ready (Raw, SHA-256 conditioned): Success
+CeTrngProbe: VER 0x00300201 LPC 0x00000002 CLK 0x81000000 BGR 0x00030003 MBUS 0x00000805
+CeTrngProbe: task @0xFFFF7000 buf @0xFFFF8000
+CeTrngProbe: after enable LPC 0x00000002 BGR 0x00030003
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw1 Success (irq-enable needed: 0)
+CeTrngProbe: draw1 82C5BE3A003AFEF5C584E8016C2C4F964FA322AA4707915E55F06C558E09DF839C86B65F07BE3A81EE24EE0D8E01CFDB21CE76D2378F61666591C3401E42B281
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw2 Success
+CeTrngProbe: draw2 2A48828B22E4A12C5A9F4BD2E9A965C493505ACE57F51CF67BE0E939A9E0813C67B9543C5AF75236B4656BDB64876EB38E0EB387DB65AFCD00C59D36AF8117DD
+CeTrngProbe: draw1 vs draw2: differ (good)
+CeTrngProbe: 1 MiB in 3101828 us | ones 4194841 of 8388608 (dev 537, sigma 1448 -> ok (<4 sigma)) | chi2 239.33 (255 df, ~200-310 ok) | repeated 32-byte blocks in first 16 KiB 0
+CeTrngProbe: bulk-head 77336442726CB65FF4F84048818F61B16EDE66C2E41F9E5ECC6DA42A1A491302
+CeTrngProbe: after CE reset LPC 0x00000000 (vendor says the entropy bit is lost)
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw after reset + re-arm: Success (LPC 0x00000002)
+CeTrngProbe: LocateProtocol(RNG) Success
+CeTrngProbe: GetInfo(size 0) Buffer Too Small size 16
+CeTrngProbe: GetInfo Success count 1 first E43176D7-B6E8-4827-B784-7FFDC4B68561 (Raw yes)
+CeTrngProbe: GetRNG(NULL, 1) Success -> EF
+CeTrngProbe: GetRNG(Raw, 33) Success
+CeTrngProbe: rng33 E0B2316FB00ECFED4B4B7C0600DE35FA3D36836FCB2ED22591FF551136D287E75F
+CeTrngProbe: GetRNG(NULL, 5000) Success nonzero 4980/5000 head-vs-tail differ (good)
+CeTrngProbe: rng5000-tail A573337F0F478B806D0DA2881750D7026E793DF729550116D6D9507FF0B25BC8
+CeTrngProbe: GetRNG(bogus guid) Unsupported (want Unsupported)
+CeTrngProbe: finished (Success)
+# Verdict: draw1 and bulk-head share nothing with boots 1 and 2; 1 MiB ones deviation +537 = 0.37 sigma (no bias); chi2 239.3/255 df.

@@ -299,10 +299,13 @@ CeTrngProbeMain (
   Print (L"CeTrngProbe: draw1 vs draw2: %a\n", CompareMem (First, mBuf, 64) == 0 ? "IDENTICAL (BAD)" : "differ (good)");
 
   //
-  // 3. 16 KiB in 4 KiB tasks: timing and quality.
+  // 3. 1 MiB in 4 KiB tasks: timing, bit balance and byte chi-square over all of it;
+  //    repeated 32-byte blocks within the first 16 KiB.
   //
   TotalUs = 0;
-  for (Round = 0; Round < 4; Round++) {
+  ZeroMem (Hist, sizeof (Hist));
+  Ones = 0;
+  for (Round = 0; Round < 256; Round++) {
     Status = CeTrngTask (4096, UseIrq, FALSE, &Us);
     if (EFI_ERROR (Status)) {
       Print (L"CeTrngProbe: bulk round %u failed: %r\n", (UINT32)Round, Status);
@@ -310,25 +313,25 @@ CeTrngProbeMain (
     }
 
     TotalUs += Us;
-    CopyMem (Pool + Round * 4096, mBuf, 4096);
-  }
+    for (Index = 0; Index < 4096; Index++) {
+      Byte = mBuf[Index];
+      Hist[Byte]++;
+      for (J = 0; J < 8; J++) {
+        Ones += (Byte >> J) & 1;
+      }
+    }
 
-  ZeroMem (Hist, sizeof (Hist));
-  Ones = 0;
-  for (Index = 0; Index < sizeof (Pool); Index++) {
-    Byte = Pool[Index];
-    Hist[Byte]++;
-    for (J = 0; J < 8; J++) {
-      Ones += (Byte >> J) & 1;
+    if (Round < 4) {
+      CopyMem (Pool + Round * 4096, mBuf, 4096);
     }
   }
 
   //
-  // chi-square * 64 avoids fractions: expected count per bin is 64.
+  // 1 MiB: 8388608 bits, ideal 4194304 ones, sigma 1448. Byte bins expect 4096 each.
   //
   Chi = 0;
   for (Index = 0; Index < 256; Index++) {
-    Delta = (INT64)Hist[Index] - 64;
+    Delta = (INT64)Hist[Index] - 4096;
     Chi  += (UINT64)(Delta * Delta);
   }
 
@@ -341,14 +344,21 @@ CeTrngProbeMain (
     }
   }
 
-  Print (
-    L"CeTrngProbe: 16384 bytes in %lu us | ones %lu of 131072 (ideal 65536, +-~1000 ok) | chi2 %lu.%02lu (255 df, ~200-310 ok) | repeated 32-byte blocks %u\n",
-    TotalUs,
-    Ones,
-    DivU64x32 (Chi, 64),
-    DivU64x32 (MultU64x32 (Chi % 64, 100), 64),
-    (UINT32)Repeats
-    );
+  {
+    INT64  Dev = (INT64)Ones - 4194304;
+
+    Print (
+      L"CeTrngProbe: 1 MiB in %lu us | ones %lu of 8388608 (dev %ld, sigma 1448 -> %a) | chi2 %lu.%02lu (255 df, ~200-310 ok) | repeated 32-byte blocks in first 16 KiB %u\n",
+      TotalUs,
+      Ones,
+      Dev,
+      ((Dev > 5792) || (Dev < -5792)) ? "BIASED (>4 sigma)" : "ok (<4 sigma)",
+      DivU64x32 (Chi, 4096),
+      DivU64x32 (MultU64x32 (Chi % 4096, 100), 4096),
+      (UINT32)Repeats
+      );
+  }
+
   Hex (L"bulk-head", Pool, 32);
 
   //
