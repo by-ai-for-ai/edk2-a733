@@ -19,7 +19,13 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (t
 - NVMe (SunxiPcieDxe + NvmExpressDxe) is already in all three FDFs. No network drivers anywhere yet.
 - SunxiMmcDxe is read-only: `SunxiMmcWriteBlocks` returns EFI_WRITE_PROTECTED. SD writes (CMD24/25) must be built.
 - `UsbBusDxe` always selects configuration 0 (`UsbEnumer.c` ~line 830): USB NICs whose CDC-ECM function is in a later
-  configuration (likely the RTL8152B HAT) won't bind without a configuration-select quirk.
+  configuration won't bind without a configuration-select quirk.
+- **RTL8152B (the Zero 3W Ethernet/USB hub HAT, 0bda:8152), verified 2026-12-07 with `lsusb -v` on the Zero 3W:**
+  2 configurations. Config 1 = vendor class 255/255 (what Linux's r8152 uses after `r8152-cfgselector`); **config 2 =
+  CDC Ethernet (class 2 / subclass 6, wMaxSegmentSize 1514) + CDC Data** - so EDK2's stock `UsbCdcEcm` binds once
+  UsbBusDxe picks config 2 (quirk: prefer a CDC-ECM configuration when configuration 1 is vendor-specific). No new
+  NIC driver needed. Measured under Linux through the hub: 94 Mbit/s (100 Mbit line rate), Wi-Fi 87 Mbit/s.
+  The hub must be fed from the USB-C port (the HAT's pogo pins match Raspberry Pi Zero pads, not the Zero 3W's).
 - edk2 has no xz/LZMA2 decoder (only `LzmaDec.c`). Candidates: XZ Embedded (0BSD) or the LZMA SDK Xz files (public
   domain); confirm the licence text of the exact version imported.
 - Cubie A7A Ethernet: `allwinner,sunxi-gmac-210` / `snps,dwmac-5.20` at 0x04500000 (DWMAC4/5 = Ethernet QoS), PHY ID
