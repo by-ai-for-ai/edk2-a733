@@ -1,0 +1,12 @@
+# Cubie A7A boots the current firmware (a7a-http4: CE TRNG + HTTP fixes) from SPI NOR, 2026-12-08
+# Method: SD boot0 header byte 4 flipped (eGON->xGON) from Linux so the boot ROM falls back to SPI, then restored
+# (boot0 region SHA-256 after restore: b3af0a22f9d09bef = pinned). SPI image sha256 prefix ce435ae661741a86.
+[1054]HELLO! BOOT0 is starting!
+[1057]BOOT0 commit : {9f6fab4f-dirty}
+[1108]spinor id is: ef 60 17, read cmd: 03
+[1113]boot param - magic error ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ
+[7050]boot param check error 
+[7053]spinor id is: ef 60 17, read cmd: 03
+SunxiCeTrng: CE v0x00300201 TRNG ready (Raw, SHA-256 conditioned): Success
+  Boot0001  SD card (29 GB)  ->  VenHw(7B9C3E1A-2D4F-4A6B-9C8E-1F0A3B5C7D9E)
+GNU GRUB  version 2.14
