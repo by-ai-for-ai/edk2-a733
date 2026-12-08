@@ -30,6 +30,37 @@
   # TODO: confirm with your TF-A a733 platform port.
   DEFINE FIRMWARE_BASE    = 0x41000000
 
+  #
+  # Network (OS installer): the Zero 3W has no Ethernet of its own. Wired network in firmware comes from a USB
+  # adapter: MdeModulePkg UsbCdcEcm/UsbCdcNcm/UsbRndis -> NetworkCommon (SNP) -> NetworkPkg IPv4/DHCP/DNS/TCP/HTTP.
+  # The Ethernet/USB hub board's Realtek RTL8152B offers CDC ECM as its second configuration, which our UsbBusDxe
+  # selects (Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe/README.md). No TLS/IPv6/PXE/HTTP Boot.
+  #
+  DEFINE NETWORK_SNP_ENABLE             = TRUE    # SnpDxe: SNP over the UNDI (NII 3.1) that NetworkCommon produces for USB adapters
+  DEFINE NETWORK_VLAN_ENABLE            = FALSE
+  DEFINE NETWORK_IP6_ENABLE             = FALSE
+  DEFINE NETWORK_TLS_ENABLE             = FALSE
+  DEFINE NETWORK_HTTP_ENABLE            = TRUE
+  DEFINE NETWORK_HTTP_BOOT_ENABLE       = FALSE
+  DEFINE NETWORK_ALLOW_HTTP_CONNECTIONS = TRUE    # trust comes from the signed manifest, not TLS (installer plan)
+  DEFINE NETWORK_PXE_BOOT_ENABLE        = FALSE
+  DEFINE NETWORK_ISCSI_ENABLE           = FALSE
+
+!include NetworkPkg/NetworkDefines.dsc.inc
+
+  #
+  # OS installer (InstallOs, docs/ports/OS-INSTALLER-PLAN.md). Work in progress, so OFF by default:
+  #   -D A733_INSTALLER=TRUE          puts InstallOs in the FV and on the boot menu ("Install an OS (network)")
+  #   -D A733_INSTALLER_DEV_KEY=TRUE  also trusts the DEVELOPMENT manifest key and points at the LAN dev server.
+  #                                   NEVER for released firmware.
+  #
+!ifndef A733_INSTALLER
+  DEFINE A733_INSTALLER = FALSE
+!endif
+!ifndef A733_INSTALLER_DEV_KEY
+  DEFINE A733_INSTALLER_DEV_KEY = FALSE
+!endif
+
 ################################################################################
 [BuildOptions]
   GCC:*_*_AARCH64_CC_FLAGS  = -march=armv8.2-a
@@ -122,7 +153,11 @@
   CustomizedDisplayLib|MdeModulePkg/Library/CustomizedDisplayLib/CustomizedDisplayLib.inf
   FileHandleLib|MdePkg/Library/UefiFileHandleLib/UefiFileHandleLib.inf
   ShellLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
-  NetLib|NetworkPkg/Library/DxeNetLib/DxeNetLib.inf
+!include NetworkPkg/NetworkLibs.dsc.inc
+  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
+  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
+  BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
+  XzDecodeLib|Silicon/Allwinner/A733Pkg/Library/XzDecodeLib/XzDecodeLib.inf
   SortLib|MdeModulePkg/Library/UefiSortLib/UefiSortLib.inf
   UefiUsbLib|MdePkg/Library/UefiUsbLib/UefiUsbLib.inf
   NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
@@ -169,7 +204,18 @@
   VariablePolicyLib|MdeModulePkg/Library/VariablePolicyLib/VariablePolicyLibRuntimeDxe.inf
 
 ################################################################################
+[LibraryClasses.common.UEFI_DRIVER, LibraryClasses.common.UEFI_APPLICATION]
+  # The network stack's RngLib callers get EFI_RNG_PROTOCOL (SunxiCeTrngDxe, the A733 crypto-engine TRNG).
+  RngLib|MdePkg/Library/DxeRngLib/DxeRngLib.inf
+
+################################################################################
 [PcdsFixedAtBuild.common]
+!include NetworkPkg/NetworkFixedPcds.dsc.inc
+  gEfiNetworkPkgTokenSpaceGuid.PcdHttpTransferBufferSize|0x40000     # 256 KiB TCP window (see the Cubie A7A DSC)
+  gA733TokenSpaceGuid.PcdInstallOsBoardId|"opizero3w"
+!if $(A733_INSTALLER_DEV_KEY) == TRUE
+  gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://192.168.0.160:8088/manifest.json"   # LAN dev server
+!endif
   gEmbeddedTokenSpaceGuid.PcdDmaDeviceLimit|0xFFFFFFFF       # OHCI is a 32-bit bus master: DMA buffers below 4 GB
   #
   # Serial / UART (NS16550, UART0 on Orange Pi 4 Pro)
@@ -365,10 +411,40 @@
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf   # USB 1.1 companions (keyboards on USB2-only ports)
-  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe/UsbBusDxe.inf   # upstream + CDC configuration choice (README.md)
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.inf
+
+  #
+  # Network over USB adapters (the Zero 3W has no Ethernet): CDC ECM / NCM / RNDIS -> SNP -> NetworkPkg stack.
+  #
+  MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  Silicon/Allwinner/A733Pkg/Drivers/UsbCdcEcm/UsbCdcEcm.inf   # upstream + transmit timeout/logging (README.md)
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
+  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf    # Hash2 (SHA-256) - TcpDxe depex, RFC 6528 ISNs
+!include NetworkPkg/NetworkComponents.dsc.inc
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
+!if $(A733_INSTALLER) == TRUE
+  #
+  # InstallOs hashes every byte it writes and reads back (several GB): OpensslLibAccel brings OpenSSL's ARMv8
+  # SHA-256 instructions, picked at run time from ID_AA64ISAR0_EL1 (CryptoPkg OpensslStub/AArch64Cap.c).
+  #
+!if $(A733_INSTALLER_DEV_KEY) == TRUE
+  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf {
+    <LibraryClasses>
+      OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibAccel.inf
+    <BuildOptions>
+      *_*_*_CC_FLAGS = -DINSTALLOS_DEV_KEY
+  }
+!else
+  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf {
+    <LibraryClasses>
+      OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibAccel.inf
+  }
+!endif
+!endif
   # Board power: switch on the Ethernet PHY rail (AXP8191 DC1SW1) so any OS finds the PHY powered.
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPmicDxe/SunxiPmicDxe.inf
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSocHandoffDxe/SunxiSocHandoffDxe.inf

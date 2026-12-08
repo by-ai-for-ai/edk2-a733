@@ -14,7 +14,7 @@
     4. Flush, then the image pipeline reads every block back and checks it against the signed manifest.
     5. Only then is the real sector 0 (partition table) written, flushed and read back.
   A disk that holds board firmware in the gap before its first partition (an Allwinner boot0, "eGON.BT0", at
-  sector 256) keeps that gap untouched: the image's gap must be all zeros, nothing is written there, and the
+  sector 16 or 256) keeps that gap untouched: the image's gap must be all zeros, nothing is written there, and the
   gap's SHA-256 before and after the install must match.
 
   Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
@@ -35,7 +35,8 @@
 #define TAIL_BYTES        SIZE_1MB
 #define GPT_AREA_SECTORS  33
 #define MBR_TABLE_OFFSET  440
-#define BOOT0_SECTOR      256
+#define BOOT0_SECTOR_A    16     // Allwinner boot0 at 8 KB (seen on the Orange Pi Zero 3W card)
+#define BOOT0_SECTOR_B    256    // ... or at 128 KB (Cubie A7A card, Orange Pi 4 Pro)
 
 //
 // SunxiMmcDxe's vendor device path (Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiMmcDxe).
@@ -311,10 +312,16 @@ TargetScan (
         FreePages (Sec, 1);
       }
 
-      if (T->Bytes > (BOOT0_SECTOR + 1) * 512) {
-        Sec = ReadSectors (BlockIo, BOOT0_SECTOR, 512);
+      if (T->Bytes > (BOOT0_SECTOR_B + 1) * 512) {
+        Sec = ReadSectors (BlockIo, BOOT0_SECTOR_A, 512);
         if (Sec != NULL) {
           T->HasFirmware = (BOOLEAN)(CompareMem (Sec + 4, "eGON.BT0", 8) == 0);
+          FreePages (Sec, 1);
+        }
+
+        Sec = ReadSectors (BlockIo, BOOT0_SECTOR_B, 512);
+        if (Sec != NULL) {
+          T->HasFirmware = (BOOLEAN)(T->HasFirmware || (CompareMem (Sec + 4, "eGON.BT0", 8) == 0));
           FreePages (Sec, 1);
         }
       }
@@ -556,7 +563,7 @@ TargetBegin (
   // Board firmware in the gap stays where it is (checked again by hash after the install).
   //
   if (T->HasFirmware) {
-    if ((FirstDataLba <= BOOT0_SECTOR) || (FirstDataLba > DivU64x32 (RawSize, W->BlockSize))) {
+    if ((FirstDataLba <= BOOT0_SECTOR_B) || (FirstDataLba > DivU64x32 (RawSize, W->BlockSize))) {
       CtxU64 (&Ctx, "first_data_lba", FirstDataLba);
       LogEvent ("TARGET_PROBE", "FIRMWARE_AREA", EFI_UNSUPPORTED, &Ctx);
       TargetEnd (W);

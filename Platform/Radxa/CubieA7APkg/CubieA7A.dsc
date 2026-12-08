@@ -33,7 +33,7 @@
   #
   # Network (OS installer milestones 1-2): IPv4 + DHCP + DNS + TCP + HTTP over GMAC0. No TLS/IPv6/PXE/HTTP Boot yet.
   #
-  DEFINE NETWORK_SNP_ENABLE             = FALSE   # DwcEqosSnpDxe produces SNP itself
+  DEFINE NETWORK_SNP_ENABLE             = TRUE    # GMAC0: DwcEqosSnpDxe produces SNP itself; SnpDxe serves USB adapters (NetworkCommon UNDI)
   DEFINE NETWORK_VLAN_ENABLE            = FALSE
   DEFINE NETWORK_IP6_ENABLE             = FALSE
   DEFINE NETWORK_TLS_ENABLE             = FALSE
@@ -448,7 +448,7 @@
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf   # USB 1.1 companions (keyboards on USB2-only ports)
-  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe/UsbBusDxe.inf   # upstream + CDC configuration choice (README.md)
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.inf
@@ -505,6 +505,13 @@
   #
   Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+  #
+  # USB network adapters (CDC ECM / NCM / RNDIS -> SNP), alongside GMAC0.
+  #
+  MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcEcm/UsbCdcEcm.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
   SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf    # Hash2 (SHA-256) - TcpDxe depex, RFC 6528 ISNs
 !include NetworkPkg/NetworkComponents.dsc.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE

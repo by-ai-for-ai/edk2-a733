@@ -131,7 +131,7 @@
   INF  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   INF  Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   INF  Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf
-  INF  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe/UsbBusDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.inf
@@ -152,6 +152,10 @@
   # Network: GMAC0 glue + Synopsys EQoS SNP + NetworkPkg stack (IPv4, DHCP, DNS, TCP, HTTP)
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   INF  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcEcm/UsbCdcEcm.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
   INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 !include NetworkPkg/Network.fdf.inc
 !if $(A733_INSTALLER) == TRUE
