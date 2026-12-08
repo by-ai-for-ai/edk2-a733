@@ -170,6 +170,10 @@ def main():
     names = [n for n, _, _ in items]
     assert names == ['u-boot', 'monitor', 'scp'], names
     fd = open(sys.argv[2], 'rb').read()
+    # An FD whose entry branch (offset 4) is still the FDF's "b ." placeholder spins forever after the stub's "A":
+    # run patch-entry.py on it first.
+    if struct.unpack_from('<I', fd, 4)[0] == 0x14000000:
+        sys.exit('REFUSED: %s still has the entry placeholder "b ." at offset 4 - run tools/spi-release/patch-entry.py' % sys.argv[2])
     edk2_item = build_edk2_item(fd, items[0][2], stub_bin)
     pkg = build_package(header, [(items[0][0], items[0][1], edk2_item), items[1], items[2]])
     # Gate B: parse back and re-verify every checksum
