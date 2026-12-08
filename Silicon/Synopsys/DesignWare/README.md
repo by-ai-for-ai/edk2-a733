@@ -13,10 +13,10 @@ the same as edk2-a733. `DesignWarePkg.dec` is trimmed to the one protocol we use
 - `Eqos.h` `EQOS_RX_DESC_COUNT` 2 -> 256 (one slot is always withheld, since the tail pointer is set to the
   descriptor just re-armed).
 - `EqosUtil.c`: DMA channel 0 TX/RX burst length set explicitly (PBL 8, x8 = 64 beats), and the RX queue's
-  hardware flow control enabled (EHFC with RFA/RFD thresholds) so the MAC sends PAUSE before the RX FIFO
-  overflows. Both match what Linux programs on the A733.
-- Together with a 256 KiB `PcdHttpTransferBufferSize` in the board DSC these took a 100 MB HTTP download on the
-  Cubie A7A from 6.6 % TCP retransmissions (and an occasional 20 s stall) to zero. See
+  hardware flow control enabled (EHFC with RFA/RFD thresholds). Both match what Linux programs on the A733; their
+  effect was not isolated (with them alone the RX FIFO still overflowed 733 times in a 100 MB download).
+- The fix that removed the losses is the 256 KiB `PcdHttpTransferBufferSize` in the board DSC (the default 2 MiB
+  TCP window overran the RX ring): 6.6 % TCP retransmissions (and an occasional 20 s stall) went to zero. See
   `research/boards/radxa-cubie-a7a/a7a-http-2026-12-08.txt`.
 
 The A733 board glue (clocks, pins, PHY reset, MAC address) is ours: `Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/`.

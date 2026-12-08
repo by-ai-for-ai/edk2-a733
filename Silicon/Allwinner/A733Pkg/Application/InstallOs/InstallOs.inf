@@ -1,0 +1,60 @@
+## @file
+#  InstallOs - "Install an OS" from the firmware: network bring-up, signed manifest (RSA-PSS),
+#  OS list for this board, structured install log. Milestone 3 of docs/ports/OS-INSTALLER-PLAN.md.
+#  In the FV only with -D A733_INSTALLER=TRUE; the dev key only with -D A733_INSTALLER_DEV_KEY=TRUE.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = InstallOs
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000010
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.3
+  ENTRY_POINT    = InstallOsMain
+
+[Sources]
+  InstallOs.c
+  InstallOs.h
+  InstallOsLog.c
+  InstallOsNet.c
+  InstallOsVerify.c
+  InstallOsKeyDev.h
+  ByaiJson.c
+  ByaiJson.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  NetworkPkg/NetworkPkg.dec
+  CryptoPkg/CryptoPkg.dec
+  ShellPkg/ShellPkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  HttpLib
+  MemoryAllocationLib
+  PcdLib
+  PrintLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiHttpServiceBindingProtocolGuid    ## CONSUMES
+  gEfiHttpProtocolGuid                  ## CONSUMES
+  gEfiIp4Config2ProtocolGuid            ## CONSUMES
+  gEfiSimpleNetworkProtocolGuid         ## CONSUMES
+  gEfiShellParametersProtocolGuid       ## SOMETIMES_CONSUMES
+  gEfiRngProtocolGuid                   ## SOMETIMES_CONSUMES
+
+[Pcd]
+  gA733TokenSpaceGuid.PcdInstallOsManifestUrl          ## CONSUMES
+  gA733TokenSpaceGuid.PcdInstallOsBoardId              ## CONSUMES
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString  ## CONSUMES

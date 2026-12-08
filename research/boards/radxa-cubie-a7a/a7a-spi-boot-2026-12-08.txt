@@ -4,7 +4,7 @@
 [1054]HELLO! BOOT0 is starting!
 [1057]BOOT0 commit : {9f6fab4f-dirty}
 [1108]spinor id is: ef 60 17, read cmd: 03
-[1113]boot param - magic error ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ
+[1113]boot param - magic error 
 [7050]boot param check error 
 [7053]spinor id is: ef 60 17, read cmd: 03
 SunxiCeTrng: CE v0x00300201 TRNG ready (Raw, SHA-256 conditioned): Success

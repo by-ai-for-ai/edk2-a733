@@ -54,6 +54,19 @@
   DEFINE A733_TEST_TIMER_RNG = FALSE
 !endif
 
+  #
+  # OS installer (InstallOs, docs/ports/OS-INSTALLER-PLAN.md). Work in progress, so OFF by default:
+  #   -D A733_INSTALLER=TRUE          puts InstallOs in the FV and on the boot menu ("Install an OS (network)")
+  #   -D A733_INSTALLER_DEV_KEY=TRUE  also trusts the DEVELOPMENT manifest key and points at the LAN dev server.
+  #                                   NEVER for released firmware.
+  #
+!ifndef A733_INSTALLER
+  DEFINE A733_INSTALLER = FALSE
+!endif
+!ifndef A733_INSTALLER_DEV_KEY
+  DEFINE A733_INSTALLER_DEV_KEY = FALSE
+!endif
+
 ################################################################################
 [BuildOptions]
   GCC:*_*_AARCH64_CC_FLAGS  = -march=armv8.2-a
@@ -188,7 +201,7 @@
   # Splits the FD so the NV shadow window is EfiRuntimeServicesData (see the lib).
   MemoryInitPeiLib|Platform/OrangePi/OrangePi4ProPkg/Library/OrangePiMemoryInitPeiLib/OrangePiMemoryInitPeiLib.inf
 
-[LibraryClasses.common.UEFI_DRIVER]
+[LibraryClasses.common.UEFI_DRIVER, LibraryClasses.common.UEFI_APPLICATION]
   # UEFI drivers that need randomness (OpenSSL via BaseCryptLib, later TlsDxe) take it from EFI_RNG_PROTOCOL = the CE TRNG.
   RngLib|MdePkg/Library/DxeRngLib/DxeRngLib.inf
 
@@ -212,6 +225,10 @@
   # ~7 % retransmissions and 0.7 MB/s. 256 KiB (~181 frames) always fits the ring.
   #
   gEfiNetworkPkgTokenSpaceGuid.PcdHttpTransferBufferSize|0x40000
+  gA733TokenSpaceGuid.PcdInstallOsBoardId|"cubie-a7a"
+!if $(A733_INSTALLER_DEV_KEY) == TRUE
+  gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://192.168.0.160:8088/manifest.json"   # LAN dev server
+!endif
 !if $(A733_TEST_TIMER_RNG) == TRUE
   gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
 !endif
@@ -336,6 +353,16 @@
   Platform/Radxa/CubieA7APkg/Application/EthProbe/EthProbe.inf    # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/HttpProbe/HttpProbe.inf      # dev harness: HTTP fetch + SHA-256 into memory, not in the FD
+!if $(A733_INSTALLER) == TRUE
+!if $(A733_INSTALLER_DEV_KEY) == TRUE
+  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf {
+    <BuildOptions>
+      *_*_*_CC_FLAGS = -DINSTALLOS_DEV_KEY
+  }
+!else
+  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
+!endif
+!endif
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.

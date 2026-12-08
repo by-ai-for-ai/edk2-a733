@@ -154,6 +154,9 @@
   INF  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
   INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 !include NetworkPkg/Network.fdf.inc
+!if $(A733_INSTALLER) == TRUE
+  INF  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
+!endif
 !if $(A733_TEST_TIMER_RNG) == FALSE
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf
 !else

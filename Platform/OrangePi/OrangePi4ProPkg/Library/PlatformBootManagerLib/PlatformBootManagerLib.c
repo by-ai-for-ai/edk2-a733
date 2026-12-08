@@ -852,6 +852,16 @@ PlatformBootManagerAfterConsole (
     // remaining options (Shell / boot menu).
     RegisterFvBootOption (&BootDebianGuid, L"Debian (native EDK2 hand-off)", LOAD_OPTION_ACTIVE, 0);
     RegisterFvBootOption (&ShellGuid, L"UEFI Shell", LOAD_OPTION_ACTIVE, (UINTN)-1);
+    //
+    // OS installer (Silicon/Allwinner/A733Pkg/Application/InstallOs, FILE_GUID below). Only builds with
+    // -D A733_INSTALLER=TRUE carry it; elsewhere RegisterFvBootOption finds no file and adds nothing.
+    // CATEGORY_APP: shown in the boot menu, never started by BDS when it falls through the boot order.
+    //
+    {
+      EFI_GUID  InstallOsGuid = { 0xa733e7e0, 0x6d2b, 0x4f5c, { 0x9a, 0x41, 0x0c, 0x0d, 0x00, 0x00, 0x00, 0x10 } };
+
+      RegisterFvBootOption (&InstallOsGuid, L"Install an OS (network)", LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP, (UINTN)-1);
+    }
   }
 
   //
