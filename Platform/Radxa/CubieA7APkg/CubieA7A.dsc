@@ -128,6 +128,13 @@
   UefiHiiServicesLib|MdeModulePkg/Library/UefiHiiServicesLib/UefiHiiServicesLib.inf
   PerformanceLib|MdePkg/Library/BasePerformanceLibNull/BasePerformanceLibNull.inf
   RngLib|MdePkg/Library/BaseRngLib/BaseRngLib.inf
+
+  #
+  # CryptoPkg (OpenSSL, crypto-only build): SHA-256 for TcpDxe's Hash2 dependency now, RSA-PSS manifest checks later.
+  #
+  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
+  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
+  BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
   TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
   CpuExceptionHandlerLib|ArmPkg/Library/ArmExceptionLib/ArmExceptionLib.inf
   ArmLib|MdePkg/Library/ArmLib/ArmBaseLib.inf
@@ -181,6 +188,10 @@
   # Splits the FD so the NV shadow window is EfiRuntimeServicesData (see the lib).
   MemoryInitPeiLib|Platform/OrangePi/OrangePi4ProPkg/Library/OrangePiMemoryInitPeiLib/OrangePiMemoryInitPeiLib.inf
 
+[LibraryClasses.common.UEFI_DRIVER]
+  # UEFI drivers that need randomness (OpenSSL via BaseCryptLib, later TlsDxe) take it from EFI_RNG_PROTOCOL = the CE TRNG.
+  RngLib|MdePkg/Library/DxeRngLib/DxeRngLib.inf
+
 [LibraryClasses.common.DXE_CORE]
   HobLib|MdePkg/Library/DxeCoreHobLib/DxeCoreHobLib.inf
   MemoryAllocationLib|MdeModulePkg/Library/DxeCoreMemoryAllocationLib/DxeCoreMemoryAllocationLib.inf
@@ -195,6 +206,12 @@
 ################################################################################
 [PcdsFixedAtBuild.common]
 !include NetworkPkg/NetworkFixedPcds.dsc.inc
+  #
+  # HTTP/TCP receive window. The default 2 MiB (x64 window scaling) lets a LAN server put ~1400 frames in flight;
+  # the firmware stack digests ~3k frames/s, so they overran the 256-slot EQoS RX ring -> RX FIFO overflow ->
+  # ~7 % retransmissions and 0.7 MB/s. 256 KiB (~181 frames) always fits the ring.
+  #
+  gEfiNetworkPkgTokenSpaceGuid.PcdHttpTransferBufferSize|0x40000
 !if $(A733_TEST_TIMER_RNG) == TRUE
   gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
 !endif
@@ -318,6 +335,7 @@
 [Components.AARCH64]
   Platform/Radxa/CubieA7APkg/Application/EthProbe/EthProbe.inf    # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
+  Platform/Radxa/CubieA7APkg/Application/HttpProbe/HttpProbe.inf      # dev harness: HTTP fetch + SHA-256 into memory, not in the FD
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.
@@ -450,6 +468,7 @@
   #
   Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf    # Hash2 (SHA-256) - TcpDxe depex, RFC 6528 ISNs
 !include NetworkPkg/NetworkComponents.dsc.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE
   Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG

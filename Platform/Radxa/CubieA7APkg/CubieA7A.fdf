@@ -152,6 +152,7 @@
   # Network: GMAC0 glue + Synopsys EQoS SNP + NetworkPkg stack (IPv4, DHCP, DNS, TCP, HTTP)
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   INF  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+  INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 !include NetworkPkg/Network.fdf.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf

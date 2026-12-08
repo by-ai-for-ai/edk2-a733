@@ -1,0 +1,41 @@
+## @file
+#  HttpProbe - download over the firmware HTTP stack into memory, SHA-256 while streaming.
+#  The OS installer's fetch core (milestone 2). Dev harness only, not part of the firmware volume.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = HttpProbe
+  FILE_GUID      = 6f0d3c1a-4b2e-4a7f-9d61-a7330d000004
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = HttpProbeMain
+
+[Sources]
+  HttpProbe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  NetworkPkg/NetworkPkg.dec
+  CryptoPkg/CryptoPkg.dec
+  ShellPkg/ShellPkg.dec
+
+[LibraryClasses]
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  HttpLib
+  MemoryAllocationLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiHttpServiceBindingProtocolGuid    ## CONSUMES
+  gEfiHttpProtocolGuid                  ## CONSUMES
+  gEfiShellParametersProtocolGuid       ## CONSUMES

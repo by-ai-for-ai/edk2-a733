@@ -33,7 +33,7 @@
 // and seems to lead to more TCP segments getting dropped.
 //
 #define EQOS_TX_DESC_COUNT  32
-#define EQOS_RX_DESC_COUNT  2
+#define EQOS_RX_DESC_COUNT  256   // edk2-a733: upstream 2; 2 dropped ~6.6% of a LAN TCP stream at 1 Gb/s
 
 #define EQOS_DESC_ALIGN  sizeof (struct EQOS_DMA_DESCRIPTOR)
 

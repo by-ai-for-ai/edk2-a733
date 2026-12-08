@@ -42,6 +42,10 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (t
    TRNG, Raw) provides it with `PcdEnforceSecureRngAlgorithms` = TRUE; it also seeds Linux (KASLR, `efi: RNG=`). Facts:
    `research/a733-ce-trng-facts.md`; evidence: `research/boards/radxa-cubie-a7a/a7a-ce-trng-2026-12-07.txt`.
 2. **HTTP**: Dns/Tcp/HttpDxe/HttpUtilities. Test: shell `http` pulls 100 MB from a LAN server, SHA-256 matches, MB/s noted.
+   **Done 2026-12-08** (A7A): `HttpProbe.efi` streams 100 MiB into memory and hashes it: 18.5 s, 5.65 MB/s, SHA-256
+   matches, zero TCP retransmissions. Needed Hash2DxeCrypto (TcpDxe depex), EQoS RX ring/flow-control/PBL fixes and a
+   256 KiB HTTP window; the shell `http` command can't be used because the SD driver is still read-only (milestone 6).
+   Evidence: `research/boards/radxa-cubie-a7a/a7a-http-2026-12-08.txt`.
 3. **Manifest + install log**: InstallOs app skeleton from the boot menu; signed manifest verified; tampered one refused.
 4. **xz block decoder**: host unit test, then firmware. Test: block hashes match.
 5. **Install to a USB stick** on the A7A. Test: the stick boots Ubuntu.

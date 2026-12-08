@@ -1,0 +1,28 @@
+# Cubie A7A firmware HTTP download (OS installer milestone 2), 2026-12-08
+# Test: UEFI Shell -> ifconfig -s eth0 dhcp -> HttpProbe.efi (HttpDxe GET into memory, SHA-256 while streaming)
+# Server: python3 http.server on a LAN PC (1 GbE), 100 MiB random file, sha256 7c40acd8...0aabe
+
+## Prerequisite
+TcpDxe has a depex on gEfiHash2ServiceBindingProtocolGuid (RFC 6528 ISNs) and never dispatched until
+SecurityPkg/Hash2DxeCrypto (CryptoPkg BaseCryptLib + OpenSSL 3.5.1, crypto-only) was added. FVMAIN_COMPACT
+grew ~4.5 KB (LTO keeps only the SHA code).
+
+## Results (same board, same file, same server)
+| firmware | time | MB/s | TCP retransmissions (server side) | MTL RX FIFO overflow |
+|---|---|---|---|---|
+| EQoS RX ring 2 (upstream), window 2 MiB | 20.8 s; another run stalled at 55.8 MB | 5.05 | 6.6 % | (MMC counters frozen by driver) |
+| RX ring 256, window 2 MiB | 145 s / 181 s | 0.72 / 0.57 | 7.9 % | 801 |
+| + RX queue flow control (EHFC, RFA 4, RFD 7) + DMA PBL 8 | 154 s | 0.68 | 6.5 % | 733 |
+| + PcdHttpTransferBufferSize 256 KiB | 18.5 s, 18.6 s | 5.65, 5.63 | 0 (5 dup ACKs) | 0 |
+All runs: received 104857600/104857600 bytes, SHA-256 matches.
+
+## Diagnosis
+- MAC counters after a lossy run: rx frames 75893, CRC/alignment/runt/length errors 0, DMA missed frames 0,
+  MTL RXQ0 overflow 801 -> PHY link clean; frames lost in the 8 KiB RX FIFO (HW feature: RX 8 KiB, TX 4 KiB).
+- Linux on the same board pulls the same file at 115.6 MB/s with zero errors; its MTL RXQ0 = 0x01F1C4E0
+  (EHFC, RFA 4, RFD 7), DMA CH0 RX/TX PBL 8 with PBLx8. Firmware had 0x01F00038 (no flow control), PBL unset.
+- Root cause: HttpDxe sizes the TCP buffers from PcdHttpTransferBufferSize (default 2 MiB, window scale x64):
+  board advertised ~2 MiB, the server put ~1400 frames in flight, the firmware stack digests ~3.8k frames/s
+  (one Response call per frame), so the RX ring ran dry, DMA stalled, FIFO overflowed, EDK2 TCP (no SACK)
+  retransmission storms followed. A 256 KiB window (~181 frames) always fits the 255 usable ring slots.
+- Remaining limit is CPU in the stack (~70k HttpDxe Response calls per 100 MB): 1.5 GB image ~ 4.5 min.

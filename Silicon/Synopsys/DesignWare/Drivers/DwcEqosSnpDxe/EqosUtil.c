@@ -171,10 +171,14 @@ EqosInitialize (
   MmioWrite32 (Eqos->Base + GMAC_DMA_CHAN0_CONTROL, Value);
   Value  = MmioRead32 (Eqos->Base + GMAC_DMA_CHAN0_TX_CONTROL);
   Value |= GMAC_DMA_CHAN0_TX_CONTROL_OSP;
+  Value &= ~GMAC_DMA_CHAN0_TX_CONTROL_TXPBL_MASK;     // edk2-a733: explicit burst length,
+  Value |= 8U << GMAC_DMA_CHAN0_TX_CONTROL_TXPBL_SHIFT; // 8 x PBLx8 = 64 beats (as Linux on A733)
   MmioWrite32 (Eqos->Base + GMAC_DMA_CHAN0_TX_CONTROL, Value);
   Value  = MmioRead32 (Eqos->Base + GMAC_DMA_CHAN0_RX_CONTROL);
   Value &= ~GMAC_DMA_CHAN0_RX_CONTROL_RBSZ_MASK;
   Value |= (EQOS_RX_BUFFER_SIZE << GMAC_DMA_CHAN0_RX_CONTROL_RBSZ_SHIFT);
+  Value &= ~GMAC_DMA_CHAN0_RX_CONTROL_RXPBL_MASK;     // edk2-a733: see TX above
+  Value |= 8U << GMAC_DMA_CHAN0_RX_CONTROL_RXPBL_SHIFT;
   MmioWrite32 (Eqos->Base + GMAC_DMA_CHAN0_RX_CONTROL, Value);
 
   //
@@ -222,6 +226,24 @@ EqosInitialize (
   Value  = MmioRead32 (Eqos->Base + GMAC_MTL_RXQ0_OPERATION_MODE);
   Value &= ~GMAC_MTL_RXQ0_OPERATION_MODE_RQS;
   Value |= SHIFTIN (Rqs, GMAC_MTL_RXQ0_OPERATION_MODE_RQS);
+  //
+  // edk2-a733: let the RX queue trigger PAUSE frames (MAC TX flow control is enabled
+  // below). Without this the 8 KiB RX FIFO on the A733 overflowed in line-rate bursts
+  // (MTL RXQ0 overflow counter 801 per 100 MB, ~7% TCP retransmissions). Thresholds:
+  // activate at full - 3 KiB (RFA 4), deactivate at full - 4.5 KiB (RFD 7); for a
+  // 4 KiB FIFO full - 1.5 KiB / full - 2.5 KiB. Same values Linux uses on this SoC.
+  //
+  if ((UINT32)(Rqs + 1) * 256 >= SIZE_4KB) {
+    Value &= ~(GMAC_MTL_RXQ0_OPERATION_MODE_RFA | GMAC_MTL_RXQ0_OPERATION_MODE_RFD);
+    if ((UINT32)(Rqs + 1) * 256 == SIZE_4KB) {
+      Value |= SHIFTIN (1, GMAC_MTL_RXQ0_OPERATION_MODE_RFA) | SHIFTIN (3, GMAC_MTL_RXQ0_OPERATION_MODE_RFD);
+    } else {
+      Value |= SHIFTIN (4, GMAC_MTL_RXQ0_OPERATION_MODE_RFA) | SHIFTIN (7, GMAC_MTL_RXQ0_OPERATION_MODE_RFD);
+    }
+
+    Value |= GMAC_MTL_RXQ0_OPERATION_MODE_EHFC;
+  }
+
   MmioWrite32 (Eqos->Base + GMAC_MTL_RXQ0_OPERATION_MODE, Value);
 
   //
