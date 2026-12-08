@@ -38,6 +38,9 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (t
 ## Milestones (each tested on hardware)
 1. **A7A Ethernet**: import DwcEqosSnpDxe + A733 glue + Snp/Mnp/Arp/Ip4/Udp4/Dhcp4. Test: shell `ifconfig -s eth0 dhcp`,
    `ping` the gateway. Glue facts from a live-register diff (Linux vs firmware), register facts only.
+   **Done 2026-12-07**: DHCP + ping on the A7A. The stack also needs `EFI_RNG_PROTOCOL`: `SunxiCeTrngDxe` (A733 crypto-engine
+   TRNG, Raw) provides it with `PcdEnforceSecureRngAlgorithms` = TRUE; it also seeds Linux (KASLR, `efi: RNG=`). Facts:
+   `research/a733-ce-trng-facts.md`; evidence: `research/boards/radxa-cubie-a7a/a7a-ce-trng-2026-12-07.txt`.
 2. **HTTP**: Dns/Tcp/HttpDxe/HttpUtilities. Test: shell `http` pulls 100 MB from a LAN server, SHA-256 matches, MB/s noted.
 3. **Manifest + install log**: InstallOs app skeleton from the boot menu; signed manifest verified; tampered one refused.
 4. **xz block decoder**: host unit test, then firmware. Test: block hashes match.

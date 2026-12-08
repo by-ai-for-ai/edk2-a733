@@ -46,9 +46,9 @@
 !include NetworkPkg/NetworkDefines.dsc.inc
 
   #
-  # TEST ONLY: the network stack needs EFI_RNG_PROTOCOL (DxeNetLib depex). Until the A733 crypto-engine TRNG driver
-  # exists, -D A733_TEST_TIMER_RNG=TRUE adds A733TestRngDxe (timer jitter, UnSafe). NOT for released firmware: the RNG
-  # also seeds Linux (EFI stub) and would back TCP/DHCP/TLS randomness. Without it the network drivers don't load.
+  # RNG: the network stack needs EFI_RNG_PROTOCOL (DxeNetLib depex) and the Linux EFI stub seeds its CRNG from it.
+  # Default: SunxiCeTrngDxe, the A733 crypto-engine TRNG (Raw), with PcdEnforceSecureRngAlgorithms left TRUE.
+  # -D A733_TEST_TIMER_RNG=TRUE swaps in A733TestRngDxe (timer jitter, UnSafe) for bring-up only. NOT for release.
   #
 !ifndef A733_TEST_TIMER_RNG
   DEFINE A733_TEST_TIMER_RNG = FALSE
@@ -317,6 +317,7 @@
 ################################################################################
 [Components.AARCH64]
   Platform/Radxa/CubieA7APkg/Application/EthProbe/EthProbe.inf    # dev harness, not in the FD
+  Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.
@@ -450,7 +451,9 @@
   Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
 !include NetworkPkg/NetworkComponents.dsc.inc
-!if $(A733_TEST_TIMER_RNG) == TRUE
+!if $(A733_TEST_TIMER_RNG) == FALSE
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
+!else
   Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf {
     <LibraryClasses>
       RngLib|MdeModulePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf

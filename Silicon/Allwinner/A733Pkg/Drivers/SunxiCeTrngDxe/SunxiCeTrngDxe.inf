@@ -1,0 +1,40 @@
+## @file
+#  SunxiCeTrngDxe - EFI_RNG_PROTOCOL (Raw) from the Allwinner A733 Crypto Engine TRNG.
+#  Written from research/a733-ce-trng-facts.md.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = SunxiCeTrngDxe
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000004
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = SunxiCeTrngDxeInitialize
+
+[Sources]
+  SunxiCeTrngDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiRngProtocolGuid    ## PRODUCES
+
+[Guids]
+  gEfiRngAlgorithmRaw    ## PRODUCES
+
+[Depex]
+  TRUE

@@ -153,7 +153,9 @@
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
   INF  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
 !include NetworkPkg/Network.fdf.inc
-!if $(A733_TEST_TIMER_RNG) == TRUE
+!if $(A733_TEST_TIMER_RNG) == FALSE
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf
+!else
   INF  Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf
 !endif
 

@@ -1,0 +1,31 @@
+# A733 CE TRNG bring-up on Radxa Cubie A7A, 2026-12-07
+# 1) CeTrngProbe (UEFI Shell app, dev harness) - first run
+CeTrngProbe: VER 0x00300201 LPC 0x00000000 CLK 0x81000000 BGR 0x00030003 MBUS 0x00000805
+CeTrngProbe: task @0xFFFB9000 buf @0xFFFBA000
+CeTrngProbe: after enable LPC 0x00000002 BGR 0x00030003
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw1 Success (irq-enable needed: 0)
+CeTrngProbe: draw1 391E7A9FA9EB5E1E2032373069BEC6566646F0BAD31FD1C91E993579B7773AD6C3DCAE9E226D34AB7FCC0CF4225C2CF7BF5F442D05D6C3462DA4B7094B119F95
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw2 Success
+CeTrngProbe: draw2 5C4C79200FEA36B1E76169626F31B426E4AEF66A4576ABD71308BA07567593C7F99C4D06044AF479AD775C813337ECFDA45550A942A07B7D9AFE5A333C7F96A7
+CeTrngProbe: draw1 vs draw2: differ (good)
+CeTrngProbe: 16384 bytes in 48390 us | ones 65690 of 131072 (ideal 65536, +-~1000 ok) | chi2 251.53 (255 df, ~200-310 ok) | repeated 32-byte blocks 0
+CeTrngProbe: bulk-head DDD5FBBBC8FAF0A07A673E3FA74A49B562ED4E46E31FEDD125183D468C3E1DB3
+CeTrngProbe: finished (Success)
+
+# 2) Firmware with SunxiCeTrngDxe (PcdEnforceSecureRngAlgorithms = TRUE, no test RNG): boot + UEFI Shell DHCP/ping
+SunxiCeTrng: CE v0x00300201 TRNG ready (Raw, SHA-256 conditioned): Success
+ipv4 address : 192.168.0.206
+Ping 192.168.0.160 16 data bytes.
+16 bytes from 192.168.0.160 : icmp_seq=1 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=2 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=3 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=4 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=5 ttl=0 time=0~9ms
+16 bytes from 192.168.0.160 : icmp_seq=6 ttl=0 time=0~9ms
+
+# 3) Linux after hand-off (dmesg)
+KASLR enabled
+efi: SMBIOS=... RNG=0x138c3a018 MEMRESERVE=...
+random: crng init done   (at 0.000000)
