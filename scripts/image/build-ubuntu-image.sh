@@ -127,9 +127,11 @@ Pin-Priority: -1
 EOF
 
 echo "== 3. desktop: $FLAVOR"
-# Private (slave) mounts: plain binds of the host's shared /dev made every mount under one chroot propagate to the
-# host and to any other build's chroot (two builds at once left /dev/pts busy and failed the umount below).
-for d in dev proc sys run; do mount --rbind /$d $R/$d; mount --make-rslave $R/$d; done
+# Plain (non-recursive) binds, each made a slave right away, parent before child: binds of the host's shared /dev
+# otherwise propagate every mount under one chroot to the host and to other builds' chroots (two builds at once left
+# /dev/pts busy), and recursive binds would drag in the host's submounts (/run/user/<uid> FUSE, binfmt_misc) that
+# then do not unmount.
+for d in dev dev/pts proc sys run; do mount --bind /$d $R/$d; mount --make-slave $R/$d; done
 trap 'umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true' EXIT
 chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
