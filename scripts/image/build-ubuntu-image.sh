@@ -16,7 +16,8 @@
 # Output: $OUT/ubuntu-26.04-a733-edk2-<flavor>.img(.xz)
 #   MBR, label-id 0xa7330004. Sectors 1-65535 stay empty: boards whose firmware lives on the SD card
 #   (Zero 3W, Cubie A7A) get boot0 + boot package there from tools/sdcard-maker/a733-make-card.
-#   p1 ESP (FAT32, 512 MB) at sector 65536: \EFI\BOOT\BOOTAA64.EFI (GRUB) + grub.cfg, vmlinuz-618, \dtb\*.dtb
+#   p1 ESP (FAT32, 1 GB) at sector 65536: \EFI\BOOT\BOOTAA64.EFI (GRUB) + grub.cfg, vmlinuz-618, \dtb\*.dtb;
+#      room for the firmware's AI assistant model (\EFI\byai\byai.gguf, up to ~0.6B params at 8 bit) and install logs
 #   p2 root (ext4), PARTUUID a7330004-02, grown to fill the disk on first boot.
 #
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -28,6 +29,7 @@ ROOT_PARTUUID=$DISK_ID-02          # Linux 6.18 boots without an initrd: root=PA
 ROOT_UUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0001
 ESP_ID=A7330001
 ESP_START=65536                    # sectors; a733-make-card refuses images whose first partition starts earlier
+ESP_MB=1024                        # the ESP cannot grow after install (root follows it), so size it for the AI model now
 SUITE=resolute
 MIRROR=http://ports.ubuntu.com/ubuntu-ports
 ART=${ART:-/mnt/hdd-raid/r4-artifacts}
@@ -125,7 +127,9 @@ Pin-Priority: -1
 EOF
 
 echo "== 3. desktop: $FLAVOR"
-for d in dev dev/pts proc sys run; do mount --bind /$d $R/$d; done
+# Private (slave) mounts: plain binds of the host's shared /dev made every mount under one chroot propagate to the
+# host and to any other build's chroot (two builds at once left /dev/pts busy and failed the umount below).
+for d in dev proc sys run; do mount --rbind /$d $R/$d; mount --make-rslave $R/$d; done
 trap 'umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true' EXIT
 chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
@@ -178,12 +182,12 @@ mkdir -p $R/boot/efi
 echo "== 4. disk image (MBR, ESP at sector $ESP_START)"
 ROOT_MB=$(( $(du -sm $R | cut -f1) * 13 / 10 + 512 ))
 IMG=$OUT/ubuntu-26.04-a733-edk2-$FLAVOR.img
-rm -f $IMG; truncate -s $(( ESP_START / 2048 + 512 + ROOT_MB ))M $IMG
+rm -f $IMG; truncate -s $(( ESP_START / 2048 + ESP_MB + ROOT_MB ))M $IMG
 sfdisk -q $IMG <<EOF
 label: dos
 label-id: 0x$DISK_ID
-start=$ESP_START, size=1048576, type=ef
-start=$(( ESP_START + 1048576 )), type=83
+start=$ESP_START, size=$(( ESP_MB * 2048 )), type=ef
+start=$(( ESP_START + ESP_MB * 2048 )), type=83
 EOF
 LOOP=$(losetup -Pf --show $IMG)
 mkfs.vfat -F32 -n UBUNTU-EFI -i $ESP_ID ${LOOP}p1 >/dev/null
