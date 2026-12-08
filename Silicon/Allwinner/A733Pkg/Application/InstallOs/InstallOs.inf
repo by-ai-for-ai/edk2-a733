@@ -1,6 +1,7 @@
 ## @file
 #  InstallOs - "Install an OS" from the firmware: network bring-up, signed manifest (RSA-PSS),
-#  OS list for this board, structured install log. Milestone 3 of docs/ports/OS-INSTALLER-PLAN.md.
+#  OS list for this board, per-block fetch/verify/decode/write, read-back check, partition table
+#  committed last, structured install log. docs/ports/OS-INSTALLER-PLAN.md.
 #  In the FV only with -D A733_INSTALLER=TRUE; the dev key only with -D A733_INSTALLER_DEV_KEY=TRUE.
 #
 #  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
@@ -12,7 +13,7 @@
   BASE_NAME      = InstallOs
   FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000010
   MODULE_TYPE    = UEFI_APPLICATION
-  VERSION_STRING = 0.3
+  VERSION_STRING = 0.5
   ENTRY_POINT    = InstallOsMain
 
 [Sources]
@@ -22,6 +23,7 @@
   InstallOsNet.c
   InstallOsVerify.c
   InstallOsImage.c
+  InstallOsTarget.c
   InstallOsKeyDev.h
   ByaiJson.c
   ByaiJson.h
@@ -38,14 +40,17 @@
   BaseCryptLib
   BaseLib
   BaseMemoryLib
+  DevicePathLib
   HttpLib
   MemoryAllocationLib
   PcdLib
   PrintLib
+  SerialPortLib
   TimerLib
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
+  UefiRuntimeServicesTableLib
   XzDecodeLib
 
 [Protocols]
@@ -55,6 +60,14 @@
   gEfiSimpleNetworkProtocolGuid         ## CONSUMES
   gEfiShellParametersProtocolGuid       ## SOMETIMES_CONSUMES
   gEfiRngProtocolGuid                   ## SOMETIMES_CONSUMES
+  gEfiBlockIoProtocolGuid               ## CONSUMES
+  gEfiDevicePathProtocolGuid            ## CONSUMES
+  gEfiLoadedImageProtocolGuid           ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid      ## SOMETIMES_CONSUMES
+  gEfiUsbIoProtocolGuid                 ## SOMETIMES_CONSUMES
+
+[Guids]
+  gEfiFileInfoGuid                      ## SOMETIMES_CONSUMES
 
 [Pcd]
   gA733TokenSpaceGuid.PcdInstallOsManifestUrl          ## CONSUMES

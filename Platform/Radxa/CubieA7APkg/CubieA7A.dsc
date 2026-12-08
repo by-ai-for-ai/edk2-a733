@@ -355,13 +355,22 @@
   Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/HttpProbe/HttpProbe.inf      # dev harness: HTTP fetch + SHA-256 into memory, not in the FD
 !if $(A733_INSTALLER) == TRUE
+  #
+  # InstallOs hashes every byte it writes and reads back (several GB): OpensslLibAccel brings OpenSSL's ARMv8
+  # SHA-256 instructions, picked at run time from ID_AA64ISAR0_EL1 (CryptoPkg OpensslStub/AArch64Cap.c).
+  #
 !if $(A733_INSTALLER_DEV_KEY) == TRUE
   Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf {
+    <LibraryClasses>
+      OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibAccel.inf
     <BuildOptions>
       *_*_*_CC_FLAGS = -DINSTALLOS_DEV_KEY
   }
 !else
-  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
+  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf {
+    <LibraryClasses>
+      OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibAccel.inf
+  }
 !endif
 !endif
   #

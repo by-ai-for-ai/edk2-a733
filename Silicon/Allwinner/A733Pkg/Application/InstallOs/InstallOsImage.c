@@ -245,14 +245,63 @@ Bad:
   return EFI_COMPROMISED_DATA;
 }
 
+BOOLEAN
+ImageInfo (
+  IN  CONST CHAR8            *Js,
+  IN  CONST BYAI_JSON_TOKEN  *Tok,
+  IN  INTN                   Count,
+  IN  INTN                   Os,
+  OUT UINT64                 *RawSize,
+  OUT UINT64                 *FirstDataLba
+  )
+{
+  if (!GetU64 (Js, Tok, Count, Os, "raw_size", RawSize) || (*RawSize == 0) || ((*RawSize % 512) != 0)) {
+    return FALSE;
+  }
+
+  if (!GetU64 (Js, Tok, Count, Os, "first_data_lba", FirstDataLba) || (*FirstDataLba > DivU64x32 (*RawSize, 512))) {
+    *FirstDataLba = 0;
+  }
+
+  return TRUE;
+}
+
+STATIC
+VOID
+ProgressLine (
+  IN CONST CHAR16  *What,
+  IN UINTN         I,
+  IN UINTN         N,
+  IN UINT64        Done,
+  IN UINT64        Total,
+  IN UINT64        T0
+  )
+{
+  UINT64  Ms;
+  UINT64  Left;
+
+  Ms   = ElapsedMs () - T0;
+  Left = ((Done == 0) || (Ms == 0)) ? 0 : DivU64x64Remainder (MultU64x64 (Ms, Total - Done), Done, NULL) / 1000;
+  Print (
+    L"\r  %s  %3u%%   %lu of %lu MB   about %lu min %02lu s left   ",
+    What,
+    (UINT32)DivU64x64Remainder (MultU64x32 (Done, 100), Total, NULL),
+    DivU64x32 (Done, 1000000),
+    DivU64x32 (Total, 1000000),
+    DivU64x32 (Left, 60),
+    Left % 60
+    );
+  (VOID)I;
+  (VOID)N;
+}
+
 EFI_STATUS
 ImageInstall (
   IN CONST CHAR8            *Js,
   IN CONST BYAI_JSON_TOKEN  *Tok,
   IN INTN                   Count,
   IN INTN                   Os,
-  IN IMAGE_WRITE_FN         Write    OPTIONAL,
-  IN VOID                   *WriteContext
+  IN CONST IMAGE_SINK       *Sink    OPTIONAL
   )
 {
   EFI_STATUS     Status;
@@ -262,11 +311,13 @@ ImageInstall (
   UINT64         RawSize;
   UINT8          RawSha[SHA256_DIGEST_SIZE];
   UINT8          Digest[SHA256_DIGEST_SIZE];
+  UINT8          ZeroSha[SHA256_DIGEST_SIZE];
+  UINT32         ZeroShaSize;
   UINT32         MaxComp;
   UINT32         MaxRaw;
+  UINTN          RawPages;
   UINT8          *Comp;
   UINT8          *Raw;
-  VOID           *Whole;
   CHAR16         Url[INSTALLOS_URL_MAX];
   CHAR8          UrlA[INSTALLOS_URL_MAX];
   INTN           U;
@@ -275,17 +326,28 @@ ImageInstall (
   UINT64         T;
   UINT64         FetchMs;
   UINT64         DecodeMs;
+  UINT64         HashMs;
+  UINT64         WriteMs;
+  UINT64         BlockWriteMs;
+  UINT64         ReadMs;
   UINT64         Fetched;
   UINT64         Done;
   UINTN          Zeros;
   CONST CHAR8    *Err;
+  CONST CHAR8    *Step;
   INSTALLOS_CTX  Ctx;
 
-  Blocks = NULL;
-  Comp   = NULL;
-  Raw    = NULL;
-  Whole  = NULL;
-  Err    = NULL;
+  Blocks      = NULL;
+  Comp        = NULL;
+  Raw         = NULL;
+  RawPages    = 0;
+  Err         = NULL;
+  Step        = (Sink == NULL) ? "DRY_RUN" : "WRITE_BLOCK";
+  ZeroShaSize = 0;
+
+  if ((Sink != NULL) && ((Sink->Write == NULL) || (Sink->Read == NULL))) {
+    return EFI_INVALID_PARAMETER;
+  }
 
   U = ByaiJsonObjectGet (Js, Tok, Count, Os, "urls");
   if ((U < 0) || (Tok[U].Type != ByaiJsonArray) || (Tok[U].Size < 1) ||
@@ -300,7 +362,7 @@ ImageInstall (
   Status = LoadBlocks (Js, Tok, Count, Os, &Blocks, &N, &RawSize, RawSha, &MaxComp, &MaxRaw);
   CtxBegin (&Ctx);
   CtxStr (&Ctx, "url", UrlA);
-  CtxStr (&Ctx, "mode", (Write == NULL) ? "dry-run" : "write");
+  CtxStr (&Ctx, "mode", (Sink == NULL) ? "dry-run" : "write");
   if (EFI_ERROR (Status)) {
     LogEvent ("BLOCK_FETCH", "BAD_MANIFEST", Status, &Ctx);
     return Status;
@@ -311,27 +373,50 @@ ImageInstall (
   CtxU64 (&Ctx, "max_block_comp", MaxComp);
   CtxU64 (&Ctx, "max_block_raw", MaxRaw);
 
-  Comp  = AllocatePool (MaxComp);
-  Raw   = AllocatePool (MaxRaw);
-  Whole = AllocatePool (Sha256GetContextSize ());
-  if ((Comp == NULL) || (Raw == NULL) || (Whole == NULL) || !Sha256Init (Whole)) {
+  //
+  // The raw buffer is page aligned: block devices may require aligned transfer buffers (Media->IoAlign).
+  //
+  RawPages = EFI_SIZE_TO_PAGES (MaxRaw);
+  Comp     = AllocatePool (MaxComp);
+  Raw      = AllocatePages (RawPages);
+  if ((Comp == NULL) || (Raw == NULL)) {
     LogEvent ("BLOCK_FETCH", "NO_MEMORY", EFI_OUT_OF_RESOURCES, &Ctx);
     Status = EFI_OUT_OF_RESOURCES;
     goto Exit;
   }
 
-  LogEvent ("TARGET_SELECT", NULL, EFI_SUCCESS, &Ctx);
+  CtxStr (&Ctx, "msg", "begin");
+  LogEvent ("BLOCK_FETCH", NULL, EFI_SUCCESS, &Ctx);
 
   T0       = ElapsedMs ();
   FetchMs  = 0;
   DecodeMs = 0;
+  HashMs   = 0;
+  WriteMs  = 0;
   Fetched  = 0;
   Done     = 0;
   Zeros    = 0;
   for (I = 0; I < N; I++) {
     if (Blocks[I].Zero) {
+      //
+      // Generated here, never fetched. The manifest's digest must still be the digest of that many zero bytes
+      // (computed once per block size): a "zero" flag on a block that is not zero is a bad manifest.
+      //
       ZeroMem (Raw, Blocks[I].Usize);
       Zeros++;
+      if (ZeroShaSize != Blocks[I].Usize) {
+        T = ElapsedMs ();
+        if (!Sha256Of (Raw, Blocks[I].Usize, ZeroSha)) {
+          Err    = "HASH_MISMATCH";
+          Status = EFI_DEVICE_ERROR;
+          break;
+        }
+
+        HashMs     += ElapsedMs () - T;
+        ZeroShaSize = Blocks[I].Usize;
+      }
+
+      CopyMem (Digest, ZeroSha, SHA256_DIGEST_SIZE);
     } else {
       T      = ElapsedMs ();
       Status = HttpGetToMemory (Url, Blocks[I].Coff, (UINT64)Blocks[I].Hsize + Blocks[I].Dsize, Comp, MaxComp, &Got, NULL);
@@ -342,6 +427,7 @@ ImageInstall (
       }
 
       Fetched += Got;
+      T        = ElapsedMs ();
       if (!Sha256Of (Comp, Got, Digest) || (CompareMem (Digest, Blocks[I].CSha, SHA256_DIGEST_SIZE) != 0)) {
         Err    = "HASH_MISMATCH";
         Status = EFI_SECURITY_VIOLATION;
@@ -352,8 +438,9 @@ ImageInstall (
         break;
       }
 
-      T      = ElapsedMs ();
-      Status = XzDecodeLzma2Block (Comp + Blocks[I].Hsize, Blocks[I].Dsize, Blocks[I].Props, Raw, Blocks[I].Usize);
+      HashMs += ElapsedMs () - T;
+      T       = ElapsedMs ();
+      Status  = XzDecodeLzma2Block (Comp + Blocks[I].Hsize, Blocks[I].Dsize, Blocks[I].Props, Raw, Blocks[I].Usize);
       DecodeMs += ElapsedMs () - T;
       if (EFI_ERROR (Status)) {
         Err = "CORRUPT";
@@ -362,9 +449,18 @@ ImageInstall (
         LogEvent ("DECOMPRESS", Err, Status, &Ctx);
         break;
       }
+
+      T = ElapsedMs ();
+      if (!Sha256Of (Raw, Blocks[I].Usize, Digest)) {
+        Err    = "HASH_MISMATCH";
+        Status = EFI_DEVICE_ERROR;
+        break;
+      }
+
+      HashMs += ElapsedMs () - T;
     }
 
-    if (!Sha256Of (Raw, Blocks[I].Usize, Digest) || (CompareMem (Digest, Blocks[I].Sha, SHA256_DIGEST_SIZE) != 0)) {
+    if (CompareMem (Digest, Blocks[I].Sha, SHA256_DIGEST_SIZE) != 0) {
       Err    = "HASH_MISMATCH";
       Status = EFI_SECURITY_VIOLATION;
       CtxBegin (&Ctx);
@@ -374,11 +470,14 @@ ImageInstall (
       break;
     }
 
-    Sha256Update (Whole, Raw, Blocks[I].Usize);
-    if (Write != NULL) {
-      Status = Write (WriteContext, Blocks[I].Uoff, Raw, Blocks[I].Usize);
+    BlockWriteMs = 0;
+    if (Sink != NULL) {
+      T      = ElapsedMs ();
+      Status = Sink->Write (Sink->Context, Blocks[I].Uoff, Raw, Blocks[I].Usize);
+      BlockWriteMs = ElapsedMs () - T;
+      WriteMs     += BlockWriteMs;
       if (EFI_ERROR (Status)) {
-        Err = "WRITE";                                          // the writer logs the details
+        Err = "WRITE";                                          // the sink logged WRITE_BLOCK with the details
         break;
       }
     }
@@ -389,15 +488,12 @@ ImageInstall (
     CtxU64 (&Ctx, "uoff", Blocks[I].Uoff);
     CtxU64 (&Ctx, "csize", Blocks[I].Zero ? 0 : (UINT64)Blocks[I].Hsize + Blocks[I].Dsize);
     CtxU64 (&Ctx, "zero", Blocks[I].Zero ? 1 : 0);
+    if (Sink != NULL) {
+      CtxU64 (&Ctx, "write_ms", BlockWriteMs);
+    }
+
     LogEvent ("BLOCK_VERIFY", NULL, EFI_SUCCESS, &Ctx);
-    Print (
-      L"\r  block %u/%u   %lu of %lu MB   %lu MB fetched   ",
-      (UINT32)(I + 1),
-      (UINT32)N,
-      DivU64x32 (Done, 1000000),
-      DivU64x32 (RawSize, 1000000),
-      DivU64x32 (Fetched, 1000000)
-      );
+    ProgressLine ((Sink == NULL) ? L"Checking (dry run)" : L"Installing", I + 1, N, Done, RawSize, T0);
   }
 
   Print (L"\n");
@@ -410,19 +506,76 @@ ImageInstall (
   CtxU64 (&Ctx, "total_ms", T);
   CtxU64 (&Ctx, "fetch_ms", FetchMs);
   CtxU64 (&Ctx, "decode_ms", DecodeMs);
+  CtxU64 (&Ctx, "hash_ms", HashMs);
   CtxU64 (&Ctx, "fetch_kBps", (FetchMs == 0) ? 0 : DivU64x64Remainder (Fetched, FetchMs, NULL));
-  if (Err == NULL) {
-    Sha256Final (Whole, Digest);
-    if (CompareMem (Digest, RawSha, SHA256_DIGEST_SIZE) != 0) {
-      Err    = "HASH_MISMATCH";
-      Status = EFI_SECURITY_VIOLATION;
-      CtxStr (&Ctx, "what", "whole-image");
-    } else {
-      CtxStr (&Ctx, "whole_image_sha256", "match");
+  if (Sink != NULL) {
+    CtxU64 (&Ctx, "write_ms", WriteMs);
+    CtxU64 (&Ctx, "write_kBps", (WriteMs == 0) ? 0 : DivU64x64Remainder (Done, WriteMs, NULL));
+  }
+
+  //
+  // Every byte of the image is covered by exactly one signed per-block digest (contiguous, totals checked in
+  // LoadBlocks), so no separate whole-image hash pass is made here; raw_sha256 stays in the manifest for host tools.
+  //
+  LogEvent (Step, Err, (Err == NULL) ? EFI_SUCCESS : Status, &Ctx);
+  if ((Err != NULL) || (Sink == NULL)) {
+    goto Exit;
+  }
+
+  //
+  // Read-back pass, after everything is written and flushed: a drive that silently drops or wraps writes (fake
+  // capacity) fails here, not after the partition table is committed.
+  //
+  if (Sink->Flush != NULL) {
+    Status = Sink->Flush (Sink->Context);
+    if (EFI_ERROR (Status)) {
+      Err = "MEDIA_WRITE";
+      LogEvent ("READBACK", Err, Status, NULL);
+      goto Exit;
     }
   }
 
-  LogEvent ((Write == NULL) ? "DRY_RUN" : "WRITE_DONE", Err, (Err == NULL) ? EFI_SUCCESS : Status, &Ctx);
+  T0     = ElapsedMs ();
+  ReadMs = 0;
+  HashMs = 0;
+  Done   = 0;
+  for (I = 0; I < N; I++) {
+    T      = ElapsedMs ();
+    Status = Sink->Read (Sink->Context, Blocks[I].Uoff, Raw, Blocks[I].Usize);
+    ReadMs += ElapsedMs () - T;
+    if (EFI_ERROR (Status)) {
+      Err = "MEDIA_READ";                                       // the sink logged READBACK with the details
+      break;
+    }
+
+    T = ElapsedMs ();
+    if (!Sha256Of (Raw, Blocks[I].Usize, Digest) || (CompareMem (Digest, Blocks[I].Sha, SHA256_DIGEST_SIZE) != 0)) {
+      Err    = "HASH_MISMATCH";
+      Status = EFI_VOLUME_CORRUPTED;
+      CtxBegin (&Ctx);
+      CtxU64 (&Ctx, "block", I);
+      CtxU64 (&Ctx, "uoff", Blocks[I].Uoff);
+      CtxStr (&Ctx, "what", "read-back");
+      LogEvent ("READBACK", Err, Status, &Ctx);
+      break;
+    }
+
+    HashMs += ElapsedMs () - T;
+    Done   += Blocks[I].Usize;
+    ProgressLine (L"Checking the drive", I + 1, N, Done, RawSize, T0);
+  }
+
+  Print (L"\n");
+  if (Err == NULL) {
+    CtxBegin (&Ctx);
+    CtxU64 (&Ctx, "blocks", N);
+    CtxU64 (&Ctx, "raw_bytes", Done);
+    CtxU64 (&Ctx, "total_ms", ElapsedMs () - T0);
+    CtxU64 (&Ctx, "read_ms", ReadMs);
+    CtxU64 (&Ctx, "hash_ms", HashMs);
+    CtxU64 (&Ctx, "read_kBps", (ReadMs == 0) ? 0 : DivU64x64Remainder (Done, ReadMs, NULL));
+    LogEvent ("READBACK", NULL, EFI_SUCCESS, &Ctx);
+  }
 
 Exit:
   if (Blocks != NULL) {
@@ -434,11 +587,7 @@ Exit:
   }
 
   if (Raw != NULL) {
-    FreePool (Raw);
-  }
-
-  if (Whole != NULL) {
-    FreePool (Whole);
+    FreePages (Raw, RawPages);
   }
 
   return (Err == NULL) ? EFI_SUCCESS : (EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR);

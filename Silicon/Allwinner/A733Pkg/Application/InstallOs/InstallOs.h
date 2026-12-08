@@ -133,7 +133,8 @@ ManifestKeyCount (
 
 //
 // Image pipeline (InstallOsImage.c): fetch -> verify -> decode -> verify per .xz block, then hand each verified
-// raw block to Write (NULL = dry run: nothing is written anywhere).
+// raw block to the sink. Without a sink it is the dry run: nothing is written anywhere. With one, every block is
+// written, the sink is flushed, then every block is read back and checked against the manifest.
 //
 typedef
 EFI_STATUS
@@ -144,14 +145,174 @@ EFI_STATUS
   IN UINTN       Size
   );
 
+typedef
+EFI_STATUS
+(*IMAGE_READ_FN)(
+  IN  VOID    *Context,
+  IN  UINT64  Offset,
+  OUT VOID    *Data,
+  IN  UINTN   Size
+  );
+
+typedef
+EFI_STATUS
+(*IMAGE_FLUSH_FN)(
+  IN VOID  *Context
+  );
+
+typedef struct {
+  IMAGE_WRITE_FN    Write;
+  IMAGE_FLUSH_FN    Flush;
+  IMAGE_READ_FN     Read;       // the read-back pass; Data is page aligned and as large as the block
+  VOID              *Context;
+} IMAGE_SINK;
+
+/**
+  raw_size and the disk layout facts of OS entry Os (validated). FALSE if the entry lacks them.
+**/
+BOOLEAN
+ImageInfo (
+  IN  CONST CHAR8            *Js,
+  IN  CONST BYAI_JSON_TOKEN  *Tok,
+  IN  INTN                   Count,
+  IN  INTN                   Os,
+  OUT UINT64                 *RawSize,
+  OUT UINT64                 *FirstDataLba
+  );
+
 EFI_STATUS
 ImageInstall (
   IN CONST CHAR8            *Js,
   IN CONST BYAI_JSON_TOKEN  *Tok,
   IN INTN                   Count,
   IN INTN                   Os,
-  IN IMAGE_WRITE_FN         Write    OPTIONAL,
-  IN VOID                   *WriteContext
+  IN CONST IMAGE_SINK       *Sink    OPTIONAL
+  );
+
+//
+// Install targets (InstallOsTarget.c): whole disks the image may be written to.
+//
+typedef enum {
+  TargetUsb,
+  TargetSd,
+  TargetNvme
+} TARGET_KIND;
+
+#define TARGET_MAX  12
+
+typedef struct {
+  EFI_HANDLE    Handle;
+  TARGET_KIND   Kind;
+  UINT64        Bytes;
+  UINT32        BlockSize;
+  UINT32        DiskSig;          // MBR disk signature now on the disk (0: none)
+  BOOLEAN       HasPartTable;
+  BOOLEAN       HasFirmware;      // an Allwinner boot0 ("eGON.BT0") sits in the gap before the first partition
+  BOOLEAN       Usable;
+  CONST CHAR16  *Why;             // why it is not usable
+  CHAR16        Name[64];
+  CHAR16        *PathText;        // device path text, FreePool'd by TargetFreeList
+} INSTALL_TARGET;
+
+typedef struct {
+  INSTALL_TARGET  *T;
+  EFI_HANDLE      ImageHandle;
+  VOID            *BlockIo;       // EFI_BLOCK_IO_PROTOCOL, opened exclusively
+  UINT32          MediaId;
+  UINT32          BlockSize;
+  UINT64          RawSize;
+  UINT64          GapEnd;         // first sector after the preserved firmware area (0: nothing preserved)
+  UINT8           *Sector0;       // the image's sector 0: written last, by TargetCommit
+  UINT8           *Sector0Held;   // what was written in its place (partition table zeroed)
+  UINT8           *Bounce;
+  UINT8           FwShaBefore[32];
+  BOOLEAN         HaveSector0;
+  BOOLEAN         Opened;
+  BOOLEAN         Flushed;
+  UINT64          WriteMs;
+  UINT64          ReadMs;
+  UINT64          WriteBytes;
+  UINT64          ReadBytes;
+} TARGET_WRITER;
+
+UINTN
+TargetScan (
+  IN  EFI_HANDLE      ImageHandle,
+  IN  UINT64          MinBytes,
+  OUT INSTALL_TARGET  *List,
+  IN  UINTN           Max
+  );
+
+VOID
+TargetFreeList (
+  IN INSTALL_TARGET  *List,
+  IN UINTN           Count
+  );
+
+CONST CHAR16 *
+TargetKindName (
+  IN TARGET_KIND  Kind
+  );
+
+EFI_STATUS
+TargetBegin (
+  IN  INSTALL_TARGET  *T,
+  IN  EFI_HANDLE      ImageHandle,
+  IN  UINT64          RawSize,
+  IN  UINT64          FirstDataLba,
+  OUT TARGET_WRITER   *W
+  );
+
+EFI_STATUS
+TargetWrite (
+  IN VOID        *Context,
+  IN UINT64      Offset,
+  IN CONST VOID  *Data,
+  IN UINTN       Size
+  );
+
+EFI_STATUS
+TargetFlush (
+  IN VOID  *Context
+  );
+
+EFI_STATUS
+TargetRead (
+  IN  VOID    *Context,
+  IN  UINT64  Offset,
+  OUT VOID    *Data,
+  IN  UINTN   Size
+  );
+
+EFI_STATUS
+TargetCommit (
+  IN TARGET_WRITER  *W
+  );
+
+VOID
+TargetEnd (
+  IN TARGET_WRITER  *W
+  );
+
+/**
+  Save the install log as \EFI\byai\install-<sid>.jsonl on the first FAT volume of disk T (best effort).
+**/
+EFI_STATUS
+TargetSaveLog (
+  IN INSTALL_TARGET  *T
+  );
+
+//
+// Log ring access (InstallOsLog.c).
+//
+CONST CHAR8 *
+LogRing (
+  OUT UINTN  *Size
+  );
+
+CONST CHAR8 *
+LogSid (
+  VOID
   );
 
 #endif

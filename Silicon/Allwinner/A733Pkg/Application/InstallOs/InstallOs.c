@@ -1,13 +1,17 @@
 /** @file
-  InstallOs - "Install an OS" from the firmware (milestone 3: signed manifest + install log).
+  InstallOs - "Install an OS" from the firmware.
 
   Flow: disarm the boot watchdog -> network up (NIC, link, DHCP) -> GET manifest.json and
   manifest.json.sig -> verify the RSA-PSS signature over the exact bytes BEFORE any parsing ->
-  parse (strict, bounded) -> list the OSes for this board. Writing an image comes in later
-  milestones. Every step is one "BYAI-LOG {json}" line.
+  parse (strict, bounded) -> list the OSes for this board -> the user picks an OS and a drive and
+  types ERASE -> every image block is fetched, verified, decoded, verified and written; the drive is
+  read back and checked; the partition table is written last (InstallOsImage.c, InstallOsTarget.c).
+  Every step is one "BYAI-LOG {json}" line on the serial port; the log is also saved to the new ESP.
 
   Usage: from the boot menu (URL = PcdInstallOsManifestUrl), or from the Shell:
-         InstallOs.efi [manifest-url]      (the .sig is fetched from <url>.sig)
+         InstallOs.efi [manifest-url]                       (the .sig is fetched from <url>.sig)
+         InstallOs.efi <manifest-url> --install <os-id>     (preselects the OS; still asks for the drive and ERASE)
+         InstallOs.efi <manifest-url> --dry-run <os-id>     (fetch, verify and decode only; writes nothing)
 
   Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -15,8 +19,113 @@
 
 #include "InstallOs.h"
 #include <Protocol/ShellParameters.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 
 #define MAX_TOKENS  32768        // ~21 tokens per image block; two 300-block images fit
+#define MAX_ENTRIES 32
+
+/**
+  Read one line from the console (echoed, Backspace edits). FALSE if Esc was pressed.
+**/
+STATIC
+BOOLEAN
+ReadLine (
+  OUT CHAR16  *Buf,
+  IN  UINTN   Max
+  )
+{
+  EFI_INPUT_KEY  Key;
+  UINTN          Which;
+  UINTN          Len;
+
+  Len    = 0;
+  Buf[0] = L'\0';
+  for ( ; ; ) {
+    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
+    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+      continue;
+    }
+
+    if (Key.ScanCode == SCAN_ESC) {
+      Print (L"\n");
+      return FALSE;
+    }
+
+    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
+      Print (L"\n");
+      return TRUE;
+    }
+
+    if (Key.UnicodeChar == CHAR_BACKSPACE) {
+      if (Len > 0) {
+        Buf[--Len] = L'\0';
+        Print (L"\b \b");
+      }
+
+      continue;
+    }
+
+    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
+      Buf[Len++] = Key.UnicodeChar;
+      Buf[Len]   = L'\0';
+      Print (L"%c", Key.UnicodeChar);
+    }
+  }
+}
+
+STATIC
+VOID
+PrintSize (
+  IN UINT64  Bytes
+  )
+{
+  Print (L"%lu.%lu GB", DivU64x32 (Bytes, 1000000000), DivU64x32 (Bytes % 1000000000, 100000000));
+}
+
+STATIC
+VOID
+ToAscii (
+  OUT CHAR8         *Dst,
+  IN  UINTN         DstSize,
+  IN  CONST CHAR16  *Src
+  )
+{
+  UINTN  I;
+
+  for (I = 0; (I + 1 < DstSize) && (Src != NULL) && (Src[I] != L'\0'); I++) {
+    Dst[I] = ((Src[I] >= 0x20) && (Src[I] < 0x7F)) ? (CHAR8)Src[I] : '?';
+  }
+
+  Dst[I] = '\0';
+}
+
+STATIC
+VOID
+EntryStrings (
+  IN  CONST CHAR8            *Js,
+  IN  CONST BYAI_JSON_TOKEN  *Tok,
+  IN  INTN                   Count,
+  IN  INTN                   E,
+  OUT CHAR8                  *Id,
+  IN  UINTN                  IdSize,
+  OUT CHAR8                  *Name,
+  IN  UINTN                  NameSize
+  )
+{
+  INTN  T;
+
+  Id[0]   = '\0';
+  Name[0] = '\0';
+  T       = ByaiJsonObjectGet (Js, Tok, Count, E, "id");
+  if (T >= 0) {
+    ByaiJsonCopyString (Js, Tok, T, Id, IdSize);
+  }
+
+  T = ByaiJsonObjectGet (Js, Tok, Count, E, "name");
+  if (T >= 0) {
+    ByaiJsonCopyString (Js, Tok, T, Name, NameSize);
+  }
+}
 
 STATIC
 VOID
@@ -88,6 +197,131 @@ ForThisBoard (
   return FALSE;
 }
 
+/**
+  Write OS entry E to Target, check it, commit it, save the log on it, and tell the user what happened.
+**/
+STATIC
+VOID
+InstallOne (
+  IN EFI_HANDLE             ImageHandle,
+  IN CONST CHAR8            *Js,
+  IN CONST BYAI_JSON_TOKEN  *Tok,
+  IN INTN                   Count,
+  IN INTN                   E,
+  IN CONST CHAR8            *Id,
+  IN CONST CHAR8            *Name,
+  IN INSTALL_TARGET         *Target,
+  IN INSTALL_TARGET         *All,
+  IN UINTN                  AllCount,
+  IN UINT64                 RawSize,
+  IN UINT64                 FirstDataLba,
+  IN BOOLEAN                FromShell
+  )
+{
+  EFI_STATUS     Status;
+  TARGET_WRITER  W;
+  IMAGE_SINK     Sink;
+  UINT64         T0;
+  UINT64         Secs;
+  UINT32         NewSig;
+  UINTN          I;
+  BOOLEAN        Clash;
+  CHAR8          TName[64];
+  CHAR8          TPath[160];
+  INSTALLOS_CTX  Ctx;
+
+  ToAscii (TName, sizeof (TName), Target->Name);
+  ToAscii (TPath, sizeof (TPath), Target->PathText);
+  CtxBegin (&Ctx);
+  CtxStr (&Ctx, "os", Id);
+  CtxStr (&Ctx, "drive", TName);
+  CtxStr (&Ctx, "kind", (Target->Kind == TargetUsb) ? "usb" : (Target->Kind == TargetSd) ? "sd" : "nvme");
+  CtxU64 (&Ctx, "bytes", Target->Bytes);
+  CtxU64 (&Ctx, "disk_sig_before", Target->DiskSig);
+  CtxStr (&Ctx, "path", TPath);
+  LogEvent ("TARGET_SELECT", NULL, EFI_SUCCESS, &Ctx);
+
+  T0     = ElapsedMs ();
+  Status = TargetBegin (Target, ImageHandle, RawSize, FirstDataLba, &W);
+  if (EFI_ERROR (Status)) {
+    Fail (L"The drive could not be prepared (see the log). Nothing was installed.", FromShell);
+    return;
+  }
+
+  Print (L"\n  Installing %a. The drive reads as blank until the very end.\n", Name);
+  Sink.Write   = TargetWrite;
+  Sink.Flush   = TargetFlush;
+  Sink.Read    = TargetRead;
+  Sink.Context = &W;
+  Status       = ImageInstall (Js, Tok, Count, E, &Sink);
+  NewSig = 0;
+  if (!EFI_ERROR (Status)) {
+    Status = TargetCommit (&W);
+    if (!EFI_ERROR (Status)) {
+      NewSig = ReadUnaligned32 ((UINT32 *)(W.Sector0 + 440));
+    }
+  }
+
+  TargetEnd (&W);
+  Secs = DivU64x32 (ElapsedMs () - T0, 1000);
+
+  CtxBegin (&Ctx);
+  CtxStr (&Ctx, "os", Id);
+  CtxU64 (&Ctx, "total_s", Secs);
+  if (EFI_ERROR (Status)) {
+    LogEvent ("DONE", "INSTALL_FAILED", Status, &Ctx);
+    TargetSaveLog (Target);                       // only if the drive still has a FAT volume; harmless otherwise
+    Print (L"\n  The install did NOT complete (%r). The drive was left without a partition table,\n", Status);
+    Print (L"  so it will not try to boot. The log above (and on the serial port) says which step failed.\n");
+    if (!FromShell) {
+      Print (L"\n  Press any key to return to the boot menu.\n");
+      gST->ConIn->Reset (gST->ConIn, FALSE);
+      WaitForKey (3600);
+    }
+
+    return;
+  }
+
+  //
+  // Another disk in the board with the same disk ID (e.g. the SD card this image was first written to) would make
+  // root=PARTUUID ambiguous for Linux.
+  //
+  Clash = FALSE;
+  for (I = 0; I < AllCount; I++) {
+    if ((All[I].Handle != Target->Handle) && All[I].HasPartTable && (All[I].DiskSig == NewSig)) {
+      Clash = TRUE;
+      CtxU64 (&Ctx, "same_disk_id_elsewhere", 1);
+    }
+  }
+
+  LogEvent ("DONE", NULL, EFI_SUCCESS, &Ctx);
+  Status = TargetSaveLog (Target);
+
+  Print (L"\n  Done: %a is installed on %s, checked byte for byte against the signed list.\n", Name, Target->Name);
+  Print (L"  It took %lu min %02lu s.", DivU64x32 (Secs, 60), Secs % 60);
+  if (!EFI_ERROR (Status)) {
+    Print (L" The install log is on the drive in \\EFI\\byai\\install-%a.jsonl.", LogSid ());
+  }
+
+  Print (L"\n");
+  if (Clash) {
+    for (I = 0; I < AllCount; I++) {
+      if ((All[I].Handle != Target->Handle) && All[I].HasPartTable && (All[I].DiskSig == NewSig)) {
+        Print (L"\n  IMPORTANT: the %s (", All[I].Name);
+        PrintSize (All[I].Bytes);
+        Print (L") has the same disk ID (%08x). Remove it before\n  starting the new system, or Linux may start from the wrong disk.\n", NewSig);
+      }
+    }
+  }
+
+  if (!FromShell) {
+    Print (L"\n  Press any key to restart the board.\n");
+    gST->ConIn->Reset (gST->ConIn, FALSE);
+    WaitForKey (3600);
+    gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
+  }
+}
+
 EFI_STATUS
 EFIAPI
 InstallOsMain (
@@ -122,8 +356,23 @@ InstallOsMain (
   CHAR8                          Issued[40];
   CHAR8                          KeyId[17];
   INSTALLOS_CTX                  Ctx;
+  INTN                           Entries[MAX_ENTRIES];
+  UINTN                          Choice;
+  UINTN                          Pick;
+  UINTN                          Usable;
+  UINTN                          UsableIdx[TARGET_MAX];
+  BOOLEAN                        Preselected;
+  CHAR16                         Line[32];
+  UINT64                         RawSize;
+  UINT64                         FirstDataLba;
+  INSTALL_TARGET                 Targets[TARGET_MAX];
+  UINTN                          TargetCount;
+  INSTALL_TARGET                 *Target;
 
-  Manifest = NULL;
+  Manifest    = NULL;
+  Preselected = FALSE;
+  TargetCount = 0;
+  ZeroMem (Targets, sizeof (Targets));
   Sig      = NULL;
   Tok      = NULL;
 
@@ -281,78 +530,188 @@ InstallOsMain (
   Print (L"\n  OS list verified (serial %lu, issued %a, key %a).\n", Serial, Issued, KeyId);
   Print (L"  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
   Listed = 0;
-  for (I = 0; I < Tok[Os].Size; I++) {
+  for (I = 0; (I < Tok[Os].Size) && (Listed < MAX_ENTRIES); I++) {
     E = ByaiJsonArrayGet (Tok, Count, Os, I);
     if ((E < 0) || (Tok[E].Type != ByaiJsonObject) || !ForThisBoard ((CONST CHAR8 *)Manifest, Tok, Count, E, Board)) {
       continue;
     }
 
-    Id[0]   = '\0';
-    Name[0] = '\0';
-    {
-      INTN  T;
-
-      T = ByaiJsonObjectGet ((CONST CHAR8 *)Manifest, Tok, Count, E, "id");
-      if (T >= 0) {
-        ByaiJsonCopyString ((CONST CHAR8 *)Manifest, Tok, T, Id, sizeof (Id));
-      }
-
-      T = ByaiJsonObjectGet ((CONST CHAR8 *)Manifest, Tok, Count, E, "name");
-      if (T >= 0) {
-        ByaiJsonCopyString ((CONST CHAR8 *)Manifest, Tok, T, Name, sizeof (Name));
-      }
-    }
-
-    Listed++;
-    Print (L"    %u. %a   [%a]\n", (UINT32)Listed, Name, Id);
+    EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, E, Id, sizeof (Id), Name, sizeof (Name));
+    Entries[Listed++] = E;
+    Print (L"    %u. %a\n", (UINT32)Listed, Name);
   }
 
   CtxBegin (&Ctx);
   CtxU64 (&Ctx, "os_listed", Listed);
   CtxStr (&Ctx, "board", Board);
-  CtxStr (&Ctx, "msg", "listing only: image install arrives in milestone 5");
-  LogEvent ("DONE", NULL, EFI_SUCCESS, &Ctx);
-
-  //
-  // Shell-only dry run (milestone 4/5 gate): InstallOs.efi <manifest-url> --dry-run <os-id-substring>
-  // fetches, verifies and decodes every block of that image and writes nothing.
-  //
-  if (FromShell && (Params->Argc >= 4) && (StrCmp (Params->Argv[2], L"--dry-run") == 0)) {
-    CHAR8  Want[96];
-
-    UnicodeStrToAsciiStrS (Params->Argv[3], Want, sizeof (Want));
-    for (I = 0; I < Tok[Os].Size; I++) {
-      INTN  T;
-
-      E = ByaiJsonArrayGet (Tok, Count, Os, I);
-      if ((E < 0) || (Tok[E].Type != ByaiJsonObject) || !ForThisBoard ((CONST CHAR8 *)Manifest, Tok, Count, E, Board)) {
-        continue;
-      }
-
-      T = ByaiJsonObjectGet ((CONST CHAR8 *)Manifest, Tok, Count, E, "id");
-      if ((T >= 0) && ByaiJsonCopyString ((CONST CHAR8 *)Manifest, Tok, T, Id, sizeof (Id)) && (AsciiStrStr (Id, Want) != NULL)) {
-        Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
-        Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, E, NULL, NULL);
-        Print (L"  Dry run %a: %r\n", Id, Status);
-        goto Exit;
-      }
-    }
-
-    Print (L"  No OS entry for this board matches \"%a\".\n", Want);
-    goto Exit;
-  }
+  LogEvent ("TARGET_SELECT", NULL, EFI_SUCCESS, &Ctx);
 
   if (Listed == 0) {
     Print (L"    (none for this board)\n");
+    Fail (L"There is nothing to install on this board from this list.", FromShell);
+    goto Exit;
   }
 
-  Print (L"\n  Installing from this list is not available in this firmware build yet.\n");
-  if (!FromShell) {
-    Print (L"  Press any key to return to the boot menu.\n");
-    WaitForKey (300);
+  //
+  // Shell-only options: --dry-run <id> (fetch, verify, decode; writes nothing) and --install <id> (preselect).
+  //
+  Choice = 0;
+  if (FromShell && (Params->Argc >= 4) &&
+      ((StrCmp (Params->Argv[2], L"--dry-run") == 0) || (StrCmp (Params->Argv[2], L"--install") == 0)))
+  {
+    CHAR8  Want[96];
+
+    UnicodeStrToAsciiStrS (Params->Argv[3], Want, sizeof (Want));
+    for (I = 0; I < (INTN)Listed; I++) {
+      EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, Entries[I], Id, sizeof (Id), Name, sizeof (Name));
+      if (AsciiStrStr (Id, Want) != NULL) {
+        Choice = (UINTN)I + 1;
+        break;
+      }
+    }
+
+    if (Choice == 0) {
+      Print (L"  No OS entry for this board matches \"%a\".\n", Want);
+      goto Exit;
+    }
+
+    if (StrCmp (Params->Argv[2], L"--dry-run") == 0) {
+      Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
+      Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, Entries[Choice - 1], NULL);
+      Print (L"  Dry run %a: %r\n", Id, Status);
+      goto Exit;
+    }
+
+    Preselected = TRUE;
+  }
+
+  for ( ; ; ) {
+    //
+    // 1. Which OS.
+    //
+    if (!Preselected) {
+      Print (L"\n  Type the number of the OS to install, then Enter (Esc to leave): ");
+      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+        break;
+      }
+
+      Choice = StrDecimalToUintn (Line);
+      if ((Choice < 1) || (Choice > Listed)) {
+        Print (L"  Please type a number from 1 to %u.\n", (UINT32)Listed);
+        continue;
+      }
+    }
+
+    E = Entries[Choice - 1];
+    EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, E, Id, sizeof (Id), Name, sizeof (Name));
+    if (!ImageInfo ((CONST CHAR8 *)Manifest, Tok, Count, E, &RawSize, &FirstDataLba)) {
+      CtxBegin (&Ctx);
+      CtxStr (&Ctx, "os", Id);
+      LogEvent ("TARGET_SELECT", "BAD_MANIFEST", EFI_COMPROMISED_DATA, &Ctx);
+      Fail (L"That entry in the OS list is incomplete; it cannot be installed.", FromShell);
+      break;
+    }
+
+    //
+    // 2. Which drive.
+    //
+    Target = NULL;
+    for ( ; ; ) {
+      TargetFreeList (Targets, TargetCount);
+      Print (L"\n  Looking for drives...\n");
+      TargetCount = TargetScan (ImageHandle, RawSize, Targets, TARGET_MAX);
+      Usable      = 0;
+      for (I = 0; I < (INTN)TargetCount; I++) {
+        if (Targets[I].Usable) {
+          UsableIdx[Usable++] = (UINTN)I;
+          Print (L"    %u. %s, ", (UINT32)Usable, Targets[I].Name);
+        } else {
+          Print (L"    -  %s, ", Targets[I].Name);
+        }
+
+        PrintSize (Targets[I].Bytes);
+        Print (L" (%s)", TargetKindName (Targets[I].Kind));
+        if (Targets[I].HasFirmware) {
+          Print (L", holds board firmware (kept)");
+        }
+
+        if (!Targets[I].Usable) {
+          Print (L": %s", Targets[I].Why);
+        }
+
+        Print (L"\n");
+      }
+
+      if (Usable == 0) {
+        Print (L"\n  No drive can take this image (it needs ");
+        PrintSize (RawSize);
+        Print (L"). Plug in a USB drive, then press Enter to look again (Esc to go back): ");
+        if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+          break;
+        }
+
+        continue;
+      }
+
+      Print (L"\n  Type the number of the drive to install to, R to look again, or Esc to go back: ");
+      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+        break;
+      }
+
+      if ((Line[0] == L'r') || (Line[0] == L'R')) {
+        continue;
+      }
+
+      Pick = StrDecimalToUintn (Line);
+      if ((Pick < 1) || (Pick > Usable)) {
+        Print (L"  Please type a number from 1 to %u.\n", (UINT32)Usable);
+        continue;
+      }
+
+      Target = &Targets[UsableIdx[Pick - 1]];
+      break;
+    }
+
+    if (Target == NULL) {
+      if (Preselected) {
+        break;
+      }
+
+      continue;                                    // back to the OS list
+    }
+
+    //
+    // 3. Confirm, by typing ERASE.
+    //
+    Print (L"\n  This will ERASE everything on:  %s, ", Target->Name);
+    PrintSize (Target->Bytes);
+    Print (L" (%s)\n", TargetKindName (Target->Kind));
+    Print (L"                                 %s\n", (Target->PathText != NULL) ? Target->PathText : L"");
+    if (Target->HasPartTable) {
+      Print (L"                                 disk ID now %08x\n", Target->DiskSig);
+    }
+
+    if (Target->HasFirmware) {
+      Print (L"                                 (the board firmware on it is kept)\n");
+    }
+
+    Print (L"  and install:                    %a\n\n", Name);
+    Print (L"  Type ERASE and press Enter to continue (anything else cancels): ");
+    if (!ReadLine (Line, ARRAY_SIZE (Line)) || (StrCmp (Line, L"ERASE") != 0)) {
+      Print (L"  Cancelled. Nothing was written.\n");
+      if (Preselected) {
+        break;
+      }
+
+      continue;
+    }
+
+    InstallOne (ImageHandle, (CONST CHAR8 *)Manifest, Tok, Count, E, Id, Name, Target, Targets, TargetCount, RawSize, FirstDataLba, FromShell);
+    break;
   }
 
 Exit:
+  TargetFreeList (Targets, TargetCount);
   if (Tok != NULL) {
     FreePool (Tok);
   }

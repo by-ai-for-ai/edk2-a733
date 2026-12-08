@@ -12,9 +12,10 @@
 **/
 
 #include "InstallOs.h"
+#include <Library/SerialPortLib.h>
 #include <Protocol/Rng.h>
 
-#define LOG_RING_SIZE  (64 * 1024)
+#define LOG_RING_SIZE  (256 * 1024)
 
 STATIC CHAR8   mSid[17];
 STATIC CHAR8   mFw[48];
@@ -161,26 +162,15 @@ CtxU64 (
 }
 
 /**
-  Console output without Print()'s fixed-size buffer: ASCII -> UCS-2 in chunks.
+  Log lines go to the serial port only (machine-readable; the screen shows the human-readable steps).
 **/
 STATIC
 VOID
-ConsoleWrite (
+SerialWrite (
   IN CONST CHAR8  *S
   )
 {
-  CHAR16  Chunk[129];
-  UINTN   N;
-
-  while (*S != '\0') {
-    for (N = 0; (N < 128) && (S[N] != '\0'); N++) {
-      Chunk[N] = (CHAR16)(UINT8)S[N];
-    }
-
-    Chunk[N] = L'\0';
-    gST->ConOut->OutputString (gST->ConOut, Chunk);
-    S += N;
-  }
+  SerialPortWrite ((UINT8 *)S, AsciiStrLen (S));
 }
 
 VOID
@@ -237,9 +227,9 @@ LogEvent (
         (Ctx != NULL) ? Ctx->Buf : "{}"
         );
 
-  ConsoleWrite ("BYAI-LOG ");
-  ConsoleWrite (Line);
-  ConsoleWrite ("\r\n");
+  SerialWrite ("\r\nBYAI-LOG ");
+  SerialWrite (Line);
+  SerialWrite ("\r\n");
 
   if (mRingUsed + N + 1 <= sizeof (mRing)) {
     CopyMem (mRing + mRingUsed, Line, N);
@@ -248,4 +238,21 @@ LogEvent (
   } else {
     mRingDropped++;
   }
+}
+
+CONST CHAR8 *
+LogRing (
+  OUT UINTN  *Size
+  )
+{
+  *Size = mRingUsed;
+  return mRing;
+}
+
+CONST CHAR8 *
+LogSid (
+  VOID
+  )
+{
+  return mSid;
 }
