@@ -54,7 +54,14 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (t
    back). Still to do: anti-rollback `serial`, release key. Needed a boot-stub fix
    first: boot0 stamps its 2 KB boot-parameter block at FD +0x1EF000 (`a7a-bootparam-overwrite-2026-12-08.txt`).
 4. **xz block decoder**: host unit test, then firmware. Test: block hashes match.
+   **Done 2026-12-08**: XZ Embedded (0BSD) raw LZMA2 per block, fetched by HTTP Range; dry run of the r4.1 XFCE image on
+   the A7A verified all 193 blocks (`research/boards/radxa-cubie-a7a/a7a-installer-dryrun-2026-12-08.txt`).
 5. **Install to a USB stick** on the A7A. Test: the stick boots Ubuntu.
+   **Done 2026-12-08**: from Setup > Boot Manager > "Install an OS (network)": pick the OS, pick the drive, type ERASE.
+   Ubuntu 26.04 XFCE (r4.2) to a 128 GB USB stick in 625 s (download 6.4 MB/s, write 24 MB/s, full read-back 64 MB/s,
+   partition table last); with the SD card removed the A7A booted it from SPI firmware to a login prompt, root on the
+   stick, grown to 115 GB, install log on its ESP. Needed linux-a733 patch 0028 (usb-storage/uas built in: the images
+   have no initramfs). Evidence: `research/boards/radxa-cubie-a7a/a7a-installer-usb-install-2026-12-08.txt`.
 6. **SD write path** (CMD24/25) and **self-install** on the Zero 3W / A7A; pull power mid-write, firmware still boots.
 7. **Blank NVMe** (4 Pro, when a board is available). 8. **USB NICs** (Zero 3W HAT quirk, phone tethering via RNDIS/NCM).
 9. **TLS** (direct GitHub). 10. **Linux installer payload** (Wi-Fi).

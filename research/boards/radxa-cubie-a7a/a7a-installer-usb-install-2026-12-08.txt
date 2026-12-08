@@ -235,3 +235,8 @@ BYAI-LOG {"v":1,"sid":"3908F3DEF806E778","seq":204,"t_ms":544039,"fw":"v0.7.0-be
 BYAI-LOG {"v":1,"sid":"3908F3DEF806E778","seq":205,"t_ms":632306,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"READBACK","result":"OK","err":null,"efi_status":"0x0","ctx":{"blocks":193,"raw_bytes":4843372544,"total_ms":88233,"read_ms":75817,"hash_ms":10985,"read_kBps":63882}}
 BYAI-LOG {"v":1,"sid":"3908F3DEF806E778","seq":206,"t_ms":632459,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MBR_COMMIT","result":"OK","err":null,"efi_status":"0x0","ctx":{"disk_sig":2805137412,"write_ms":200038,"read_ms":75817}}
 BYAI-LOG {"v":1,"sid":"3908F3DEF806E778","seq":207,"t_ms":632564,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DONE","result":"OK","err":null,"efi_status":"0x0","ctx":{"os":"ubuntu-26.04-xfce-r4.2","total_s":625,"same_disk_id_elsewhere":1}}
+# Boot test (SD card removed, stick left in, power-cycled): boot0 from SPI NOR -> EDK2 (SPI copy) -> UEFI USB SanDisk
+# -> GRUB "Ubuntu - Linux 6.18 - Radxa Cubie A7A" -> "Ubuntu 26.04 LTS cubiea7a ttyS0 / login:" 39 s after GRUB.
+# Over SSH: root=PARTUUID=a7330004-02 -> /dev/sda2 (usb), 115.2 GB after first-boot growpart, kernel 6.18.65-a733,
+# systemctl is-system-running = running; /boot/efi/EFI/byai/install-3908F3DEF806E778.jsonl = 208 lines, all valid
+# JSON, last line DONE OK. (Its FAT timestamp reads Dec 6: the firmware clock was 2 days off, no RTC battery.)
