@@ -16,8 +16,8 @@
 # Output: $OUT/ubuntu-26.04-a733-edk2-<flavor>.img(.xz)
 #   MBR, label-id 0xa7330004. Sectors 1-65535 stay empty: boards whose firmware lives on the SD card
 #   (Zero 3W, Cubie A7A) get boot0 + boot package there from tools/sdcard-maker/a733-make-card.
-#   p1 ESP (FAT32, 1 GB) at sector 65536: \EFI\BOOT\BOOTAA64.EFI (GRUB) + grub.cfg, vmlinuz-618, \dtb\*.dtb;
-#      room for the firmware's AI assistant model (\EFI\byai\byai.gguf, up to ~0.6B params at 8 bit) and install logs
+#   p1 ESP (FAT32, 1 GB) at sector 65536: \EFI\BOOT\BOOTAA64.EFI (GRUB) + grub.cfg, vmlinuz-618, \dtb\*.dtb,
+#      the firmware's install logs, and room for future firmware-side files
 #   p2 root (ext4), PARTUUID a7330004-02, grown to fill the disk on first boot.
 #
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -29,7 +29,7 @@ ROOT_PARTUUID=$DISK_ID-02          # Linux 6.18 boots without an initrd: root=PA
 ROOT_UUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0001
 ESP_ID=A7330001
 ESP_START=65536                    # sectors; a733-make-card refuses images whose first partition starts earlier
-ESP_MB=1024                        # the ESP cannot grow after install (root follows it), so size it for the AI model now
+ESP_MB=1024                        # the ESP cannot grow after install (root follows it), so leave headroom now
 SUITE=resolute
 MIRROR=http://ports.ubuntu.com/ubuntu-ports
 ART=${ART:-/mnt/hdd-raid/r4-artifacts}

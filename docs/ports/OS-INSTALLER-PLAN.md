@@ -1,7 +1,7 @@
 # "Install an OS" from the firmware menu: plan (2026-12-07)
 
 Goal: a firmware menu entry, like the Raspberry Pi 5's network install, that downloads an OS release and installs it,
-even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (training data for the `byai` assistant).
+even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (machine-readable, for diagnosing failed installs).
 
 ## Architecture
 - **Everything in UEFI first.** A firmware app fetches a signed manifest, lists the OSes, downloads the image in blocks,
