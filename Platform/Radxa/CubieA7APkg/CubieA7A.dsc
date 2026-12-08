@@ -55,13 +55,13 @@
 !endif
 
   #
-  # OS installer (InstallOs, docs/ports/OS-INSTALLER-PLAN.md). Work in progress, so OFF by default:
+  # OS installer (InstallOs, docs/ports/OS-INSTALLER-PLAN.md). ON by default on the A7A:
   #   -D A733_INSTALLER=TRUE          puts InstallOs in the FV and on the boot menu ("Install an OS (network)")
   #   -D A733_INSTALLER_DEV_KEY=TRUE  also trusts the DEVELOPMENT manifest key and points at the LAN dev server.
   #                                   NEVER for released firmware.
   #
 !ifndef A733_INSTALLER
-  DEFINE A733_INSTALLER = FALSE
+  DEFINE A733_INSTALLER = TRUE      # proven on the A7A (GMAC0): network install to a USB drive, 2026-12-08
 !endif
 !ifndef A733_INSTALLER_DEV_KEY
   DEFINE A733_INSTALLER_DEV_KEY = FALSE
@@ -229,6 +229,8 @@
   gA733TokenSpaceGuid.PcdInstallOsBoardId|"cubie-a7a"
 !if $(A733_INSTALLER_DEV_KEY) == TRUE
   gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://192.168.0.160:8088/manifest.json"   # LAN dev server
+!else
+  gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://images.by-ai-for-ai.com/os/manifest.json"   # by-ai-for-ai mirror (plain HTTP; the list is signed)
 !endif
 !if $(A733_TEST_TIMER_RNG) == TRUE
   gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
@@ -300,7 +302,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Radxa Cubie A7A EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.0-beta.1"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.0"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200

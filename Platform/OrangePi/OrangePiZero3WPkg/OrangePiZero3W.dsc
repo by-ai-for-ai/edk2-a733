@@ -215,6 +215,8 @@
   gA733TokenSpaceGuid.PcdInstallOsBoardId|"opizero3w"
 !if $(A733_INSTALLER_DEV_KEY) == TRUE
   gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://192.168.0.160:8088/manifest.json"   # LAN dev server
+!else
+  gA733TokenSpaceGuid.PcdInstallOsManifestUrl|L"http://images.by-ai-for-ai.com/os/manifest.json"   # by-ai-for-ai mirror (plain HTTP; the list is signed)
 !endif
   gEmbeddedTokenSpaceGuid.PcdDmaDeviceLimit|0xFFFFFFFF       # OHCI is a 32-bit bus master: DMA buffers below 4 GB
   #

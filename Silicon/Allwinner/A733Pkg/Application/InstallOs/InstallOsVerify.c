@@ -3,8 +3,8 @@
 
   Scheme (must match tools/installer/sign-manifest.sh): RSA-PSS over the exact manifest
   bytes, SHA-256 digest, MGF1-SHA-256, salt length 32. The signature must be exactly
-  the modulus length. Keys are built in: the development key only with
-  -D A733_INSTALLER_DEV_KEY=TRUE (INSTALLOS_DEV_KEY); release keys get added here.
+  the modulus length. Keys are built in: the release key always (InstallOsKeyRelease.h, from
+  tools/installer/manifest-release-pub.pem); the development key only with -D A733_INSTALLER_DEV_KEY=TRUE.
 
   Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -13,11 +13,13 @@
 #include "InstallOs.h"
 #include <Library/BaseCryptLib.h>
 
+#include "InstallOsKeyRelease.h"
 #ifdef INSTALLOS_DEV_KEY
   #include "InstallOsKeyDev.h"
 #endif
 
 STATIC CONST INSTALLOS_KEY  mKeys[] = {
+  { mRelKeyN, sizeof (mRelKeyN), mRelKeyE, sizeof (mRelKeyE), mRelKeyId, "release" },
  #ifdef INSTALLOS_DEV_KEY
   { mDevKeyN, sizeof (mDevKeyN), mDevKeyE, sizeof (mDevKeyE), mDevKeyId, "dev (not for release)" },
  #endif

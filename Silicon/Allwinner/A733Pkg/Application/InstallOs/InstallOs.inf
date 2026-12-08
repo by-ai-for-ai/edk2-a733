@@ -25,6 +25,7 @@
   InstallOsImage.c
   InstallOsTarget.c
   InstallOsKeyDev.h
+  InstallOsKeyRelease.h
   ByaiJson.c
   ByaiJson.h
 

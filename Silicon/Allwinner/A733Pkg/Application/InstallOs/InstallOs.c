@@ -198,6 +198,76 @@ ForThisBoard (
 }
 
 /**
+  Show the signed list's notices meant for this board ("notices": [{"boards": [...] optional, "text": "..."}]).
+  The list is RSA-signed, so this text comes from the publisher; it is still shown as plain text only (printable
+  ASCII, line breaks kept, at most 600 characters per notice and 4 notices) and never acted on.
+**/
+STATIC
+UINTN
+ShowNotices (
+  IN CONST CHAR8            *Js,
+  IN CONST BYAI_JSON_TOKEN  *Tok,
+  IN INTN                   Count,
+  IN INTN                   Root,
+  IN CONST CHAR8            *Board
+  )
+{
+  INTN   Arr;
+  INTN   E;
+  INTN   T;
+  INTN   I;
+  UINTN  Shown;
+  UINTN  J;
+  CHAR8  Text[601];
+
+  Arr = ByaiJsonObjectGet (Js, Tok, Count, Root, "notices");
+  if ((Arr < 0) || (Tok[Arr].Type != ByaiJsonArray)) {
+    return 0;
+  }
+
+  Shown = 0;
+  for (I = 0; (I < Tok[Arr].Size) && (Shown < 4); I++) {
+    E = ByaiJsonArrayGet (Tok, Count, Arr, I);
+    if ((E < 0) || (Tok[E].Type != ByaiJsonObject)) {
+      continue;
+    }
+
+    if ((ByaiJsonObjectGet (Js, Tok, Count, E, "boards") >= 0) && !ForThisBoard (Js, Tok, Count, E, Board)) {
+      continue;
+    }
+
+    T = ByaiJsonObjectGet (Js, Tok, Count, E, "text");
+    if ((T < 0) || !ByaiJsonCopyString (Js, Tok, T, Text, sizeof (Text))) {
+      continue;
+    }
+
+    for (J = 0; Text[J] != '\0'; J++) {
+      if ((Text[J] != '\n') && ((Text[J] < 0x20) || (Text[J] > 0x7E))) {
+        Text[J] = '?';
+      }
+    }
+
+    if (Shown == 0) {
+      Print (L"\n");
+    }
+
+    Print (L"  * ");
+    for (J = 0; Text[J] != '\0'; J++) {
+      if (Text[J] == '\n') {
+        Print (L"\n    ");
+      } else {
+        Print (L"%c", (CHAR16)Text[J]);
+      }
+    }
+
+    Print (L"\n");
+    Shown++;
+  }
+
+  return Shown;
+}
+
+/**
   Write OS entry E to Target, check it, commit it, save the log on it, and tell the user what happened.
 **/
 STATIC
@@ -368,6 +438,7 @@ InstallOsMain (
   INSTALL_TARGET                 Targets[TARGET_MAX];
   UINTN                          TargetCount;
   INSTALL_TARGET                 *Target;
+  UINTN                          Notices;
 
   Manifest    = NULL;
   Preselected = FALSE;
@@ -528,7 +599,8 @@ InstallOsMain (
   // List what this board can install.
   //
   Print (L"\n  OS list verified (serial %lu, issued %a, key %a).\n", Serial, Issued, KeyId);
-  Print (L"  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
+  Notices = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
+  Print (L"\n  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
   Listed = 0;
   for (I = 0; (I < Tok[Os].Size) && (Listed < MAX_ENTRIES); I++) {
     E = ByaiJsonArrayGet (Tok, Count, Os, I);
@@ -543,6 +615,7 @@ InstallOsMain (
 
   CtxBegin (&Ctx);
   CtxU64 (&Ctx, "os_listed", Listed);
+  CtxU64 (&Ctx, "notices_shown", Notices);
   CtxStr (&Ctx, "board", Board);
   LogEvent ("TARGET_SELECT", NULL, EFI_SUCCESS, &Ctx);
 
