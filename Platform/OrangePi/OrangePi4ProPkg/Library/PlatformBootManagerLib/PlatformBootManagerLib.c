@@ -813,13 +813,13 @@ PlatformBootManagerAfterConsole (
     if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Cols, &Rows))) {
       Rows = 25;
     }
-    for (Sec = 3; Sec > 0; Sec--) {
-      gST->ConOut->SetCursorPosition (gST->ConOut, 2, Rows - 2);
-      Print (L"ESC/F2 Setup    F11/F7 Boot Menu    %s    starting in %u ",
-             (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString), (UINT32)Sec);
-      gBS->Stall (1000000);
-    }
-    gST->ConOut->EnableCursor (gST->ConOut, TRUE);
+    //
+    // The "starting in N" line is drawn by PlatformBootManagerWaitCallback during the BDS timeout: that is
+    // when the ESC/F2 and F7/F11 hot-keys (registered at the end of this function) actually work. A countdown
+    // here, before they exist, showed keys that did nothing on boards without a persistent variable store.
+    //
+    (VOID)Sec;
+    (VOID)Rows;
   }
   ListBlockDevices ();
 #if A733_KEY_TEST
@@ -979,6 +979,26 @@ PlatformBootManagerWaitCallback (
   UINT16  TimeoutRemain
   )
 {
-  // Silent: the boot screen shows the artwork; progress goes to serial.
+  UINTN  Cols;
+  UINTN  Rows;
+
   DEBUG ((DEBUG_ERROR, "."));
+  //
+  // BDS calls this once per second while it waits for the boot timeout, with the hot-keys live: show the key
+  // hints and the countdown here, on the bottom line of the boot screen.
+  //
+  if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Cols, &Rows))) {
+    Rows = 25;
+  }
+
+  gST->ConOut->EnableCursor (gST->ConOut, FALSE);
+  gST->ConOut->SetCursorPosition (gST->ConOut, 2, Rows - 2);
+  Print (
+    L"ESC/F2 Setup    F11/F7 Boot Menu    %s    starting in %u ",
+    (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
+    (UINT32)TimeoutRemain
+    );
+  if (TimeoutRemain == 0) {
+    gST->ConOut->EnableCursor (gST->ConOut, TRUE);
+  }
 }

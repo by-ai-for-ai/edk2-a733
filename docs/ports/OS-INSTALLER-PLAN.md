@@ -49,8 +49,9 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (t
 3. **Manifest + install log**: InstallOs app skeleton from the boot menu; signed manifest verified; tampered one refused.
    **Done from the Shell 2026-12-08** (A7A, dev key): good manifest verified and listed for the board; tampered manifest,
    flipped signature bit, other key, short signature, oversized and missing manifest all refused with fixed error
-   classes; 46 log lines, all valid JSON (`research/boards/radxa-cubie-a7a/a7a-installer-m3-2026-12-08.txt`). Still to
-   do: launch from the boot menu (no arguments, PCD URL), anti-rollback `serial`, release key. Needed a boot-stub fix
+   classes; 46 log lines, all valid JSON (`research/boards/radxa-cubie-a7a/a7a-installer-m3-2026-12-08.txt`). Also
+   launched from the firmware Boot Manager (no Shell/arguments, PCD URL, `"launch":"boot-menu"`, waits for a key, hands
+   back). Still to do: anti-rollback `serial`, release key. Needed a boot-stub fix
    first: boot0 stamps its 2 KB boot-parameter block at FD +0x1EF000 (`a7a-bootparam-overwrite-2026-12-08.txt`).
 4. **xz block decoder**: host unit test, then firmware. Test: block hashes match.
 5. **Install to a USB stick** on the A7A. Test: the stick boots Ubuntu.

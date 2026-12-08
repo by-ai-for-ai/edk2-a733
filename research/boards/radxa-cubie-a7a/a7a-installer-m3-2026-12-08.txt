@@ -56,3 +56,18 @@ BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":1,"t_ms":78,"fw":"v0.7.0-beta.1",
 BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":2,"t_ms":102,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
 BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":3,"t_ms":126,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"ip":"192.168.0.206"}}
 BYAI-LOG {"v":1,"sid":"C579118063EB2BF7","seq":4,"t_ms":160,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"FAIL","err":"HTTP_STATUS","efi_status":"0x800000000000000E","ctx":{"url":"http://192.168.0.160:8088/missing.json","bytes":0,"content_length":460,"ms":3}}
+
+# Launch from the firmware boot menu (no Shell, no arguments; URL from PcdInstallOsManifestUrl), 2026-12-08
+# Path: ESC at the countdown -> Setup -> Boot Manager -> 'Install an OS (network)' (listed with Debian, SD card, UEFI Shell).
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":0,"t_ms":6,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"START","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json","launch":"boot-menu","keys":1}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":1,"t_ms":60,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"NIC_DETECT","result":"OK","err":null,"efi_status":"0x0","ctx":{"interfaces":1,"ms":27}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":2,"t_ms":78,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"LINK","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":0,"link":"up"}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":3,"t_ms":3796,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DHCP","result":"OK","err":null,"efi_status":"0x0","ctx":{"ms":3700,"ip":"192.168.0.206"}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":4,"t_ms":3823,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json","bytes":493,"content_length":493,"ms":3}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":5,"t_ms":3861,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_FETCH","result":"OK","err":null,"efi_status":"0x0","ctx":{"url":"http://192.168.0.160:8088/manifest.json.sig","bytes":384,"content_length":384,"ms":12}}
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":6,"t_ms":3898,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"MANIFEST_VERIFY","result":"OK","err":null,"efi_status":"0x0","ctx":{"manifest_bytes":493,"sig_bytes":384,"keys":1,"key_id":"BE52A04F02164647","key":"dev (not for release)","serial":1,"issued":"2026-12-08T08:00:00Z","os_total":2}}
+OS list verified (serial 1, issued 2026-12-08T08:00:00Z, key BE52A04F02164647).
+1. Ubuntu 26.04 XFCE (r4.1)   buntu-26.04-xfce-r4.1]
+BYAI-LOG {"v":1,"sid":"08918CDFDB95B86A","seq":7,"t_ms":3963,"fw":"v0.7.0-beta.1","board":"cubie-a7a","step":"DONE","result":"OK","err":null,"efi_status":"0x0","ctx":{"os_listed":1,"board":"cubie-a7a","msg":"listing only: image install arrives in milestone 5"}}
+Installing from this list is not available in this firmware build yet.
+Press any key to return to the boot menu.
