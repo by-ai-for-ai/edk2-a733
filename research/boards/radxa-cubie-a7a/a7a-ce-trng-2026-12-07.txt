@@ -25,7 +25,38 @@ Ping 192.168.0.160 16 data bytes.
 16 bytes from 192.168.0.160 : icmp_seq=5 ttl=0 time=0~9ms
 16 bytes from 192.168.0.160 : icmp_seq=6 ttl=0 time=0~9ms
 
-# 3) Linux after hand-off (dmesg)
-KASLR enabled
-efi: SMBIOS=... RNG=0x138c3a018 MEMRESERVE=...
-random: crng init done   (at 0.000000)
+# 3) Linux after hand-off (dmesg, verbatim)
+[    0.000000] [      T0] KASLR enabled
+[    0.000000] [      T0] efi: EFI v2.7 by Radxa Cubie A7A EDK2 Port (by-ai-for-ai)
+[    0.000000] [      T0] efi: SMBIOS=0xfffe0000 SMBIOS 3.0=0x139c40000 RNG=0x138c3a018 MEMRESERVE=0x138cb9e18
+[    0.000000] [      T0] random: crng init done
+
+# 4) Second boot (warm), firmware trng2 (entropy bit re-armed per draw) + extended probe:
+#    cross-boot uniqueness, CE reset path, the driver's EFI_RNG_PROTOCOL (GetInfo, GetRNG 1/33/5000 bytes, bogus GUID)
+SunxiCeTrng: CE v0x00300201 TRNG ready (Raw, SHA-256 conditioned): Success
+CeTrngProbe: VER 0x00300201 LPC 0x00000002 CLK 0x81000000 BGR 0x00030003 MBUS 0x00000805
+CeTrngProbe: task @0xFFFF7000 buf @0xFFFF8000
+CeTrngProbe: after enable LPC 0x00000002 BGR 0x00030003
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw1 Success (irq-enable needed: 0)
+CeTrngProbe: draw1 CB03C97EB634EC4884078CE055ABB654FFEC3B0D0B31ABD1CE41B441E27A8BC6CEEF57F72FE7622A83A99DDA4484C0E4162A8DE20E7C620FFEBA5E669C383029
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw2 Success
+CeTrngProbe: draw2 30092CC70CBDB7BB59953255CAE600F01D0B58CEB1058FD4EC47F6E8BD0907525FBA7FA7375C142D19150E875FEAA646D1ADF40D029085FB9D611A0D5BE7C1C7
+CeTrngProbe: draw1 vs draw2: differ (good)
+CeTrngProbe: 16384 bytes in 48378 us | ones 65971 of 131072 (ideal 65536, +-~1000 ok) | chi2 265.00 (255 df, ~200-310 ok) | repeated 32-byte blocks 0
+CeTrngProbe: bulk-head B79EE8D169921546313B666961A3606374B87ADA54C02257AD8BB9C7617088F0
+CeTrngProbe: after CE reset LPC 0x00000000 (vendor says the entropy bit is lost)
+CeTrngProbe: len 64 irq 0 -> ISR 0x00000001 TSR 0x00000000 ERR 0x00000000 after 288 us
+CeTrngProbe: draw after reset + re-arm: Success (LPC 0x00000002)
+CeTrngProbe: LocateProtocol(RNG) Success
+CeTrngProbe: GetInfo(size 0) Buffer Too Small size 16
+CeTrngProbe: GetInfo Success count 1 first E43176D7-B6E8-4827-B784-7FFDC4B68561 (Raw yes)
+CeTrngProbe: GetRNG(NULL, 1) Success -> B3
+CeTrngProbe: GetRNG(Raw, 33) Success
+CeTrngProbe: rng33 BE7C6E53EFC94DAEED93BD1C316E37D193541BB02676F1EF2FF879885B2EC7D6C8
+CeTrngProbe: GetRNG(NULL, 5000) Success nonzero 4980/5000 head-vs-tail differ (good)
+CeTrngProbe: rng5000-tail 93C1417FD4492E35C4012FAA5BE49E1B3059E5518787F69883A45430C2B44DE4
+CeTrngProbe: GetRNG(bogus guid) Unsupported (want Unsupported)
+CeTrngProbe: finished (Success)
+# Note: ones 65971/131072 is +2.4 sigma (sigma ~181); first boot was +0.8 sigma. A 1 MiB sample is planned for the cold-boot check.

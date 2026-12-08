@@ -32,6 +32,9 @@ registers no `smccc_trng` device). The CE TRNG is the hardware source.
 
 The boot chain leaves the CE clocked and out of reset. A driver should still
 set these bits (only OR-ing them in) so it does not depend on that.
+**Not exercised on hardware:** the clock-enable write to `0x0AC0` and the keyed
+MBUS-gate write to `0x05E4` come from the vendor source only; on every boot so
+far the bits were already set, so those writes have never run.
 Caution: an earlier read at a hand-typed `0x02001000` returned all zeros —
 always use `A733_CCU_BASE` (`0x02002000`).
 
@@ -47,7 +50,7 @@ always use `A733_CCU_BASE` (`0x02002000`).
 | `0x14` | TSR | task status |
 | `0x18` | ERR | error status; 8 bits per flow (`<< 8n`): bit0 unsupported algorithm, bit1 length, bit2 key SRAM, bit5 address |
 | `0x90` | VER | version |
-| `0xD0` | LPC | bit1 = enable double TRNG entropy source, bit0 = low-power enable. Vendor sets bit1 at init **and after every CE reset**. Live value before any driver: `0` |
+| `0xD0` | LPC | bit1 = enable double TRNG entropy source, bit0 = low-power enable. Vendor sets bit1 at init **and after every CE reset**. Live value before any driver: `0`. **Observed 2026-12-07:** a CE reset (CCU+`0x0AC4` bit16 low/high) clears it to `0`; re-setting it and drawing works |
 
 ## Task descriptor (hash/RBG task, "new" layout with 5-byte addresses)
 

@@ -20,6 +20,7 @@
 #include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Protocol/Rng.h>
 
 #define CCU_BASE          0x02002000UL
 #define CCU_CE_CLK        (CCU_BASE + 0x0AC0)
@@ -349,6 +350,61 @@ CeTrngProbeMain (
     (UINT32)Repeats
     );
   Hex (L"bulk-head", Pool, 32);
+
+  //
+  // 4. Reset path: does the double-entropy bit survive a CE reset, and does a draw work after re-arming?
+  //
+  MmioAnd32 (CCU_CE_BGR, ~(UINT32)BIT16);
+  MicroSecondDelay (10);
+  MmioOr32 (CCU_CE_BGR, BIT16);
+  MicroSecondDelay (10);
+  Print (L"CeTrngProbe: after CE reset LPC 0x%08x (vendor says the entropy bit is lost)\n", MmioRead32 (CE_LPC));
+  CeClocksOn ();
+  Status = CeTrngTask (64, UseIrq, TRUE, &Us);
+  Print (L"CeTrngProbe: draw after reset + re-arm: %r (LPC 0x%08x)\n", Status, MmioRead32 (CE_LPC));
+
+  //
+  // 5. The driver's EFI_RNG_PROTOCOL.
+  //
+  {
+    EFI_RNG_PROTOCOL   *Rng;
+    EFI_RNG_ALGORITHM  Algs[4];
+    UINTN              Size;
+    STATIC UINT8       Big[5000];
+    UINT8              Small[33];
+    EFI_GUID           Bogus = { 0x12345678, 0x1234, 0x1234, { 1, 2, 3, 4, 5, 6, 7, 8 } };
+    UINTN              NonZero;
+
+    Status = gBS->LocateProtocol (&gEfiRngProtocolGuid, NULL, (VOID **)&Rng);
+    Print (L"CeTrngProbe: LocateProtocol(RNG) %r\n", Status);
+    if (!EFI_ERROR (Status)) {
+      Size   = 0;
+      Status = Rng->GetInfo (Rng, &Size, NULL);
+      Print (L"CeTrngProbe: GetInfo(size 0) %r size %u\n", Status, (UINT32)Size);
+      Size   = sizeof (Algs);
+      Status = Rng->GetInfo (Rng, &Size, Algs);
+      Print (L"CeTrngProbe: GetInfo %r count %u first %g (Raw %a)\n", Status, (UINT32)(Size / sizeof (EFI_RNG_ALGORITHM)), &Algs[0],
+        CompareGuid (&Algs[0], &gEfiRngAlgorithmRaw) ? "yes" : "NO");
+
+      Status = Rng->GetRNG (Rng, NULL, 1, Small);
+      Print (L"CeTrngProbe: GetRNG(NULL, 1) %r -> %02x\n", Status, Small[0]);
+      Status = Rng->GetRNG (Rng, &gEfiRngAlgorithmRaw, 33, Small);
+      Print (L"CeTrngProbe: GetRNG(Raw, 33) %r\n", Status);
+      Hex (L"rng33", Small, 33);
+      Status = Rng->GetRNG (Rng, NULL, sizeof (Big), Big);
+      NonZero = 0;
+      for (Index = 0; Index < sizeof (Big); Index++) {
+        NonZero += (Big[Index] != 0);
+      }
+
+      Print (L"CeTrngProbe: GetRNG(NULL, 5000) %r nonzero %u/5000 head-vs-tail %a\n", Status, (UINT32)NonZero,
+        CompareMem (Big, Big + 4968, 32) == 0 ? "IDENTICAL (BAD)" : "differ (good)");
+      Hex (L"rng5000-tail", Big + 4968, 32);
+      Status = Rng->GetRNG (Rng, &Bogus, 16, Small);
+      Print (L"CeTrngProbe: GetRNG(bogus guid) %r (want Unsupported)\n", Status);
+      Status = EFI_SUCCESS;
+    }
+  }
 
 Done:
   gBS->FreePages (Mem, 2);

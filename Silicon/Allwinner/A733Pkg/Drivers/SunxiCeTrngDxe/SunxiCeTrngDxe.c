@@ -274,6 +274,7 @@ CeTrngRead (
   }
 
   Status = EFI_SUCCESS;
+  MmioOr32 (CE_LPC, CE_LPC_DBL_ENT);   // cheap; survives anything else having reset the CE
 
   while (Length > 0) {
     Chunk   = MIN (Length, (UINTN)CE_CHUNK);
