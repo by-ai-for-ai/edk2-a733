@@ -21,6 +21,7 @@
   InstallOsLog.c
   InstallOsNet.c
   InstallOsVerify.c
+  InstallOsImage.c
   InstallOsKeyDev.h
   ByaiJson.c
   ByaiJson.h
@@ -45,6 +46,7 @@
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
+  XzDecodeLib
 
 [Protocols]
   gEfiHttpServiceBindingProtocolGuid    ## CONSUMES

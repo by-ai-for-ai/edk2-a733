@@ -224,10 +224,12 @@ UrlToAscii (
 EFI_STATUS
 HttpGetToMemory (
   IN  CHAR16       *Url,
+  IN  UINT64       RangeStart,
+  IN  UINT64       RangeLength,
   OUT UINT8        *Buf,
   IN  UINTN        BufSize,
   OUT UINTN        *Got,
-  IN  CONST CHAR8  *Step
+  IN  CONST CHAR8  *Step  OPTIONAL
   )
 {
   EFI_STATUS                    Status;
@@ -239,7 +241,8 @@ HttpGetToMemory (
   EFI_HTTP_CONFIG_DATA          Config;
   EFI_HTTPv4_ACCESS_POINT       Ipv4Node;
   EFI_HTTP_REQUEST_DATA         ReqData;
-  EFI_HTTP_HEADER               ReqHeaders[3];
+  EFI_HTTP_HEADER               ReqHeaders[4];
+  CHAR8                         RangeValue[48];
   EFI_HTTP_MESSAGE              ReqMsg;
   EFI_HTTP_TOKEN                ReqToken;
   EFI_HTTP_RESPONSE_DATA        RespData;
@@ -317,11 +320,17 @@ HttpGetToMemory (
   ReqHeaders[1].FieldValue = "edk2-a733-InstallOs/0.1";
   ReqHeaders[2].FieldName  = "Accept";
   ReqHeaders[2].FieldValue = "*/*";
-  ReqData.Method           = HttpMethodGet;
-  ReqData.Url              = Url;
+  ReqHeaders[3].FieldName  = "Range";
+  ReqHeaders[3].FieldValue = RangeValue;
+  if (RangeLength != 0) {
+    AsciiSPrint (RangeValue, sizeof (RangeValue), "bytes=%lu-%lu", RangeStart, RangeStart + RangeLength - 1);
+  }
+
+  ReqData.Method = HttpMethodGet;
+  ReqData.Url    = Url;
   ZeroMem (&ReqMsg, sizeof (ReqMsg));
   ReqMsg.Data.Request = &ReqData;
-  ReqMsg.HeaderCount  = ARRAY_SIZE (ReqHeaders);
+  ReqMsg.HeaderCount  = (RangeLength != 0) ? 4 : 3;
   ReqMsg.Headers      = ReqHeaders;
   ZeroMem (&ReqToken, sizeof (ReqToken));
   ReqToken.Message = &ReqMsg;
@@ -395,9 +404,15 @@ HttpGetToMemory (
         HttpFreeHeaderFields (RespMsg.Headers, RespMsg.HeaderCount);
       }
 
-      if (RespData.StatusCode != HTTP_STATUS_200_OK) {
+      if (RespData.StatusCode != ((RangeLength != 0) ? HTTP_STATUS_206_PARTIAL_CONTENT : HTTP_STATUS_200_OK)) {
         Status = EFI_NOT_FOUND;
-        Err    = "HTTP_STATUS";
+        Err    = "HTTP_STATUS";                // includes a server that ignored the Range header (200)
+        break;
+      }
+
+      if ((RangeLength != 0) && (ContentLength != RangeLength)) {
+        Status = EFI_PROTOCOL_ERROR;
+        Err    = "RANGE_MISMATCH";
         break;
       }
 
@@ -434,11 +449,19 @@ Done:
     HttpSb->DestroyChild (HttpSb, Child);
   }
 
-  CtxBegin (&Ctx);
-  CtxStr (&Ctx, "url", UrlA);
-  CtxU64 (&Ctx, "bytes", *Got);
-  CtxU64 (&Ctx, "content_length", ContentLength);
-  CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
-  LogEvent (Step, Err, (Err == NULL) ? EFI_SUCCESS : Status, &Ctx);
+  if ((Step != NULL) || (Err != NULL)) {             // block fetches log only failures here; the caller logs the rest
+    CtxBegin (&Ctx);
+    CtxStr (&Ctx, "url", UrlA);
+    if (RangeLength != 0) {
+      CtxU64 (&Ctx, "range_start", RangeStart);
+      CtxU64 (&Ctx, "range_length", RangeLength);
+    }
+
+    CtxU64 (&Ctx, "bytes", *Got);
+    CtxU64 (&Ctx, "content_length", ContentLength);
+    CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
+    LogEvent ((Step != NULL) ? Step : "BLOCK_FETCH", Err, (Err == NULL) ? EFI_SUCCESS : Status, &Ctx);
+  }
+
   return (Err == NULL) ? EFI_SUCCESS : (EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR);
 }

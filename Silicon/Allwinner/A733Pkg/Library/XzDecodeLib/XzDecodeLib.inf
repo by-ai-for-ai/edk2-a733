@@ -1,0 +1,34 @@
+## @file
+#  XzDecodeLib - decode one LZMA2 .xz block with XZ Embedded (0BSD, unmodified, in xz/).
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = XzDecodeLib
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000011
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = XzDecodeLib
+
+[Sources]
+  XzDecodeLib.c
+  xz/xz_config.h
+  xz/xz.h
+  xz/xz_private.h
+  xz/xz_lzma2.h
+  xz/xz_dec_lzma2.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  MemoryAllocationLib
+
+[BuildOptions]
+  # XZ Embedded is written for its own style; keep its sources untouched.
+  GCC:*_*_*_CC_FLAGS = -Wno-unused-parameter -Wno-implicit-fallthrough

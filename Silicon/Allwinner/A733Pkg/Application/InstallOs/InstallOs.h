@@ -94,10 +94,12 @@ NetBringUp (
 EFI_STATUS
 HttpGetToMemory (
   IN  CHAR16       *Url,
+  IN  UINT64       RangeStart,
+  IN  UINT64       RangeLength,       // 0 = whole resource (expects 200), else exactly this range (expects 206)
   OUT UINT8        *Buf,
   IN  UINTN        BufSize,
   OUT UINTN        *Got,
-  IN  CONST CHAR8  *Step
+  IN  CONST CHAR8  *Step  OPTIONAL    // NULL: log failures only (as BLOCK_FETCH)
   );
 
 //
@@ -127,6 +129,29 @@ ManifestVerify (
 UINTN
 ManifestKeyCount (
   VOID
+  );
+
+//
+// Image pipeline (InstallOsImage.c): fetch -> verify -> decode -> verify per .xz block, then hand each verified
+// raw block to Write (NULL = dry run: nothing is written anywhere).
+//
+typedef
+EFI_STATUS
+(*IMAGE_WRITE_FN)(
+  IN VOID        *Context,
+  IN UINT64      Offset,
+  IN CONST VOID  *Data,
+  IN UINTN       Size
+  );
+
+EFI_STATUS
+ImageInstall (
+  IN CONST CHAR8            *Js,
+  IN CONST BYAI_JSON_TOKEN  *Tok,
+  IN INTN                   Count,
+  IN INTN                   Os,
+  IN IMAGE_WRITE_FN         Write    OPTIONAL,
+  IN VOID                   *WriteContext
   );
 
 #endif

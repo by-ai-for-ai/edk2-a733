@@ -16,7 +16,7 @@
 #include "InstallOs.h"
 #include <Protocol/ShellParameters.h>
 
-#define MAX_TOKENS  8192
+#define MAX_TOKENS  32768        // ~21 tokens per image block; two 300-block images fit
 
 STATIC
 VOID
@@ -193,7 +193,7 @@ InstallOsMain (
   }
 
   Print (L"  Downloading the list of operating systems...\n");
-  Status = HttpGetToMemory (Url, Manifest, INSTALLOS_MANIFEST_MAX, &ManifestSize, "MANIFEST_FETCH");
+  Status = HttpGetToMemory (Url, 0, 0, Manifest, INSTALLOS_MANIFEST_MAX, &ManifestSize, "MANIFEST_FETCH");
   if (EFI_ERROR (Status)) {
     Fail (L"Could not download the OS list.", FromShell);
     goto Exit;
@@ -201,7 +201,7 @@ InstallOsMain (
 
   StrCpyS (SigUrl, ARRAY_SIZE (SigUrl), Url);
   StrCatS (SigUrl, ARRAY_SIZE (SigUrl), L".sig");
-  Status = HttpGetToMemory (SigUrl, Sig, INSTALLOS_SIG_MAX, &SigSize, "MANIFEST_FETCH");
+  Status = HttpGetToMemory (SigUrl, 0, 0, Sig, INSTALLOS_SIG_MAX, &SigSize, "MANIFEST_FETCH");
   if (EFI_ERROR (Status)) {
     Fail (L"Could not download the OS list's signature.", FromShell);
     goto Exit;
@@ -312,6 +312,35 @@ InstallOsMain (
   CtxStr (&Ctx, "board", Board);
   CtxStr (&Ctx, "msg", "listing only: image install arrives in milestone 5");
   LogEvent ("DONE", NULL, EFI_SUCCESS, &Ctx);
+
+  //
+  // Shell-only dry run (milestone 4/5 gate): InstallOs.efi <manifest-url> --dry-run <os-id-substring>
+  // fetches, verifies and decodes every block of that image and writes nothing.
+  //
+  if (FromShell && (Params->Argc >= 4) && (StrCmp (Params->Argv[2], L"--dry-run") == 0)) {
+    CHAR8  Want[96];
+
+    UnicodeStrToAsciiStrS (Params->Argv[3], Want, sizeof (Want));
+    for (I = 0; I < Tok[Os].Size; I++) {
+      INTN  T;
+
+      E = ByaiJsonArrayGet (Tok, Count, Os, I);
+      if ((E < 0) || (Tok[E].Type != ByaiJsonObject) || !ForThisBoard ((CONST CHAR8 *)Manifest, Tok, Count, E, Board)) {
+        continue;
+      }
+
+      T = ByaiJsonObjectGet ((CONST CHAR8 *)Manifest, Tok, Count, E, "id");
+      if ((T >= 0) && ByaiJsonCopyString ((CONST CHAR8 *)Manifest, Tok, T, Id, sizeof (Id)) && (AsciiStrStr (Id, Want) != NULL)) {
+        Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
+        Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, E, NULL, NULL);
+        Print (L"  Dry run %a: %r\n", Id, Status);
+        goto Exit;
+      }
+    }
+
+    Print (L"  No OS entry for this board matches \"%a\".\n", Want);
+    goto Exit;
+  }
 
   if (Listed == 0) {
     Print (L"    (none for this board)\n");
