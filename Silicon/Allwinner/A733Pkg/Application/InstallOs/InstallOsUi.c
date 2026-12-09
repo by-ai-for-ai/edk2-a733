@@ -95,6 +95,25 @@ UiBanner (
 }
 
 /**
+  Console width in columns (80 when unknown). The firmware console is the 80x25 mode shared with the serial port on
+  these boards, so anything wider wraps.
+**/
+UINTN
+UiCols (
+  VOID
+  )
+{
+  UINTN  Cols;
+  UINTN  Rows;
+
+  if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Cols, &Rows)) || (Cols < 40)) {
+    return 80;
+  }
+
+  return Cols;
+}
+
+/**
   A heading for one step of the Raspberry-Pi-Imager-style flow.
 **/
 VOID

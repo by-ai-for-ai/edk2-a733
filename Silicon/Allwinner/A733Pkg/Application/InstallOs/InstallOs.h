@@ -341,6 +341,11 @@ UiBanner (
   VOID
   );
 
+UINTN
+UiCols (
+  VOID
+  );
+
 VOID
 UiHeading (
   IN CONST CHAR16  *Text

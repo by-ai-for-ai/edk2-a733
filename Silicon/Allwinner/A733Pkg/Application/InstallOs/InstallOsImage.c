@@ -280,12 +280,21 @@ ProgressLine (
   UINT64  Ms;
   UINT64  Left;
 
+  CHAR16  Text[96];
+  UINTN   Cols;
+  UINTN   Len;
+  UINTN   BarW;
+
   Ms   = ElapsedMs () - T0;
   Left = ((Done == 0) || (Ms == 0)) ? 0 : DivU64x64Remainder (MultU64x64 (Ms, Total - Done), Done, NULL) / 1000;
-  Print (L"\r  ");
-  UiBar (Done, Total, 30);
-  Print (
-    L"  %s  %3u%%   %lu of %lu MB   about %lu min %02lu s left   ",
+  //
+  // One line that never wraps: the text first (the serial harnesses match it), then a bar sized to what is left
+  // of the console width. A wrapped line made every update start a new row (80-column console, seen on the Zero 4).
+  //
+  UnicodeSPrint (
+    Text,
+    sizeof (Text),
+    L"  %s %3u%%  %lu/%lu MB  about %lu min %02lu s left ",
     What,
     (UINT32)DivU64x64Remainder (MultU64x32 (Done, 100), Total, NULL),
     DivU64x32 (Done, 1000000),
@@ -293,6 +302,18 @@ ProgressLine (
     DivU64x32 (Left, 60),
     Left % 60
     );
+  Cols = UiCols ();
+  Len  = StrLen (Text);
+  BarW = (Cols > Len + 13) ? (Cols - Len - 4) : 0;    // brackets + one spare column, at least 10 wide
+  if (BarW > 40) {
+    BarW = 40;
+  }
+
+  Print (L"\r%s", Text);
+  if (BarW >= 10) {
+    UiBar (Done, Total, BarW);
+  }
+
   (VOID)I;
   (VOID)N;
 }
