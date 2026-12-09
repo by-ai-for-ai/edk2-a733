@@ -207,6 +207,7 @@ typedef struct {
   UINT32        BlockSize;
   UINT32        DiskSig;          // MBR disk signature now on the disk (0: none)
   BOOLEAN       HasPartTable;
+  BOOLEAN       HasPartitions;    // at least one of the four MBR entries is in use
   BOOLEAN       HasFirmware;      // an Allwinner boot0 ("eGON.BT0") sits in the gap before the first partition
   BOOLEAN       Usable;
   CONST CHAR16  *Why;             // why it is not usable
@@ -239,6 +240,7 @@ UINTN
 TargetScan (
   IN  EFI_HANDLE      ImageHandle,
   IN  UINT64          MinBytes,
+  IN  BOOLEAN         AllowFirmwareCard,
   OUT INSTALL_TARGET  *List,
   IN  UINTN           Max
   );

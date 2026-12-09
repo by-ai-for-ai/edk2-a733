@@ -12,6 +12,7 @@
          InstallOs.efi [manifest-url]                       (the .sig is fetched from <url>.sig)
          InstallOs.efi <manifest-url> --install <os-id>     (preselects the OS; still asks for the drive and ERASE)
          InstallOs.efi <manifest-url> --dry-run <os-id>     (fetch, verify and decode only; writes nothing)
+         InstallOs.efi [manifest-url] [...] --override      (also offer the drive holding this board's boot0/firmware)
 
   Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -353,12 +354,13 @@ InstallOne (
   }
 
   //
-  // Another disk in the board with the same disk ID (e.g. the SD card this image was first written to) would make
-  // root=PARTUUID ambiguous for Linux.
+  // Another disk in the board with the same disk ID and partitions on it (e.g. the SD card this image was first
+  // written to) would make root=PARTUUID ambiguous for Linux. A firmware-only card keeps the ID but has no
+  // partitions, so it cannot clash.
   //
   Clash = FALSE;
   for (I = 0; I < AllCount; I++) {
-    if ((All[I].Handle != Target->Handle) && All[I].HasPartTable && (All[I].DiskSig == NewSig)) {
+    if ((All[I].Handle != Target->Handle) && All[I].HasPartitions && (All[I].DiskSig == NewSig)) {
       Clash = TRUE;
       CtxU64 (&Ctx, "same_disk_id_elsewhere", 1);
     }
@@ -376,10 +378,10 @@ InstallOne (
   Print (L"\n");
   if (Clash) {
     for (I = 0; I < AllCount; I++) {
-      if ((All[I].Handle != Target->Handle) && All[I].HasPartTable && (All[I].DiskSig == NewSig)) {
+      if ((All[I].Handle != Target->Handle) && All[I].HasPartitions && (All[I].DiskSig == NewSig)) {
         Print (L"\n  IMPORTANT: the %s (", All[I].Name);
         PrintSize (All[I].Bytes);
-        Print (L") has the same disk ID (%08x). Remove it before\n  starting the new system, or Linux may start from the wrong disk.\n", NewSig);
+        Print (L") has the same disk ID (%08x) and partitions on it. Remove it\n  (or wipe it) before starting the new system, or Linux may start from the wrong disk.\n", NewSig);
       }
     }
   }
@@ -432,6 +434,7 @@ InstallOsMain (
   UINTN                          Usable;
   UINTN                          UsableIdx[TARGET_MAX];
   BOOLEAN                        Preselected;
+  BOOLEAN                        AllowFirmwareCard;
   CHAR16                         Line[32];
   UINT64                         RawSize;
   UINT64                         FirstDataLba;
@@ -454,8 +457,20 @@ InstallOsMain (
   LogInit ();
 
   FromShell = (BOOLEAN)(!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiShellParametersProtocolGuid, (VOID **)&Params)));
+  //
+  // --override (Shell only, anywhere on the command line): also offer a drive that holds an Allwinner boot0, i.e.
+  // the card a board without SPI flash starts this firmware from. Off by default: see TargetScan.
+  //
+  AllowFirmwareCard = FALSE;
+  if (FromShell) {
+    for (I = 1; I < (INTN)Params->Argc; I++) {
+      if (StrCmp (Params->Argv[I], L"--override") == 0) {
+        AllowFirmwareCard = TRUE;
+      }
+    }
+  }
   Url[0]    = L'\0';
-  if (FromShell && (Params->Argc >= 2)) {
+  if (FromShell && (Params->Argc >= 2) && (Params->Argv[1][0] != L'-')) {
     StrCpyS (Url, ARRAY_SIZE (Url), Params->Argv[1]);
   } else {
     PcdUrl = (CONST CHAR16 *)PcdGetPtr (PcdInstallOsManifestUrl);
@@ -692,7 +707,7 @@ InstallOsMain (
     for ( ; ; ) {
       TargetFreeList (Targets, TargetCount);
       Print (L"\n  Looking for drives...\n");
-      TargetCount = TargetScan (ImageHandle, RawSize, Targets, TARGET_MAX);
+      TargetCount = TargetScan (ImageHandle, RawSize, AllowFirmwareCard, Targets, TARGET_MAX);
       Usable      = 0;
       for (I = 0; I < (INTN)TargetCount; I++) {
         if (Targets[I].Usable) {

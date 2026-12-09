@@ -244,6 +244,7 @@ UINTN
 TargetScan (
   IN  EFI_HANDLE      ImageHandle,
   IN  UINT64          MinBytes,
+  IN  BOOLEAN         AllowFirmwareCard,
   OUT INSTALL_TARGET  *List,
   IN  UINTN           Max
   )
@@ -305,8 +306,15 @@ TargetScan (
       Sec = ReadSectors (BlockIo, 0, 512);
       if (Sec != NULL) {
         if ((Sec[510] == 0x55) && (Sec[511] == 0xAA)) {
+          UINTN  E;
+
           T->HasPartTable = TRUE;
           T->DiskSig      = ReadUnaligned32 ((UINT32 *)(Sec + MBR_TABLE_OFFSET));
+          for (E = 0; E < 4; E++) {
+            if (Sec[446 + E * 16 + 4] != 0) {     // partition type byte: 0 = unused entry
+              T->HasPartitions = TRUE;
+            }
+          }
         }
 
         FreePages (Sec, 1);
@@ -330,6 +338,13 @@ TargetScan (
     T->Usable = FALSE;
     if (IsPrefix (Dp, SelfDp)) {
       T->Why = L"the installer is running from it";
+    } else if (T->HasFirmware && !AllowFirmwareCard) {
+      //
+      // An Allwinner boot0 in the gap = the card a board starts its firmware from (the Orange Pi Zero 3W / Zero 4
+      // have no SPI flash). Installing onto it overwrites the medium this firmware runs from; an interrupted install
+      // would leave the board unable to start until the card is rebuilt on a PC. Off unless asked for explicitly.
+      //
+      T->Why = L"holds the firmware this board starts from (InstallOs --override to allow)";
     } else if (BlockIo->Media->ReadOnly) {
       T->Why = (Kind == TargetSd) ? L"this firmware cannot write SD cards yet" : L"read-only";
     } else if (T->BlockSize != 512) {
