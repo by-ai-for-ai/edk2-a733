@@ -20,6 +20,7 @@
 
 #include "InstallOs.h"
 #include <Protocol/ShellParameters.h>
+#include <Protocol/Rng.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 
 #define MAX_TOKENS  32768        // ~21 tokens per image block; two 300-block images fit
@@ -271,6 +272,52 @@ ShowNotices (
 }
 
 /**
+  A disk ID for a new install: random, not 0, not one of the image's marker IDs (0xa733xxxx), and not the ID of any
+  disk the board can see now. Uses the RNG protocol when there is one, else the performance counter (which still
+  differs every time). 0 if no such value turned up (the image's ID is kept; its first boot replaces it).
+**/
+STATIC
+UINT32
+NewDiskSig (
+  IN CONST INSTALL_TARGET  *All,
+  IN UINTN                 AllCount
+  )
+{
+  EFI_RNG_PROTOCOL  *Rng;
+  UINT32            Sig;
+  UINT64            Pc;
+  UINTN             Try;
+  UINTN             I;
+  BOOLEAN           Used;
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gEfiRngProtocolGuid, NULL, (VOID **)&Rng))) {
+    Rng = NULL;
+  }
+
+  for (Try = 0; Try < 64; Try++) {
+    if ((Rng == NULL) || EFI_ERROR (Rng->GetRNG (Rng, NULL, sizeof (Sig), (UINT8 *)&Sig))) {
+      Pc  = GetPerformanceCounter ();
+      Sig = (UINT32)Pc ^ (UINT32)RShiftU64 (Pc, 32) ^ (UINT32)((Try + 1) * 0x9E3779B9u);
+    }
+
+    if ((Sig == 0) || ((Sig >> 16) == 0xA733)) {
+      continue;
+    }
+
+    Used = FALSE;
+    for (I = 0; I < AllCount; I++) {
+      Used |= (All[I].DiskSig == Sig);
+    }
+
+    if (!Used) {
+      return Sig;
+    }
+  }
+
+  return 0;
+}
+
+/**
   Write OS entry E to Target, check it, commit it, save the log on it, and tell the user what happened.
 **/
 STATIC
@@ -329,6 +376,13 @@ InstallOne (
   Status       = ImageInstall (Js, Tok, Count, E, &Sink);
   NewSig = 0;
   if (!EFI_ERROR (Status)) {
+    //
+    // An image that finds its root through the boot disk's ID gets an ID of its own (see TargetCommit).
+    //
+    if (W.HaveSector0 && (ReadUnaligned32 ((UINT32 *)(W.Sector0 + 440)) == INSTALLOS_IMAGE_SIG_UNIQUE)) {
+      W.NewDiskSig = NewDiskSig (All, AllCount);
+    }
+
     Status = TargetCommit (&W);
     if (!EFI_ERROR (Status)) {
       NewSig = ReadUnaligned32 ((UINT32 *)(W.Sector0 + 440));

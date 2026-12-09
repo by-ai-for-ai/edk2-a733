@@ -99,6 +99,8 @@ def main():
         print(f'== {oid}: {path}', flush=True)
         blocks = block_index(path)
         raw_size, raw_sha = hash_blocks(path, blocks)
+        with lzma.open(path) as f:                     # informational: the image's own MBR disk ID
+            disk_id = '%08x' % int.from_bytes(f.read(512)[440:444], 'little')
         for b in blocks:
             b.pop('_csize_total')
         oses.append({
@@ -106,7 +108,7 @@ def main():
             'boards': boards.split(','), 'min_fw': a.min_fw,
             'raw_size': raw_size, 'raw_sha256': raw_sha,
             'xz_size': os.path.getsize(path),
-            'disk_id': 'a7330004', 'first_data_lba': 65536,
+            'disk_id': disk_id, 'first_data_lba': 65536,
             'urls': [a.base_url.rstrip('/') + '/' + os.path.basename(path)],
             'blocks': blocks,
         })

@@ -12,7 +12,10 @@
        reads as blank, never a half-written one that tries to boot.
     3. Every image block is written; the image's own sector 0 is held back (written with its table zeroed).
     4. Flush, then the image pipeline reads every block back and checks it against the signed manifest.
-    5. Only then is the real sector 0 (partition table) written, flushed and read back.
+    5. Only then is the real sector 0 (partition table) written, flushed and read back. If the caller set
+       NewDiskSig, that sector carries it in place of the image's disk ID, so this install does not share its
+       disk ID (and with it root=PARTUUID) with any other copy of the image. It is patched only here, after the
+       read-back check of the image, which compares against the image's own sector 0.
   A disk that holds board firmware in the gap before its first partition (an Allwinner boot0, "eGON.BT0", at
   sector 16 or 256) keeps that gap untouched: the image's gap must be all zeros, nothing is written there, and the
   gap's SHA-256 before and after the install must match.
@@ -812,6 +815,11 @@ TargetCommit (
     }
 
     CtxStr (&Ctx, "firmware_area", "unchanged");
+  }
+
+  CtxU64 (&Ctx, "disk_sig_image", ReadUnaligned32 ((UINT32 *)(W->Sector0 + MBR_TABLE_OFFSET)));
+  if (W->NewDiskSig != 0) {
+    WriteUnaligned32 ((UINT32 *)(W->Sector0 + MBR_TABLE_OFFSET), W->NewDiskSig);
   }
 
   Status = BlkIo (W, TRUE, 0, W->Sector0, W->BlockSize);

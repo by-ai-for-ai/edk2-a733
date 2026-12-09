@@ -14,18 +14,23 @@
 #   No vendor binaries: the AIC8800 WiFi/BT firmware is fetched on first boot (a733-wifi-firmware).
 #
 # Output: $OUT/ubuntu-26.04-a733-edk2-<flavor>.img(.xz)
-#   MBR, label-id 0xa7330004. Sectors 1-65535 stay empty: boards whose firmware lives on the SD card
+#   MBR, label-id 0xa7330005 (see DISK_ID below). Sectors 1-65535 stay empty: boards whose firmware lives on the SD card
 #   (Zero 3W, Cubie A7A) get boot0 + boot package there from tools/sdcard-maker/a733-make-card.
 #   p1 ESP (FAT32, 1 GB) at sector 65536: \EFI\BOOT\BOOTAA64.EFI (GRUB) + grub.cfg, vmlinuz-618, \dtb\*.dtb,
 #      the firmware's install logs, and room for future firmware-side files
-#   p2 root (ext4), PARTUUID a7330004-02, grown to fill the disk on first boot.
+#   p2 root (ext4), grown to fill the disk on first boot.
+#   Every install gets its own disk ID and filesystem IDs (installer / a733-firstboot); nothing in the image names
+#   a filesystem by ID: GRUB reads the boot disk's PARTUUID at boot, a733-esp-generator mounts that disk's ESP.
 #
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 set -euo pipefail
 FLAVOR=${1:?usage: build-ubuntu-image.sh <gnome|xfce>}
 KVER=6.18.65-a733
-DISK_ID=a7330004
-ROOT_PARTUUID=$DISK_ID-02          # Linux 6.18 boots without an initrd: root=PARTUUID
+# 0xa7330005 marks an image that takes its root from the disk GRUB booted from. The edk2-a733 installer replaces it
+# with a random disk ID while installing (only for this value: older images had 0xa7330004 written into grub.cfg);
+# a733-firstboot replaces it on cards written any other way. Defaults kept: ROOT_UUID/ESP_ID, replaced on first boot.
+DISK_ID=a7330005
+ROOT_PARTUUID=$DISK_ID-02          # GRUB's fallback only; Linux 6.18 boots without an initrd: root=PARTUUID
 ROOT_UUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0001
 ESP_ID=A7330001
 ESP_START=65536                    # sectors; a733-make-card refuses images whose first partition starts earlier
@@ -59,7 +64,7 @@ echo "$GPU_FW_SHA  $ART/gpu/$GPU_FW" | sha256sum -c --quiet
 [ -f $ART/gpu/LICENSE.powervr ] || { echo "missing $ART/gpu/LICENSE.powervr"; exit 1; }
 MESA_TAR=$(ls $ART/gpu/mesa-*-a733-arm64.tar.xz | head -1)
 [ -f "$MESA_TAR" ] || { echo "missing the PowerVR Mesa tarball in $ART/gpu"; exit 1; }
-for f in $HERE/grub/grub.cfg $HERE/rootfs/a733-firstboot; do [ -f $f ] || { echo "missing $f"; exit 1; }; done
+for f in $HERE/grub/grub.cfg $HERE/rootfs/a733-firstboot $HERE/rootfs/a733-esp-generator; do [ -f $f ] || { echo "missing $f"; exit 1; }; done
 
 mkdir -p $OUT
 W=$OUT/$FLAVOR; R=$W/rootfs
@@ -110,6 +115,11 @@ install -m 755 $HERE/rootfs/90-a733-wifi-firmware $R/etc/NetworkManager/dispatch
 install -m 755 $HERE/rootfs/a733-ethernet-leds $R/usr/local/sbin/a733-ethernet-leds
 install -m 755 $HERE/rootfs/90-a733-ethernet-leds $R/etc/NetworkManager/dispatcher.d/90-a733-ethernet-leds
 for s in a733-board-init a733-bt-addr a733-bt-reset a733-firstboot; do install -m 755 $HERE/rootfs/$s $R/usr/local/sbin/$s; done
+sed -i -e "s/@DISK_ID@/$DISK_ID/" -e "s/@ROOT_UUID@/$ROOT_UUID/" -e "s/@ESP_UUID@/${ESP_ID:0:4}-${ESP_ID:4:4}/" \
+  $R/usr/local/sbin/a733-firstboot
+grep -q '@' $R/usr/local/sbin/a733-firstboot && { echo "unfilled placeholder in a733-firstboot"; exit 1; }
+mkdir -p $R/etc/systemd/system-generators
+install -m 755 $HERE/rootfs/a733-esp-generator $R/etc/systemd/system-generators/a733-esp-generator
 cp $HERE/rootfs/*.service $R/etc/systemd/system/
 cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
 install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-gpu-name.rules
@@ -175,9 +185,11 @@ if ! grep -qs 'renderer: NetworkManager' $R/usr/lib/netplan/*.yaml $R/etc/netpla
   chmod 600 $R/etc/netplan/01-network-manager-all.yaml
 fi
 
+# No filesystem IDs here: another drive with a copy of this image would match them. "/" is whatever the kernel mounted
+# (root=PARTUUID from GRUB); this line only gives its options and turns on the root fsck. /boot/efi is mounted by
+# /etc/systemd/system-generators/a733-esp-generator from the same disk.
 cat > $R/etc/fstab <<EOF
-UUID=$ROOT_UUID  /          ext4  errors=remount-ro  0 1
-UUID=${ESP_ID:0:4}-${ESP_ID:4:4}  /boot/efi  vfat  umask=0077  0 1
+/dev/root  /  ext4  errors=remount-ro  0 1
 EOF
 mkdir -p $R/boot/efi
 
@@ -193,7 +205,7 @@ start=$(( ESP_START + ESP_MB * 2048 )), type=83
 EOF
 LOOP=$(losetup -Pf --show $IMG)
 mkfs.vfat -F32 -n UBUNTU-EFI -i $ESP_ID ${LOOP}p1 >/dev/null
-mkfs.ext4 -q -L ubuntu-root -U $ROOT_UUID ${LOOP}p2
+mkfs.ext4 -q -L ubuntu-root -U $ROOT_UUID -O metadata_csum_seed ${LOOP}p2   # csum_seed: first boot can change the UUID while mounted
 M=$W/mnt; mkdir -p $M; mount ${LOOP}p2 $M; mkdir -p $M/boot/efi; mount ${LOOP}p1 $M/boot/efi
 cp -a $R/. $M/
 E=$M/boot/efi
@@ -203,7 +215,7 @@ for d in $DTBS; do install -m 644 $ART/$d $E/dtb/$d; done
 # GRUB with no device in its prefix: it reads \EFI\BOOT\grub.cfg from the volume it was loaded from ($cmdpath),
 # never from a disk found by UUID (an older card with the same UUID must not supply the menu).
 chroot $M grub-mkimage -O arm64-efi -p /EFI/BOOT -o /boot/efi/EFI/BOOT/BOOTAA64.EFI \
-  part_msdos part_gpt fat ext2 normal linux fdt smbios configfile echo test regexp sleep ls cat \
+  part_msdos part_gpt fat ext2 normal linux fdt smbios configfile echo test regexp probe sleep ls cat \
   efi_gop gfxterm font all_video
 sed -e "s/@ROOT_PARTUUID@/$ROOT_PARTUUID/" -e "s/@EXTRA_ARGS@/quiet splash plymouth.ignore-serial-consoles/" \
   $HERE/grub/grub.cfg > $E/EFI/BOOT/grub.cfg

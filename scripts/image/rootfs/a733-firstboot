@@ -1,12 +1,71 @@
 #!/bin/bash
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
-# First boot of a fresh image: grow the root partition to fill the disk,
-# create SSH host keys, name the host after the board, unblock Bluetooth/WiFi. Runs once.
+# First boot of a fresh image: grow the root partition to fill the disk, give this install its own disk and
+# filesystem IDs, create SSH host keys, name the host after the board, unblock Bluetooth/WiFi.
+# Runs until every ID step has succeeded (normally exactly once).
 set -u
 ROOT=$(findmnt -no SOURCE /)
 DISK=/dev/$(lsblk -no PKNAME "$ROOT")
 PART=$(cat /sys/class/block/$(basename "$ROOT")/partition)
 growpart "$DISK" "$PART" && resize2fs "$ROOT"
+
+# Every copy of the image starts with the same IDs (filled in by build-ubuntu-image.sh). Two drives with the same
+# IDs in one board make Linux pick its root or /boot/efi from the wrong one, so replace whatever is still the
+# build default. The edk2-a733 installer already replaced the disk ID; a card written with dd or the card maker
+# has not. GRUB reads the disk ID at boot, so nothing else needs editing.
+IMAGE_DISK_ID=0x@DISK_ID@
+IMAGE_ROOT_UUID=@ROOT_UUID@
+IMAGE_ESP_UUID=@ESP_UUID@
+ids_ok=1
+
+new_disk_id() {
+  local v
+  while :; do
+    v=$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')
+    [ "$v" != 00000000 ] && [ "${v:0:4}" != a733 ] && { echo "0x$v"; return; }
+  done
+}
+
+if [ "$(sfdisk --disk-id "$DISK")" = "$IMAGE_DISK_ID" ]; then
+  ID=$(new_disk_id)
+  # The kernel keeps using the old table until the next boot (the disk is busy); that is fine.
+  sfdisk --no-reread --disk-id "$DISK" "$ID" || true
+  if [ "$(sfdisk --disk-id "$DISK")" = "$ID" ]; then
+    echo "a733-firstboot: disk ID $IMAGE_DISK_ID -> $ID"
+  else
+    echo "a733-firstboot: could not change the disk ID" >&2; ids_ok=0
+  fi
+fi
+
+if [ "$(blkid -p -s UUID -o value "$ROOT")" = "$IMAGE_ROOT_UUID" ]; then
+  if tune2fs -U random "$ROOT"; then
+    echo "a733-firstboot: root filesystem UUID -> $(blkid -p -s UUID -o value "$ROOT")"
+  else
+    echo "a733-firstboot: could not change the root filesystem UUID" >&2; ids_ok=0
+  fi
+fi
+
+ESP=
+for p in $(lsblk -nro PATH "$DISK"); do
+  [ "$(cat /sys/class/block/$(basename "$p")/partition 2>/dev/null)" = 1 ] && ESP=$p
+done
+if [ -n "$ESP" ] && [ "$(blkid -p -s UUID -o value "$ESP")" = "$IMAGE_ESP_UUID" ]; then
+  # fatlabel wants the volume unmounted; /boot/efi comes back from its generated unit (a733-esp-generator).
+  WAS_MOUNTED=0
+  findmnt -n "$ESP" >/dev/null && WAS_MOUNTED=1
+  if [ $WAS_MOUNTED = 0 ] || umount "$ESP"; then
+    if fatlabel -i -r "$ESP"; then
+      echo "a733-firstboot: ESP volume ID -> $(blkid -p -s UUID -o value "$ESP")"
+    else
+      echo "a733-firstboot: could not change the ESP volume ID" >&2; ids_ok=0
+    fi
+    [ $WAS_MOUNTED = 1 ] && { systemctl start boot-efi.mount || mount -o umask=0077 "$ESP" /boot/efi; }
+  else
+    echo "a733-firstboot: /boot/efi is busy; the ESP volume ID is changed on a later boot" >&2; ids_ok=0
+  fi
+fi
+udevadm trigger --subsystem-match=block --action=change || true
+
 ssh-keygen -A
 # One image serves several boards: name the host after the board's device tree (the image ships as 'a733').
 COMPAT=$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null)
@@ -20,4 +79,8 @@ if [ -n "$NAME" ] && [ "$(cat /etc/hostname)" = a733 ]; then
   hostname "$NAME"
 fi
 rfkill unblock all || true
-systemctl disable a733-firstboot.service
+if [ $ids_ok = 1 ]; then
+  systemctl disable a733-firstboot.service
+else
+  echo "a733-firstboot: some IDs are still the image's; trying again next boot" >&2
+fi

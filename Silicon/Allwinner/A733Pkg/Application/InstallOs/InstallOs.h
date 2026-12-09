@@ -200,6 +200,13 @@ typedef enum {
 
 #define TARGET_MAX  12
 
+//
+// Disk ID (MBR signature) of images that take their root from the disk GRUB booted from (build-ubuntu-image.sh).
+// Only such an image gets a fresh random disk ID at commit; older images (0xa7330004) have their ID written into
+// grub.cfg and keep it.
+//
+#define INSTALLOS_IMAGE_SIG_UNIQUE  0xA7330005u
+
 typedef struct {
   EFI_HANDLE    Handle;
   TARGET_KIND   Kind;
@@ -227,6 +234,7 @@ typedef struct {
   UINT8           *Sector0Held;   // what was written in its place (partition table zeroed)
   UINT8           *Bounce;
   UINT8           FwShaBefore[32];
+  UINT32          NewDiskSig;     // written over the image's disk ID by TargetCommit (0: keep the image's)
   BOOLEAN         HaveSector0;
   BOOLEAN         Opened;
   BOOLEAN         Flushed;
