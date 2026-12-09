@@ -30,6 +30,11 @@ UiCustomizeFrontPage (
   )
 {
   //
+  // "Install an OS (network)" first, so the cursor starts on it (builds with the installer only).
+  //
+  UiCreateInstallOsMenu (HiiHandle, StartOpCodeHandle);
+
+  //
   // Create "Select Language" menu with Oneof opcode.
   //
   UiCreateLanguageMenu (HiiHandle, StartOpCodeHandle);

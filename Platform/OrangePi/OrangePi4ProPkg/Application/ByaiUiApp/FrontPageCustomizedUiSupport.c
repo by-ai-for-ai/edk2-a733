@@ -24,6 +24,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Library/UefiHiiServicesLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiBootManagerLib.h>
 #include "FrontPageCustomizedUiSupport.h"
 
 //
@@ -37,6 +38,39 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #define FRONT_PAGE_KEY_CONTINUE  0x1000
 #define FRONT_PAGE_KEY_RESET     0x1001
 #define FRONT_PAGE_KEY_LANGUAGE  0x1002
+#define FRONT_PAGE_KEY_INSTALLOS 0x1003
+
+//
+// The OS installer (Silicon/Allwinner/A733Pkg/Application/InstallOs): FILE_GUID of the FV file its boot option
+// ("Install an OS (network)", registered by PlatformBootManagerLib) points at.
+//
+STATIC EFI_GUID  mInstallOsFileGuid = { 0xa733e7e0, 0x6d2b, 0x4f5c, { 0x9a, 0x41, 0x0c, 0x0d, 0x00, 0x00, 0x00, 0x10 } };
+
+/**
+  Index of the installer's boot option in Options, or Count if this build has none.
+**/
+STATIC
+UINTN
+InstallOsOptionIndex (
+  IN EFI_BOOT_MANAGER_LOAD_OPTION  *Options,
+  IN UINTN                         Count
+  )
+{
+  UINTN                     Index;
+  EFI_DEVICE_PATH_PROTOCOL  *Node;
+  EFI_GUID                  *Name;
+
+  for (Index = 0; Index < Count; Index++) {
+    for (Node = Options[Index].FilePath; (Node != NULL) && !IsDevicePathEnd (Node); Node = NextDevicePathNode (Node)) {
+      Name = EfiGetNameGuidFromFwVolDevicePathNode ((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node);
+      if ((Name != NULL) && CompareGuid (Name, &mInstallOsFileGuid)) {
+        return Index;
+      }
+    }
+  }
+
+  return Count;
+}
 #define FRONT_PAGE_KEY_DRIVER    0x2000
 
 typedef struct {
@@ -184,7 +218,8 @@ UiSupportLibCallbackHandler (
 {
   if ((QuestionId != FRONT_PAGE_KEY_CONTINUE) &&
       (QuestionId != FRONT_PAGE_KEY_RESET) &&
-      (QuestionId != FRONT_PAGE_KEY_LANGUAGE))
+      (QuestionId != FRONT_PAGE_KEY_LANGUAGE) &&
+      (QuestionId != FRONT_PAGE_KEY_INSTALLOS))
   {
     return FALSE;
   }
@@ -225,6 +260,28 @@ UiSupportLibCallbackHandler (
 
       case FRONT_PAGE_KEY_LANGUAGE:
         *Status = LanguageChangeHandler (Value);
+        break;
+
+      case FRONT_PAGE_KEY_INSTALLOS:
+        //
+        // Start the installer the way BootManagerUiLib starts a boot option from its menu; Setup comes back when
+        // the installer returns (cancelled, or failed before writing).
+        //
+        {
+          EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
+          UINTN                         Count;
+          UINTN                         Index;
+
+          Options = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+          Index   = InstallOsOptionIndex (Options, Count);
+          if (Index < Count) {
+            gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+            gST->ConOut->ClearScreen (gST->ConOut);
+            EfiBootManagerBoot (&Options[Index]);
+          }
+
+          EfiBootManagerFreeLoadOptions (Options, Count);
+        }
         break;
 
       case FRONT_PAGE_KEY_RESET:
@@ -417,6 +474,48 @@ UiCreateContinueMenu (
     EFI_IFR_FLAG_CALLBACK,
     0
     );
+}
+
+/**
+  Create the "Install an OS (network)" entry: the first item on the front page, so the cursor starts on it.
+  Nothing is added on builds without the installer.
+
+  @param    HiiHandle           The hii handle for the Uiapp driver.
+  @param    StartOpCodeHandle   The opcode handle to save the new opcode.
+
+**/
+VOID
+UiCreateInstallOsMenu (
+  IN EFI_HII_HANDLE  HiiHandle,
+  IN VOID            *StartOpCodeHandle
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
+  UINTN                         Count;
+  BOOLEAN                       Present;
+  EFI_STRING_ID                 Prompt;
+  EFI_STRING_ID                 Help;
+  EFI_STRING_ID                 Title;
+
+  Options = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  Present = (BOOLEAN)(InstallOsOptionIndex (Options, Count) < Count);
+  EfiBootManagerFreeLoadOptions (Options, Count);
+  if (!Present) {
+    return;
+  }
+
+  Title  = HiiSetString (HiiHandle, 0, L"New: install Ubuntu straight from the firmware", NULL);
+  Prompt = HiiSetString (HiiHandle, 0, L">> Install an OS (network) <<", NULL);
+  Help   = HiiSetString (
+             HiiHandle,
+             0,
+             L"Download Ubuntu 26.04 (XFCE or GNOME) over Ethernet and install it on a USB drive. "
+             L"Every piece is checked against a signed list. Shortcut at power-on: I.",
+             NULL
+             );
+  HiiCreateSubTitleOpCode (StartOpCodeHandle, Title, 0, 0, 0);
+  HiiCreateActionOpCode (StartOpCodeHandle, FRONT_PAGE_KEY_INSTALLOS, Prompt, Help, EFI_IFR_FLAG_CALLBACK, 0);
+  HiiCreateSubTitleOpCode (StartOpCodeHandle, STRING_TOKEN (STR_NULL_STRING), 0, 0, 0);
 }
 
 /**

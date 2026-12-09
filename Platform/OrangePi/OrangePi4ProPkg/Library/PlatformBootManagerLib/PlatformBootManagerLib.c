@@ -467,6 +467,11 @@ RenameStaleSdOptions (
 // connection asserted in TcpMisc.c (Hash2 Not Found). Creating our own child here, before ConnectAll binds the
 // network stack, means TcpDxe always finds Hash2 and never creates or destroys one.
 //
+//
+// The OS installer's boot option, if this build carries it (A733_INSTALLER): the countdown advertises its hot-key.
+//
+STATIC UINT16  mInstallOsOption = 0xFFFF;
+
 STATIC
 VOID
 HoldHash2Instance (
@@ -943,6 +948,37 @@ PlatformBootManagerAfterConsole (
     }
     EfiBootManagerFreeLoadOptions (Options, OptionCount);
 
+    //
+    // I -> Install an OS (network), when this build carries the installer. The countdown line advertises it.
+    //
+    {
+      EFI_GUID                      InstallOsGuid = { 0xa733e7e0, 0x6d2b, 0x4f5c, { 0x9a, 0x41, 0x0c, 0x0d, 0x00, 0x00, 0x00, 0x10 } };
+      EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+      UINTN                         Count;
+      UINTN                         I;
+      EFI_GUID                      *G;
+      EFI_INPUT_KEY                 KeyI;
+
+      Opts = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+      for (I = 0; I < Count; I++) {
+        G = FvFileGuidOf (Opts[I].FilePath);
+        if ((G != NULL) && CompareGuid (G, &InstallOsGuid)) {
+          mInstallOsOption = (UINT16)Opts[I].OptionNumber;
+          break;
+        }
+      }
+      EfiBootManagerFreeLoadOptions (Opts, Count);
+
+      if (mInstallOsOption != 0xFFFF) {
+        KeyI.ScanCode    = SCAN_NULL;
+        KeyI.UnicodeChar = L'i';
+        EfiBootManagerAddKeyOptionVariable (NULL, mInstallOsOption, 0, &KeyI, NULL);
+        KeyI.UnicodeChar = L'I';
+        EfiBootManagerAddKeyOptionVariable (NULL, mInstallOsOption, 0, &KeyI, NULL);
+        DEBUG ((DEBUG_ERROR, "BootMgr: I = Install an OS (Boot%04x)\n", (UINT32)mInstallOsOption));
+      }
+    }
+
     if (SetupOption != 0xFFFF) {
       Esc.ScanCode    = SCAN_ESC;
       Esc.UnicodeChar = CHAR_NULL;
@@ -1028,8 +1064,18 @@ PlatformBootManagerWaitCallback (
 
   gST->ConOut->EnableCursor (gST->ConOut, FALSE);
   gST->ConOut->SetCursorPosition (gST->ConOut, 2, Rows - 2);
+  Print (L"ESC/F2 Setup    F11/F7 Boot Menu    ");
+  if (mInstallOsOption != 0xFFFF) {
+    //
+    // The installer is the feature to find: white on red, like its title bar.
+    //
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_WHITE, EFI_RED));
+    Print (L" I  Install an OS ");
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+    Print (L"    ");
+  }
   Print (
-    L"ESC/F2 Setup    F11/F7 Boot Menu    %s    starting in %u ",
+    L"%s    starting in %u ",
     (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
     (UINT32)TimeoutRemain
     );

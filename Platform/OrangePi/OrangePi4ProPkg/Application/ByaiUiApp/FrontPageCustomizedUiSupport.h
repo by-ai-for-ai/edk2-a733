@@ -16,6 +16,12 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
 VOID
+UiCreateInstallOsMenu (
+  IN EFI_HII_HANDLE  HiiHandle,
+  IN VOID            *StartOpCodeHandle
+  );
+
+VOID
 UiCreateContinueMenu (
   IN EFI_HII_HANDLE  HiiHandle,
   IN VOID            *StartOpCodeHandle
