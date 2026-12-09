@@ -11,13 +11,13 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
+**[⬇ v0.7.0 for the Radxa Cubie A7A](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.0)**: **install Ubuntu straight from the firmware.** Pick "Install an OS (network)" in the boot menu, choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it over Ethernet. Tested on the A7A with the firmware in SPI flash and no SD card. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in. Orange Pi Zero 3W: v0.7.0-beta.2 from the [r4.1 release](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.06-r4.1).
+
+**Orange Pi 4 Pro:** **[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**: it hands the NPU its SRAM at boot, as Orange Pi's U-Boot does. **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
-**[⬇ Ubuntu 26.04 images r3 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.02-r3)**: ready-to-flash SD-card
-images that boot through this firmware (needs v0.6.4). **Linux 6.18 with the GPU working**, no setup; Orange Pi's 5.15 kernel stays
-in the boot menu as a fallback. Includes `a733-config`. Unofficial; WiFi/Bluetooth firmware is fetched from Orange Pi on first boot.
+**[⬇ Ubuntu 26.04 images r5 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working**, no setup. Includes `a733-config`. Unofficial.
 
 ### Update the firmware from Linux: `a733-config`
 
@@ -61,6 +61,7 @@ with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
 
 | Version | What became possible |
 |---|---|
+| **v0.7.0** (2026-12-09, Cubie A7A) | **Install an OS from the firmware**: a boot-menu entry downloads a signed list of operating systems over the firmware's own Ethernet, checks the signature with a key built into the firmware, and writes Ubuntu 26.04 (XFCE or GNOME) to a USB drive, checking every 24 MB piece before and after decompression and reading the whole drive back. Also: Ethernet and the crypto-engine TRNG in the firmware, and boot-countdown keys that work. |
 | **v0.6.5** (2026-12-02) | **The NPU no longer hangs**: the firmware hands the NPU its 512 KB SRAM at boot. Before, every NPU job hung, under Orange Pi's driver and mainline etnaviv alike; now Orange Pi's NPU samples run through this firmware. Recommended version; includes everything in v0.6.4. |
 | **v0.6.4** (2026-12-02) | **Setup has Boot Manager, Device Manager and Boot Maintenance Manager**, and the install kit works from Linux 6.18 (4 KB SPI-NOR erase blocks). Includes everything in v0.6.3. |
 | v0.6.3 (2026-11-30) | The SD card is "SD card (N GB)" everywhere: in the F11 boot menu, Setup and the boot manager (v0.6.2 still showed "UEFI Misc Device" in some of them). |
