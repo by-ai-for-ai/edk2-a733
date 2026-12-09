@@ -13,7 +13,9 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (m
 - **Image**: the same `.img.xz`, rebuilt as multi-block xz (`--block-size=32MiB`), so the firmware fetches blocks with
   HTTP Range requests: bounded RAM, resume per block, verify before write. `xz -d` still works for users.
 - **SD self-install** (Zero 3W / A7A firmware on the same card): never write sectors 1..65535 (boot0, boot package);
-  write the data from 65536 up first and MBR bytes 440..511 (disk id a7330004, table, 55AA) last.
+  write the data from 65536 up first and MBR bytes 440..511 (disk id, table, 55AA) last. Images whose disk id is
+  a7330005 (r5.3+: GRUB reads the boot disk's PARTUUID, fstab names no IDs) get a random disk id at that commit;
+  older images (a7330004, written into their grub.cfg) keep theirs. First boot replaces the filesystem IDs.
 
 ## Verified facts (2026-12-07)
 - NVMe (SunxiPcieDxe + NvmExpressDxe) is already in all three FDFs. No network drivers anywhere yet.
@@ -72,7 +74,7 @@ even onto a blank NVMe/SD/USB disk. Every step is logged in a structured form (m
     {"schema":1,"issued":"2026-12-07T00:00:00Z","serial":1,
      "os":[{"id":"ubuntu-26.04-xfce-r4.1","name":"Ubuntu 26.04 XFCE","type":"disk-image",
        "boards":["opi4pro","cubie-a7a","opizero3w"],"min_fw":"0.8.0","raw_size":0,"raw_sha256":"...",
-       "disk_id":"a7330004","first_data_lba":65536,"urls":["http://mirror/...img.xz"],
+       "disk_id":"a7330005","first_data_lba":65536,"urls":["http://mirror/...img.xz"],
        "blocks":[{"coff":0,"csize":0,"rsize":33554432,"sha256":"...","zero":false}]}]}
 
 ## Install log (JSONL, one event per line)

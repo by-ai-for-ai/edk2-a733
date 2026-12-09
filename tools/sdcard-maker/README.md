@@ -21,7 +21,7 @@ Ethernet on first boot). Every file is checked against a pinned SHA-256.
 |---|---|---|---|
 | Vendor image (raw `.img`, decompress first) | [Orange Pi Zero 3W 1.0.2](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/service-and-support/Orange-Pi-Zero-3W.html): `Orangepizero3w_1.0.2_ubuntu_jammy_desktop_xfce_linux6.6.98.img` or `..._debian_trixie_...img` | [Orange Pi Zero 4 1.0.0](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/service-and-support/Orange-Pi-Zero-4.html): `Orangepizero4_1.0.0_ubuntu_resolute_server_linux6.6.98.img` | [Radxa rsdk-t8](https://github.com/radxa-build/radxa-cubie-a7a/releases/tag/rsdk-t8): `radxa-cubie-a7a_bullseye_kde_t8.output_512.img` |
 | Firmware | `edk2-a733-orangepi-zero3w-<version>.fd` | `edk2-a733-orangepi-zero4-<version>.fd` | `edk2-a733-cubie-a7a-<version>.fd` |
-| OS image | `ubuntu-26.04-a733-edk2-xfce-r5.2.img` (decompressed) | same, or none with `--firmware-only` | same, or none with `--firmware-only` |
+| OS image | `ubuntu-26.04-a733-edk2-xfce-r5.3.img` (decompressed) | same, or none with `--firmware-only` | same, or none with `--firmware-only` |
 
 Python 3. For the Zero 3W Wi-Fi firmware copy: `debugfs` (e2fsprogs) and `mtools`
 (`sudo apt install e2fsprogs mtools`). Keep `mkpackage.py` next to `a733-make-card` (or run it from a clone of
@@ -33,13 +33,13 @@ this repository).
     ./a733-make-card --board orangepi-zero3w \
         --vendor-image Orangepizero3w_1.0.2_ubuntu_jammy_desktop_xfce_linux6.6.98.img \
         --firmware edk2-a733-orangepi-zero3w-v0.7.0-beta.2.fd \
-        --os-image ubuntu-26.04-a733-edk2-xfce-r5.2.img --out zero3w-card.img
+        --os-image ubuntu-26.04-a733-edk2-xfce-r5.3.img --out zero3w-card.img
 
     # or write straight to a card (removable/USB/SD devices only; the whole card is read back afterwards)
     sudo ./a733-make-card --board cubie-a7a \
         --vendor-image radxa-cubie-a7a_bullseye_kde_t8.output_512.img \
         --firmware edk2-a733-cubie-a7a-v0.7.1.fd \
-        --os-image ubuntu-26.04-a733-edk2-xfce-r5.2.img --write /dev/sdX
+        --os-image ubuntu-26.04-a733-edk2-xfce-r5.3.img --write /dev/sdX
 
     # Orange Pi Zero 4: a firmware-only card; then install Ubuntu onto a USB drive from the firmware menu
     sudo ./a733-make-card --board orangepi-zero4 \
