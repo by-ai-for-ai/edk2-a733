@@ -19,6 +19,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/PrintLib.h>
+#include <Library/SerialPortLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/SerialIo.h>
@@ -32,6 +33,7 @@
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/A733TypecDp.h>
 #include <Protocol/Hash2.h>
+#include <Protocol/HiiFont.h>
 #include <Protocol/ServiceBinding.h>
 #include <Guid/SerialPortLibVendor.h>
 #include <Guid/GlobalVariable.h>
@@ -1044,6 +1046,120 @@ PlatformBootManagerUnableToBoot (
   Print (L"Unable to boot. Dropping to UEFI shell.\r\n");
 }
 
+//
+// Status bar for the boot countdown (see PlatformBootManagerWaitCallback).
+//
+#define BAR_HEIGHT   36
+#define GLYPH_W      8                     // EFI narrow glyph
+#define GLYPH_H      19
+
+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBarBg    = { 0x20, 0x12, 0x0B, 0 };   // #0B1220
+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBarRed   = { 0x4A, 0x1A, 0xC5, 0 };   // #C51A4A, the installer's red
+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBarText  = { 0xE9, 0xDE, 0xD8, 0 };   // #D8DEE9
+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBarKey   = { 0xFF, 0xFF, 0xFF, 0 };
+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBarDim   = { 0xA6, 0x93, 0x8A, 0 };   // #8A93A6
+
+STATIC
+VOID
+BarText (
+  IN EFI_HII_FONT_PROTOCOL                *Font,
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL         *Gop,
+  IN UINTN                                X,
+  IN UINTN                                Y,
+  IN CONST CHAR16                         *Text,
+  IN CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Fg,
+  IN CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Bg
+  )
+{
+  EFI_FONT_DISPLAY_INFO  Info;
+  EFI_IMAGE_OUTPUT       Screen;
+  EFI_IMAGE_OUTPUT       *Out;
+
+  ZeroMem (&Info, sizeof (Info));
+  CopyMem (&Info.ForegroundColor, Fg, sizeof (*Fg));
+  CopyMem (&Info.BackgroundColor, Bg, sizeof (*Bg));
+  Info.FontInfoMask = EFI_FONT_INFO_ANY_FONT;
+
+  Screen.Width        = (UINT16)Gop->Mode->Info->HorizontalResolution;
+  Screen.Height       = (UINT16)Gop->Mode->Info->VerticalResolution;
+  Screen.Image.Screen = Gop;
+  Out                 = &Screen;
+  Font->StringToImage (
+          Font,
+          EFI_HII_IGNORE_IF_NO_GLYPH | EFI_HII_DIRECT_TO_SCREEN | EFI_HII_IGNORE_LINE_BREAK,
+          (EFI_STRING)Text,
+          &Info,
+          &Out,
+          X,
+          Y,
+          NULL,
+          NULL,
+          NULL
+          );
+}
+
+STATIC
+VOID
+DrawStatusBar (
+  IN UINT16  TimeoutRemain
+  )
+{
+  EFI_GRAPHICS_OUTPUT_PROTOCOL  *Gop;
+  EFI_HII_FONT_PROTOCOL         *Font;
+  UINTN                         W;
+  UINTN                         H;
+  UINTN                         Y;
+  UINTN                         X;
+  UINTN                         Len;
+  CHAR16                        Right[64];
+
+  if (EFI_ERROR (gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&Gop)) &&
+      EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop)))
+  {
+    return;                                  // serial only
+  }
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gEfiHiiFontProtocolGuid, NULL, (VOID **)&Font))) {
+    return;
+  }
+
+  W = Gop->Mode->Info->HorizontalResolution;
+  H = Gop->Mode->Info->VerticalResolution;
+  if ((W < 640) || (H < 2 * BAR_HEIGHT)) {
+    return;
+  }
+
+  Y = H - BAR_HEIGHT;
+  Gop->Blt (Gop, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL *)&mBarBg, EfiBltVideoFill, 0, 0, 0, Y, W, BAR_HEIGHT, 0);
+  Gop->Blt (Gop, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL *)&mBarRed, EfiBltVideoFill, 0, 0, 0, Y, W, 2, 0);
+  Y += (BAR_HEIGHT - GLYPH_H) / 2 + 1;
+
+  X = 24;
+  BarText (Font, Gop, X, Y, L"ESC", &mBarKey, &mBarBg);
+  BarText (Font, Gop, X + 4 * GLYPH_W, Y, L"Setup", &mBarText, &mBarBg);
+  X += 13 * GLYPH_W;
+  BarText (Font, Gop, X, Y, L"F11", &mBarKey, &mBarBg);
+  BarText (Font, Gop, X + 4 * GLYPH_W, Y, L"Boot menu", &mBarText, &mBarBg);
+  X += 17 * GLYPH_W;
+  if (mInstallOsOption != 0xFFFF) {
+    Len = 18;                                // " I   Install an OS "
+    Gop->Blt (Gop, (EFI_GRAPHICS_OUTPUT_BLT_PIXEL *)&mBarRed, EfiBltVideoFill, 0, 0, X, Y - 4, Len * GLYPH_W + 8, GLYPH_H + 8, 0);
+    BarText (Font, Gop, X + 4, Y, L" I   Install an OS", &mBarKey, &mBarRed);
+  }
+
+  UnicodeSPrint (
+    Right,
+    sizeof (Right),
+    L"%s    starting in %u s",
+    (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
+    (UINT32)TimeoutRemain
+    );
+  Len = StrLen (Right);
+  if (W > 24 + Len * GLYPH_W + X) {
+    BarText (Font, Gop, W - 24 - Len * GLYPH_W, Y, Right, &mBarDim, &mBarBg);
+  }
+}
+
 VOID
 EFIAPI
 PlatformBootManagerWaitCallback (
@@ -1059,26 +1175,31 @@ PlatformBootManagerWaitCallback (
   // hints and the countdown here, on the bottom line of the boot screen.
   //
   if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Cols, &Rows))) {
+    Cols = 80;
     Rows = 25;
   }
 
   gST->ConOut->EnableCursor (gST->ConOut, FALSE);
-  gST->ConOut->SetCursorPosition (gST->ConOut, 2, Rows - 2);
-  Print (L"ESC/F2 Setup    F11/F7 Boot Menu    ");
-  if (mInstallOsOption != 0xFFFF) {
+  {
     //
-    // The installer is the feature to find: white on red, like its title bar.
+    // The countdown and its hot-keys. On a screen they go in a status bar along the bottom edge, drawn on the
+    // framebuffer: the text console is a centred 80x25 box, and its bottom rows landed on the boot artwork (Orange
+    // Pi Zero 4, 1080p). The serial console gets the same line as plain text (the test harnesses match it).
     //
-    gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_WHITE, EFI_RED));
-    Print (L" I  Install an OS ");
-    gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-    Print (L"    ");
+    CHAR8  Line[160];
+
+    AsciiSPrint (
+      Line,
+      sizeof (Line),
+      "\r  ESC/F2 Setup    F11/F7 Boot Menu    %a%s    starting in %u ",
+      (mInstallOsOption != 0xFFFF) ? "I Install an OS    " : "",
+      (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
+      (UINT32)TimeoutRemain
+      );
+    SerialPortWrite ((UINT8 *)Line, AsciiStrLen (Line));
+    DrawStatusBar (TimeoutRemain);
   }
-  Print (
-    L"%s    starting in %u ",
-    (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
-    (UINT32)TimeoutRemain
-    );
+
   if (TimeoutRemain == 0) {
     gST->ConOut->EnableCursor (gST->ConOut, TRUE);
   }

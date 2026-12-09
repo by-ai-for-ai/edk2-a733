@@ -31,6 +31,7 @@
   MemoryAllocationLib
   DevicePathLib
   PrintLib
+  SerialPortLib
   PcdLib
   UefiBootServicesTableLib
   UefiRuntimeServicesTableLib
@@ -41,6 +42,7 @@
   gEfiEndOfDxeEventGroupGuid
 
 [Protocols]
+  gEfiHiiFontProtocolGuid
   gA733TypecDpProtocolGuid
   gEfiHash2ProtocolGuid
   gEfiHash2ServiceBindingProtocolGuid
