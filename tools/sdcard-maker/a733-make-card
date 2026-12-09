@@ -268,7 +268,10 @@ def main():
         with open(vpkg, 'wb') as f:
             f.write(head[poff:poff + 8 * 1024 * 1024])
         npkg = os.path.join(t, 'edk2.fex')
-        cmd = [sys.executable, mkpackage] + (['--stub', a.stub] if a.stub else []) + [vpkg, a.firmware, npkg]
+        stub = a.stub
+        if stub is None and os.path.exists(os.path.join(here, 'stub.bin')):
+            stub = os.path.join(here, 'stub.bin')      # the release kit ships the assembled stub (no cross assembler needed)
+        cmd = [sys.executable, mkpackage] + (['--stub', stub] if stub else []) + [vpkg, a.firmware, npkg]
         r = subprocess.run(cmd, capture_output=True, text=True)
         print('\n'.join('  ' + l for l in r.stdout.splitlines() if 'Gate' in l or 'sha256' in l))
         if r.returncode != 0 or 'Gate A' not in r.stdout or 'Gate B' not in r.stdout or 'FAIL' in r.stdout:
