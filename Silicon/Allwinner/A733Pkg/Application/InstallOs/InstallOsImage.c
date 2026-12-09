@@ -282,8 +282,10 @@ ProgressLine (
 
   Ms   = ElapsedMs () - T0;
   Left = ((Done == 0) || (Ms == 0)) ? 0 : DivU64x64Remainder (MultU64x64 (Ms, Total - Done), Done, NULL) / 1000;
+  Print (L"\r  ");
+  UiBar (Done, Total, 30);
   Print (
-    L"\r  %s  %3u%%   %lu of %lu MB   about %lu min %02lu s left   ",
+    L"  %s  %3u%%   %lu of %lu MB   about %lu min %02lu s left   ",
     What,
     (UINT32)DivU64x64Remainder (MultU64x32 (Done, 100), Total, NULL),
     DivU64x32 (Done, 1000000),

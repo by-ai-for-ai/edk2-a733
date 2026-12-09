@@ -24,6 +24,7 @@
   InstallOsVerify.c
   InstallOsImage.c
   InstallOsTarget.c
+  InstallOsUi.c
   InstallOsKeyDev.h
   InstallOsKeyRelease.h
   ByaiJson.c
@@ -71,6 +72,7 @@
   gEfiFileInfoGuid                      ## SOMETIMES_CONSUMES
 
 [Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
   gA733TokenSpaceGuid.PcdInstallOsManifestUrl          ## CONSUMES
   gA733TokenSpaceGuid.PcdInstallOsBoardId              ## CONSUMES
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString  ## CONSUMES

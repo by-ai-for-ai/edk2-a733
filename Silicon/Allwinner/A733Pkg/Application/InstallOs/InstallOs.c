@@ -157,7 +157,9 @@ Fail (
   IN BOOLEAN       FromShell
   )
 {
+  UiColor (UiBad);
   Print (L"\n  %s\n", Message);
+  UiColor (UiNormal);
   if (!FromShell) {
     Print (L"\n  Press any key to return to the boot menu.\n");
     WaitForKey (300);
@@ -342,7 +344,9 @@ InstallOne (
   if (EFI_ERROR (Status)) {
     LogEvent ("DONE", "INSTALL_FAILED", Status, &Ctx);
     TargetSaveLog (Target);                       // only if the drive still has a FAT volume; harmless otherwise
+    UiColor (UiBad);
     Print (L"\n  The install did NOT complete (%r). The drive was left without a partition table,\n", Status);
+    UiColor (UiNormal);
     Print (L"  so it will not try to boot. The log above (and on the serial port) says which step failed.\n");
     if (!FromShell) {
       Print (L"\n  Press any key to return to the boot menu.\n");
@@ -369,7 +373,9 @@ InstallOne (
   LogEvent ("DONE", NULL, EFI_SUCCESS, &Ctx);
   Status = TargetSaveLog (Target);
 
+  UiColor (UiGood);
   Print (L"\n  Done: %a is installed on %s, checked byte for byte against the signed list.\n", Name, Target->Name);
+  UiColor (UiNormal);
   Print (L"  It took %lu min %02lu s.", DivU64x32 (Secs, 60), Secs % 60);
   if (!EFI_ERROR (Status)) {
     Print (L" The install log is on the drive in \\EFI\\byai\\install-%a.jsonl.", LogSid ());
@@ -484,7 +490,7 @@ InstallOsMain (
     Board = "";
   }
 
-  Print (L"\n  Install an OS  -  by-ai-for-ai\n  ------------------------------\n");
+  UiBanner ();
 
   CtxBegin (&Ctx);
   {
@@ -613,9 +619,16 @@ InstallOsMain (
   //
   // List what this board can install.
   //
-  Print (L"\n  OS list verified (serial %lu, issued %a, key %a).\n", Serial, Issued, KeyId);
+  UiColor (UiGood);
+  Print (L"\n  OS list verified");
+  UiColor (UiDim);
+  Print (L" (serial %lu, issued %a, key %a)\n", Serial, Issued, KeyId);
+  UiColor (UiNormal);
   Notices = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
-  Print (L"\n  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
+  UiHeading (L"Choose an operating system");
+  UiColor (UiDim);
+  Print (L"  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
+  UiColor (UiNormal);
   Listed = 0;
   for (I = 0; (I < Tok[Os].Size) && (Listed < MAX_ENTRIES); I++) {
     E = ByaiJsonArrayGet (Tok, Count, Os, I);
@@ -625,7 +638,11 @@ InstallOsMain (
 
     EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, E, Id, sizeof (Id), Name, sizeof (Name));
     Entries[Listed++] = E;
-    Print (L"    %u. %a\n", (UINT32)Listed, Name);
+    UiColor (UiStrong);
+    Print (L"    %u.", (UINT32)Listed);
+    UiColor (UiAccent);
+    Print (L" %a\n", Name);
+    UiColor (UiNormal);
   }
 
   CtxBegin (&Ctx);
@@ -706,14 +723,20 @@ InstallOsMain (
     Target = NULL;
     for ( ; ; ) {
       TargetFreeList (Targets, TargetCount);
-      Print (L"\n  Looking for drives...\n");
+      UiHeading (L"Choose storage");
+      Print (L"  Looking for drives...\n");
       TargetCount = TargetScan (ImageHandle, RawSize, AllowFirmwareCard, Targets, TARGET_MAX);
       Usable      = 0;
       for (I = 0; I < (INTN)TargetCount; I++) {
         if (Targets[I].Usable) {
           UsableIdx[Usable++] = (UINTN)I;
-          Print (L"    %u. %s, ", (UINT32)Usable, Targets[I].Name);
+          UiColor (UiStrong);
+          Print (L"    %u.", (UINT32)Usable);
+          UiColor (UiAccent);
+          Print (L" %s, ", Targets[I].Name);
+          UiColor (UiNormal);
         } else {
+          UiColor (UiDim);
           Print (L"    -  %s, ", Targets[I].Name);
         }
 
@@ -727,6 +750,7 @@ InstallOsMain (
           Print (L": %s", Targets[I].Why);
         }
 
+        UiColor (UiNormal);
         Print (L"\n");
       }
 
@@ -771,6 +795,7 @@ InstallOsMain (
     //
     // 3. Confirm, by typing ERASE.
     //
+    UiColor (UiWarn);
     Print (L"\n  This will ERASE everything on:  %s, ", Target->Name);
     PrintSize (Target->Bytes);
     Print (L" (%s)\n", TargetKindName (Target->Kind));
@@ -784,6 +809,7 @@ InstallOsMain (
     }
 
     Print (L"  and install:                    %a\n\n", Name);
+    UiColor (UiNormal);
     Print (L"  Type ERASE and press Enter to continue (anything else cancels): ");
     if (!ReadLine (Line, ARRAY_SIZE (Line)) || (StrCmp (Line, L"ERASE") != 0)) {
       Print (L"  Cancelled. Nothing was written.\n");

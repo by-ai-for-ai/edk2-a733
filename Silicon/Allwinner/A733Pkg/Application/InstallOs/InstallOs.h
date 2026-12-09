@@ -317,4 +317,40 @@ LogSid (
   VOID
   );
 
+//
+// InstallOsUi.c: colours, title bar, headings and the progress bar (text mode, HDMI and serial alike).
+//
+typedef enum {
+  UiNormal,
+  UiTitle,
+  UiStrong,
+  UiGood,
+  UiWarn,
+  UiBad,
+  UiDim,
+  UiAccent
+} UI_KIND;
+
+VOID
+UiColor (
+  IN UI_KIND  Kind
+  );
+
+VOID
+UiBanner (
+  VOID
+  );
+
+VOID
+UiHeading (
+  IN CONST CHAR16  *Text
+  );
+
+VOID
+UiBar (
+  IN UINT64  Done,
+  IN UINT64  Total,
+  IN UINTN   Width
+  );
+
 #endif
