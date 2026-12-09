@@ -4,26 +4,28 @@
 #
 # Why not fstab: every copy of the image starts with the same filesystem IDs, so "UUID=..." in fstab can name the
 # ESP of another drive that is plugged in at the same time (an older install, the card the image was written to).
-# GRUB hands the kernel root=PARTUUID=<disk id>-02 of the disk it was loaded from, and the installer and first boot
-# give every install its own disk ID, so partition 1 of that same disk is exactly the right ESP.
+# Here the ESP is partition 1 of the disk that holds the mounted root filesystem (GRUB hands the kernel the PARTUUID
+# of its own disk, and every install has its own disk ID). It is named by its kernel device (/dev/sda1,
+# /dev/mmcblk1p1), not by an ID link: a733-firstboot changes the IDs while the system runs, and a unit bound to
+# /dev/disk/by-partuuid/<old id> would be stopped (and /boot/efi unmounted) the moment udev renames that link.
 #
 # Wanted (not required) by local-fs.target: a missing or damaged ESP is logged and the system still starts.
 set -u
 out=${1:-/run/systemd/generator}
 
-sig=$(sed -n 's/.*root=PARTUUID=\([0-9A-Fa-f]\{8\}\)-02\( .*\)\{0,1\}$/\1/p' /proc/cmdline | tr 'A-F' 'a-f')
-if [ -n "$sig" ]; then
-  what=/dev/disk/by-partuuid/$sig-01
-else
-  # root= given some other way: partition 1 of the disk that holds the mounted root filesystem.
-  dev=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)
-  disk=$(dirname "$(readlink -f "/sys/dev/block/$dev")")
-  part=
-  for p in "$disk"/*; do
-    [ "$(cat "$p/partition" 2>/dev/null)" = 1 ] && part=$(basename "$p")
-  done
-  [ -n "$part" ] || exit 0
+dev=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)            # major:minor of the root filesystem
+disk=$(dirname "$(readlink -f "/sys/dev/block/$dev" 2>/dev/null)")
+part=
+for p in "$disk"/*; do
+  [ "$(cat "$p/partition" 2>/dev/null)" = 1 ] && part=$(basename "$p")
+done
+if [ -n "$part" ]; then
   what=/dev/$part
+else
+  # No partitioned root disk found: fall back to the PARTUUID GRUB put on the command line.
+  sig=$(sed -n 's/.*root=PARTUUID=\([0-9A-Fa-f]\{8\}\)-02\( .*\)\{0,1\}$/\1/p' /proc/cmdline | tr 'A-F' 'a-f')
+  [ -n "$sig" ] || exit 0
+  what=/dev/disk/by-partuuid/$sig-01
 fi
 
 fsck=systemd-fsck@$(systemd-escape -p "$what").service
