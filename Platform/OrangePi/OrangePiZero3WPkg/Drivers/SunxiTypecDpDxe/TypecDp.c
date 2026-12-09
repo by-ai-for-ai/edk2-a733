@@ -499,8 +499,32 @@ CmdPdDp (
     Sw0 = BIT6 | BIT2; TxCc = BIT0;            // sink on CC1
   } else if ((Cc1 & BIT5) && !(Cc2 & BIT5)) {
     Sw0 = BIT7 | BIT3; TxCc = BIT1;            // sink on CC2
+  } else if (!(Cc1 & BIT5) && !(Cc2 & BIT5)) {
+    // Both CCs below 1.6 V. A sink behind a powered (e-marked) cable shows Rd on one CC and the cable's Ra on the
+    // other; many USB-C hubs look like this (seen on the Orange Pi Zero 4 with a Genesys hub: Linux powered it, this
+    // driver did not). Tell Rd from Ra at the ~0.25 V threshold: Ra reads below it, Rd above (Type-C spec, Rp 1.5 A).
+    // Both Rd = debug accessory, both Ra = audio adapter: neither gets VBUS.
+    BOOLEAN  Rd1;
+    BOOLEAN  Rd2;
+
+    FusbW (R_MEASURE, 0x05);
+    FusbW (R_SWITCHES0, BIT6 | BIT2);
+    MicroSecondDelay (5000);
+    Rd1 = (FusbR (R_STATUS0) & BIT5) != 0;
+    FusbW (R_SWITCHES0, BIT7 | BIT3);
+    MicroSecondDelay (5000);
+    Rd2 = (FusbR (R_STATUS0) & BIT5) != 0;
+    DEBUG ((DEBUG_ERROR, "DpProbe: both CC low: CC1 %a, CC2 %a\n", Rd1 ? "Rd" : "Ra", Rd2 ? "Rd" : "Ra"));
+    if (Rd1 && !Rd2) {
+      Sw0 = BIT6 | BIT2; TxCc = BIT0;          // sink on CC1, powered cable on CC2
+    } else if (!Rd1 && Rd2) {
+      Sw0 = BIT7 | BIT3; TxCc = BIT1;          // sink on CC2, powered cable on CC1
+    } else {
+      DEBUG ((DEBUG_ERROR, "DpProbe: not a sink (both %a): stop\n", Rd1 ? "Rd: debug accessory" : "Ra: audio adapter"));
+      return FALSE;
+    }
   } else {
-    DEBUG ((DEBUG_ERROR, "DpProbe: no single Rd seen (nothing attached, or Ra/audio): stop\n"));
+    DEBUG ((DEBUG_ERROR, "DpProbe: nothing attached (both CC open): stop\n"));
     return FALSE;
   }
   // Rd (not Ra): at ~0.2 V threshold the CC must read ABOVE (Ra pulls it below).

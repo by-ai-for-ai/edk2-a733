@@ -109,9 +109,22 @@ GmacSetInterfaceSpeed (
   IN UINT32                             Speed
   )
 {
+  UINT32  Hi;
+  UINT32  Lo;
+
   // Either transmit clock source needs no retuning per speed: the internal one derives 125/25/2.5 MHz itself, and an
   // external one comes from the PHY, which follows the negotiated speed.
-  DEBUG ((DEBUG_ERROR, "SunxiGmac: link %u Mbps\n", Speed));
+  //
+  // Re-latch MAC address 0 now that the link is up. The EQoS MAC copies the address into its receive clock domain
+  // when the low register is written; that clock comes from the PHY (RXC). The SNP driver programs the address
+  // before autonegotiation finishes, and on the Orange Pi Zero 4 (YT8531, transmit clock from the PHY) the copy did
+  // not happen: the registers read back correct, broadcasts arrived, every frame addressed to the board was dropped
+  // (ARP, DNS, TCP). Writing the same value again with the link up fixed it (0 % ping loss). High first, then low.
+  Hi = MmioRead32 (GMAC0_BASE + 0x300);
+  Lo = MmioRead32 (GMAC0_BASE + 0x304);
+  MmioWrite32 (GMAC0_BASE + 0x300, Hi);
+  MmioWrite32 (GMAC0_BASE + 0x304, Lo);
+  DEBUG ((DEBUG_ERROR, "SunxiGmac: link %u Mbps (MAC address re-latched %08x %08x)\n", Speed, Hi, Lo));
   return EFI_SUCCESS;
 }
 

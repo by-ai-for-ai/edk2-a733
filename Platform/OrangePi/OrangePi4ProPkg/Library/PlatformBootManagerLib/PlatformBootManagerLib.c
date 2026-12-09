@@ -31,6 +31,8 @@
 #include <Protocol/FirmwareVolume2.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/A733TypecDp.h>
+#include <Protocol/Hash2.h>
+#include <Protocol/ServiceBinding.h>
 #include <Guid/SerialPortLibVendor.h>
 #include <Guid/GlobalVariable.h>
 #include <Guid/EventGroup.h>
@@ -456,6 +458,38 @@ RenameStaleSdOptions (
   EfiBootManagerFreeLoadOptions (Opts, Count);
 }
 
+//
+// Keep one EFI_HASH2_PROTOCOL instance alive for the whole boot.
+// TcpDxe needs Hash2 (SHA-256) for its initial sequence numbers. If none exists when it binds to a network card, it
+// creates one child of the Hash2 service binding and keeps it in a single global; it destroys that child as soon as
+// it stops on ANY card. With two cards (a board's own Ethernet plus a USB dock's Ethernet, seen on the Orange Pi
+// Zero 4 with a Realtek RTL8153 dock), TCP stopping on one card left TCP on the other without Hash2: the next
+// connection asserted in TcpMisc.c (Hash2 Not Found). Creating our own child here, before ConnectAll binds the
+// network stack, means TcpDxe always finds Hash2 and never creates or destroys one.
+//
+STATIC
+VOID
+HoldHash2Instance (
+  VOID
+  )
+{
+  EFI_SERVICE_BINDING_PROTOCOL  *Hash2Sb;
+  EFI_HASH2_PROTOCOL            *Hash2;
+  EFI_HANDLE                    Child;
+  EFI_STATUS                    Status;
+
+  if (!EFI_ERROR (gBS->LocateProtocol (&gEfiHash2ProtocolGuid, NULL, (VOID **)&Hash2))) {
+    return;
+  }
+  Status = gBS->LocateProtocol (&gEfiHash2ServiceBindingProtocolGuid, NULL, (VOID **)&Hash2Sb);
+  if (EFI_ERROR (Status)) {
+    return;                                      // no Hash2 driver on this platform: TCP is not built either
+  }
+  Child  = NULL;
+  Status = Hash2Sb->CreateChild (Hash2Sb, &Child);
+  DEBUG ((DEBUG_ERROR, "PlatformBds: Hash2 instance for TCP held for the whole boot: %r\n", Status));
+}
+
 VOID
 EFIAPI
 PlatformBootManagerBeforeConsole (
@@ -469,6 +503,7 @@ PlatformBootManagerBeforeConsole (
   UINTN                      Index;
   EFI_DEVICE_PATH_PROTOCOL  *GopDp;
 
+  HoldHash2Instance ();
 
   //
   // Serial console is always present.

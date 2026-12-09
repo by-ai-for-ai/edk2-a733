@@ -42,6 +42,8 @@
 
 [Protocols]
   gA733TypecDpProtocolGuid
+  gEfiHash2ProtocolGuid
+  gEfiHash2ServiceBindingProtocolGuid
   gEfiSimpleTextInputExProtocolGuid
   gEfiBlockIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
