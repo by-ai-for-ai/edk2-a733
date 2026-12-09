@@ -5,13 +5,15 @@
   DWC_EQOS_PLATFORM_DEVICE_PROTOCOL + a MAC device path; DwcEqosSnpDxe then binds and produces Simple Network.
 
   Every value is a register fact measured on our Radxa Cubie A7A (firmware vs Linux register diff and the EthProbe
-  harness, research/boards/radxa-cubie-a7a/a7a-eth*.txt) or read from the A733 CCU register table. Board-specific
-  values (PHY reset pin, RGMII glue word) are the A7A's; other A733 boards add their own when they gain Ethernet.
+  harness, research/boards/radxa-cubie-a7a/a7a-eth*.txt) or read from the A733 CCU register table. The two
+  board-specific values, the RGMII glue word and the PHY reset pin, come from the board table (A733BoardLib), each
+  read live under the board's vendor Linux.
 
   Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Uefi.h>
+#include <Library/A733BoardLib.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
@@ -31,15 +33,30 @@
 #define PIO              0x02000000UL
 #define PH_CFG0          (PIO + 0x400)    // PH0..PH7, 4 bits each
 #define PH_CFG1          (PIO + 0x404)    // PH8..PH15
-#define PH_CFG2          (PIO + 0x408)    // PH16.. (A7A: PH16 = PHY reset, active low)
-#define PH_DAT           (PIO + 0x410)
 #define PH_DRV0          (PIO + 0x430)
 
 #define GMAC0_BASE       0x04500000UL
-#define GMAC0_GLUE       0x04508000UL     // +0: RGMII mode, internal TX clock, RX delay
-#define GMAC0_GLUE_RGMII 0x00011146U      // the value Linux programs on the A7A (rx-delay 10)
+#define GMAC0_GLUE       0x04508000UL     // +0: RGMII mode, transmit clock source, delay chains (board table)
 
 #define A733_CHIPID      0x03006200UL     // SID chip ID, 4 words, unique per SoC
+
+// MDIO (Synopsys EQoS MAC_MDIO_Address / MAC_MDIO_Data), CSR clock 200 MHz -> CR 150-250 MHz range.
+#define GMAC_MDIO_ADDR   (GMAC0_BASE + 0x200)
+#define GMAC_MDIO_DATA   (GMAC0_BASE + 0x204)
+#define MDIO_CR_150_250  (4U << 8)
+#define MDIO_GOC_READ    (3U << 2)
+#define MDIO_GOC_WRITE   (1U << 2)
+#define MDIO_GB          BIT0
+
+// Motorcomm YT8531: extended registers through 0x1E (address) / 0x1F (data). SyncE clock-out config 0xA012:
+// bit 6 = clock out on, bit 4 = 125 MHz (else 25 MHz), bits 3:1 = source (0 = PLL 125 MHz). Values and access
+// method as in Linux drivers/net/phy/motorcomm.c (yt8531_probe, motorcomm,clk-out-frequency-hz = 125000000).
+#define YT8531_PHY_ID    0x4F51E91BU
+#define YTPHY_PAGE_SEL   0x1E
+#define YTPHY_PAGE_DATA  0x1F
+#define YTPHY_SYNCE_CFG  0xA012
+#define YT8531_SCR_MASK  (BIT6 | BIT4 | (0x7U << 1))
+#define YT8531_SCR_125M  (BIT6 | BIT4)
 
 #pragma pack (1)
 typedef struct {
@@ -92,7 +109,8 @@ GmacSetInterfaceSpeed (
   IN UINT32                             Speed
   )
 {
-  // RGMII with the controller's internal TX clock: the MAC derives 125/25/2.5 MHz itself; nothing to retune here.
+  // Either transmit clock source needs no retuning per speed: the internal one derives 125/25/2.5 MHz itself, and an
+  // external one comes from the PHY, which follows the negotiated speed.
   DEBUG ((DEBUG_ERROR, "SunxiGmac: link %u Mbps\n", Speed));
   return EFI_SUCCESS;
 }
@@ -100,7 +118,7 @@ GmacSetInterfaceSpeed (
 STATIC
 VOID
 GmacHardwareInit (
-  VOID
+  IN CONST A733_BOARD_DESC  *Board
   )
 {
   // Clocks: PTP 24 MHz, 25 MHz to the PHY, bus gate, then release both resets.
@@ -111,19 +129,122 @@ GmacHardwareInit (
   MmioOr32 (CCU_GMAC0_BGR, BIT16 | BIT17);
   MicroSecondDelay (100);
 
-  // Pins: PH0..PH15 = function 5 (RGMII0), drive level 1; PH16 = output (PHY reset).
+  // Pins: PH0..PH15 = function 5 (RGMII0), drive level 1.
   MmioWrite32 (PH_CFG0, 0x55555555);
   MmioWrite32 (PH_CFG1, 0x55555555);
   MmioWrite32 (PH_DRV0, 0x55555555);
-  MmioAndThenOr32 (PH_CFG2, ~0xFU, 0x1);
+  if (Board->GmacPhyReset.Present) {
+    A733GpioSetOutput (&Board->GmacPhyReset, Board->GmacPhyReset.Level);   // reset asserted from here on
+  }
 
-  MmioWrite32 (GMAC0_GLUE, GMAC0_GLUE_RGMII);
+  MmioWrite32 (GMAC0_GLUE, Board->GmacGlue);
 
-  // PHY reset pulse: low 10 ms, high, 150 ms settle (the device-tree reset timings). Autonegotiation starts by itself.
-  MmioAnd32 (PH_DAT, ~BIT16);
-  MicroSecondDelay (10000);
-  MmioOr32 (PH_DAT, BIT16);
+  // PHY reset pulse: asserted 10 ms, released, 150 ms settle (the device-tree reset timings). Without a reset pin
+  // the PHY has been powered all along and only needed its 25 MHz clock: give it the same 150 ms after the clock
+  // came on, so a PHY that supplies the transmit clock is running before the MAC's soft reset. Autonegotiation
+  // starts by itself.
+  if (Board->GmacPhyReset.Present) {
+    MicroSecondDelay (10000);
+    A733GpioSetLevel (&Board->GmacPhyReset, Board->GmacPhyReset.Level ? 0 : 1);
+  }
   MicroSecondDelay (150000);
+}
+
+STATIC
+EFI_STATUS
+MdioWait (
+  VOID
+  )
+{
+  UINTN  Try;
+
+  for (Try = 0; Try < 1000; Try++) {             // 10 ms; one MDIO frame takes well under 1 ms at 2 MHz
+    if ((MmioRead32 (GMAC_MDIO_ADDR) & MDIO_GB) == 0) {
+      return EFI_SUCCESS;
+    }
+    MicroSecondDelay (10);
+  }
+  return EFI_TIMEOUT;
+}
+
+STATIC
+EFI_STATUS
+MdioRead (
+  IN  UINT32  Phy,
+  IN  UINT32  Reg,
+  OUT UINT16  *Value
+  )
+{
+  if (EFI_ERROR (MdioWait ())) {
+    return EFI_TIMEOUT;
+  }
+  MmioWrite32 (GMAC_MDIO_ADDR, (Phy << 21) | (Reg << 16) | MDIO_CR_150_250 | MDIO_GOC_READ | MDIO_GB);
+  if (EFI_ERROR (MdioWait ())) {
+    return EFI_TIMEOUT;
+  }
+  *Value = (UINT16)MmioRead32 (GMAC_MDIO_DATA);
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+MdioWrite (
+  IN UINT32  Phy,
+  IN UINT32  Reg,
+  IN UINT16  Value
+  )
+{
+  if (EFI_ERROR (MdioWait ())) {
+    return EFI_TIMEOUT;
+  }
+  MmioWrite32 (GMAC_MDIO_DATA, Value);
+  MmioWrite32 (GMAC_MDIO_ADDR, (Phy << 21) | (Reg << 16) | MDIO_CR_150_250 | MDIO_GOC_WRITE | MDIO_GB);
+  return MdioWait ();
+}
+
+//
+// Boards whose MAC takes its RGMII transmit clock from the PHY (glue bits 1:0 = 1): make sure the YT8531 drives
+// 125 MHz on its clock output before the SNP driver soft-resets the MAC, which waits for that clock. Linux's
+// mainline YT8531 driver programs the same register; without it RX works and nothing is transmitted (seen on the
+// Orange Pi 4 Pro under Linux 6.18). Any other PHY is left untouched.
+//
+STATIC
+VOID
+GmacPhyTransmitClock (
+  VOID
+  )
+{
+  UINT32  Phy;
+  UINT16  Id1;
+  UINT16  Id2;
+  UINT16  Old;
+  UINT16  New;
+  UINT16  Now;
+
+  for (Phy = 0; Phy < 32; Phy++) {
+    if (!EFI_ERROR (MdioRead (Phy, 2, &Id1)) && !EFI_ERROR (MdioRead (Phy, 3, &Id2)) &&
+        ((((UINT32)Id1 << 16) | Id2) == YT8531_PHY_ID)) {
+      break;
+    }
+  }
+  if (Phy == 32) {
+    DEBUG ((DEBUG_ERROR, "SunxiGmac: no YT8531 on MDIO, PHY clock output left as it is\n"));
+    return;
+  }
+  if (EFI_ERROR (MdioWrite (Phy, YTPHY_PAGE_SEL, YTPHY_SYNCE_CFG)) || EFI_ERROR (MdioRead (Phy, YTPHY_PAGE_DATA, &Old))) {
+    DEBUG ((DEBUG_ERROR, "SunxiGmac: YT8531 at %u: reading 0xA012 failed\n", Phy));
+    return;
+  }
+  New = (UINT16)((Old & ~YT8531_SCR_MASK) | YT8531_SCR_125M);
+  if (New != Old) {
+    MdioWrite (Phy, YTPHY_PAGE_SEL, YTPHY_SYNCE_CFG);
+    MdioWrite (Phy, YTPHY_PAGE_DATA, New);
+  }
+  Now = 0;
+  MdioWrite (Phy, YTPHY_PAGE_SEL, YTPHY_SYNCE_CFG);
+  MdioRead (Phy, YTPHY_PAGE_DATA, &Now);
+  DEBUG ((DEBUG_ERROR, "SunxiGmac: YT8531 at MDIO %u: clock out 0xA012 %04x -> %04x (125 MHz from its PLL)\n", Phy, Old, Now));
+  MicroSecondDelay (1000);
 }
 
 STATIC
@@ -162,8 +283,19 @@ SunxiGmacPlatformDxeInitialize (
   GMAC_DEVICE_PATH                   *DevicePath;
   EFI_HANDLE                         Handle;
   EFI_STATUS                         Status;
+  CONST A733_BOARD_DESC              *Board;
 
-  GmacHardwareInit ();                              // never touch GMAC registers before its clock is on
+  Board = A733GetBoardDesc ();
+  if (!Board->HasEthernet || (Board->GmacGlue == 0)) {
+    DEBUG ((DEBUG_ERROR, "SunxiGmac: %a has no measured GMAC0 settings, not registering\n", Board->Name));
+    return EFI_UNSUPPORTED;
+  }
+  DEBUG ((DEBUG_ERROR, "SunxiGmac: %a: glue %08x, %a transmit clock, PHY reset %a\n", Board->Name, Board->GmacGlue,
+    ((Board->GmacGlue & 0x3) == 1) ? "PHY" : "internal", Board->GmacPhyReset.Present ? "pin" : "none"));
+  GmacHardwareInit (Board);                         // never touch GMAC registers before its clock is on
+  if ((Board->GmacGlue & 0x3) == 1) {
+    GmacPhyTransmitClock ();
+  }
   if ((MmioRead32 (GMAC0_BASE + 0x110) & 0xFF) != 0x53) {
     DEBUG ((DEBUG_ERROR, "SunxiGmac: GMAC0 version %08x unexpected, not registering\n", MmioRead32 (GMAC0_BASE + 0x110)));
     return EFI_DEVICE_ERROR;

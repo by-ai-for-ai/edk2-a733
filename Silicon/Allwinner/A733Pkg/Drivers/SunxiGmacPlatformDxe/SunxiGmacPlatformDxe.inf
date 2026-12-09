@@ -18,9 +18,12 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
   Silicon/Synopsys/DesignWare/DesignWarePkg.dec
 
 [LibraryClasses]
+  A733BoardLib
+  A733GpioLib
   BaseLib
   BaseMemoryLib
   DebugLib

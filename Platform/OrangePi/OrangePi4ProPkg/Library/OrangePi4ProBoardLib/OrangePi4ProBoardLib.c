@@ -25,7 +25,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   A733_PIN_NONE,                   // UsbVbus0: none
   TRUE,                            // EnableDc1Sw1: YT8531 Ethernet PHY 3.3 V
   TRUE,                            // HasSpiNor: 16 MB XMC
-  TRUE                             // HasEthernet
+  TRUE,                            // HasEthernet
+  0,                               // GmacGlue: not measured on a 4 Pro yet (firmware Ethernet not built for it)
+  A733_PIN_NONE                    // GmacPhyReset: vendor DT reset-gpios is empty
 };
 
 CONST A733_BOARD_DESC *

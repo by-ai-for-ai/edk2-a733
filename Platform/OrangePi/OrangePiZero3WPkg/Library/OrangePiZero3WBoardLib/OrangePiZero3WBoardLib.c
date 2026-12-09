@@ -27,7 +27,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePiZero3W = {
   A733_PIN_NONE,     // UsbVbus0: none (see above; PL8 belongs to the Type-C controller)
   FALSE,             // EnableDc1Sw1: gmac0 disabled, no Ethernet -> leave off
   FALSE,             // HasSpiNor: spi0 disabled in DT, none in the spec sheet
-  FALSE              // HasEthernet
+  FALSE,             // HasEthernet
+  0,                 // GmacGlue: no Ethernet
+  A733_PIN_NONE      // GmacPhyReset
 };
 
 CONST A733_BOARD_DESC *

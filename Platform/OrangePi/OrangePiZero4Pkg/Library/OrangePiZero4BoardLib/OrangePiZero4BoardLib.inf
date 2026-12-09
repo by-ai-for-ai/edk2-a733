@@ -1,0 +1,21 @@
+## @file
+#  Orange Pi Zero 4 board description (A733BoardLib instance).
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OrangePiZero4BoardLib
+  FILE_GUID      = 4a733014-5c21-4d6e-9b3a-0a4a7330b0a4
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733BoardLib
+
+[Sources]
+  OrangePiZero4BoardLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec

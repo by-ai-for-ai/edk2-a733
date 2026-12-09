@@ -37,6 +37,12 @@ typedef struct {
   // Capabilities
   BOOLEAN      HasSpiNor;
   BOOLEAN      HasEthernet;
+
+  // Ethernet (SunxiGmacPlatformDxe). Only read when HasEthernet is TRUE.
+  UINT32       GmacGlue;        ///< GMAC0 glue register (0x04508000) value Linux programs on this board, read live.
+                                ///< Bits 1:0 = transmit clock (1 = from the PHY, aw,rgmii-clk-ext; 2 = internal),
+                                ///< bit 2 = RGMII. 0 = not measured yet: the driver then does not register.
+  A733_PIN     GmacPhyReset;    ///< PHY reset line, Level = asserted level. NONE = the board has no PHY reset pin.
 } A733_BOARD_DESC;
 
 /**
