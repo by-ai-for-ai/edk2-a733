@@ -83,6 +83,17 @@ def die(msg):
     sys.exit(f'a733-make-card: {msg}')
 
 
+# Orange Pi Zero 4: the Zero 3W's boot0 (same SHA-256), card layout and Wi-Fi firmware (all nine files byte-identical
+# in Orange Pi's Zero 4 image 1.0.0), plus Ethernet. Only the vendor image differs.
+BOARDS['orangepi-zero4'] = dict(
+    BOARDS['orangepi-zero3w'],
+    name='Orange Pi Zero 4',
+    vendor_images={
+        '66616c542e59f4e34df0e9e5282ebc173cba0a6625bd8f49c2a48491ac7f84b3':
+            'Orangepizero4_1.0.0_ubuntu_resolute_server_linux6.6.98.img',
+    },
+)
+
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:

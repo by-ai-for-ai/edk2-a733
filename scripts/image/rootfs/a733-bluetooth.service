@@ -10,7 +10,7 @@ StartLimitBurst=4
 
 [Service]
 Type=simple
-ExecCondition=/bin/sh -c "tr '\\0' '\\n' < /proc/device-tree/compatible | grep -qx -e xunlong,orangepi-4-pro -e xunlong,orangepi-zero3w"
+ExecCondition=/bin/sh -c "tr '\\0' '\\n' < /proc/device-tree/compatible | grep -qx -e xunlong,orangepi-4-pro -e xunlong,orangepi-zero3w -e xunlong,orangepi-zero4"
 # Start the controller from a clean state (power-cycle through its reset line on 6.18; wake it on 5.15).
 ExecStartPre=/usr/local/sbin/a733-bt-reset
 ExecStart=/usr/local/bin/hciattach_opi -n -s 1500000 /dev/ttyS1 aic

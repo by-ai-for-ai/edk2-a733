@@ -2,7 +2,7 @@
 # build-ubuntu-image.sh <gnome|xfce>
 #
 # Builds the unofficial Ubuntu 26.04 (resolute) image for every A733 board that runs edk2-a733:
-# Orange Pi 4 Pro, Orange Pi Zero 3W, Radxa Cubie A7A. EDK2 -> GRUB -> Linux 6.18 (linux-a733).
+# Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4, Radxa Cubie A7A. EDK2 -> GRUB -> Linux 6.18 (linux-a733).
 # GRUB reads the board name the firmware reports (SMBIOS) and picks that board's device tree;
 # an unknown board gets no boot entry (scripts/image/grub/grub.cfg).
 # Run as root, on an arm64 machine or on x86-64 with qemu-user-static (binfmt with the F flag).
@@ -35,7 +35,7 @@ MIRROR=http://ports.ubuntu.com/ubuntu-ports
 ART=${ART:-/mnt/hdd-raid/r4-artifacts}
 OUT=${OUT:-/var/tmp/a733-img}
 HERE=$(dirname "$(readlink -f "$0")")
-DTBS="sun60i-a733-orangepi-4-pro.dtb sun60i-a733-orangepi-zero3w.dtb sun60i-a733-cubie-a7a-bya.dtb"
+DTBS="sun60i-a733-orangepi-4-pro.dtb sun60i-a733-orangepi-zero3w.dtb sun60i-a733-orangepi-zero4.dtb sun60i-a733-cubie-a7a-bya.dtb"
 GPU_FW=rogue_36.56.104.183_v1.fw
 GPU_FW_SHA=1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2
 NPU_PIP="ai-edge-litert==2.4.1 numpy==2.5.5 pillow==13.0.0"   # the versions tested with libteflon on the boards

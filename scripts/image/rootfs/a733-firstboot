@@ -11,7 +11,7 @@ ssh-keygen -A
 # One image serves several boards: name the host after the board's device tree (the image ships as 'a733').
 COMPAT=$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null)
 NAME=
-for c in xunlong,orangepi-4-pro:orangepi4pro xunlong,orangepi-zero3w:orangepizero3w radxa,cubie-a7a:cubiea7a; do
+for c in xunlong,orangepi-4-pro:orangepi4pro xunlong,orangepi-zero3w:orangepizero3w xunlong,orangepi-zero4:orangepizero4 radxa,cubie-a7a:cubiea7a; do
   grep -qx "${c%%:*}" <<<"$COMPAT" && NAME=${c##*:}
 done
 if [ -n "$NAME" ] && [ "$(cat /etc/hostname)" = a733 ]; then
