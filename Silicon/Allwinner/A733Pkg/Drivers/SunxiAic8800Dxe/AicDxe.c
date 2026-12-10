@@ -39,6 +39,11 @@ STATIC EFI_EVENT        mPollTimer;
 STATIC EFI_EVENT        mExitBs;
 STATIC BOOLEAN          mChipTouched;
 STATIC CHAR8            mJoinedSsid[33];
+STATIC BOOLEAN          mWant;               // stay joined to mJoinedSsid (until Disconnect or ExitBootServices)
+STATIC BOOLEAN          mWantOpen;
+STATIC UINT8            mWantPmk[32];        // kept only while mWant, wiped on Disconnect / ExitBootServices
+STATIC UINT64           mNextRejoin;
+STATIC UINTN            mRejoinTries;
 STATIC AIC_DEVICE_PATH  mDevicePath = {
   {
     { HARDWARE_DEVICE_PATH, HW_VENDOR_DP, { sizeof (VENDOR_DEVICE_PATH), 0 } },
@@ -52,6 +57,48 @@ STATIC AIC_DEVICE_PATH  mDevicePath = {
   { END_DEVICE_PATH_TYPE, END_ENTIRE_DEVICE_PATH_SUBTYPE, { sizeof (EFI_DEVICE_PATH_PROTOCOL), 0 } }
 };
 
+STATIC INTN  AicBandScore (IN CONST AIC_BSS *B);
+STATIC UINT8 AicSecurity (IN CONST AIC_BSS *B);
+
+/**
+  The access point dropped us while we want to stay joined: rejoin, from the poll timer, every 2 s; every third try
+  scans first (it may have moved channel). Rare, and short (~0.5 s), so it runs in the timer.
+**/
+STATIC VOID
+AicRejoin (
+  VOID
+  )
+{
+  UINT64  Now;
+  UINTN   I;
+  INTN    Best;
+
+  Now = GetTimeInNanoSecond (GetPerformanceCounter ());
+  if (Now < mNextRejoin) {
+    return;
+  }
+
+  mNextRejoin = Now + 2000000000ULL;
+  if ((++mRejoinTries % 3) == 0) {
+    AicScan ();
+  }
+
+  Best = -1;
+  for (I = 0; I < gAicBssCount; I++) {
+    if ((AsciiStrCmp (gAicBss[I].Net.Ssid, mJoinedSsid) == 0) &&
+        (AicSecurity (&gAicBss[I]) == (mWantOpen ? A733_WIFI_SECURITY_OPEN : A733_WIFI_SECURITY_WPA2_PSK)) &&
+        ((Best < 0) || (AicBandScore (&gAicBss[I]) > AicBandScore (&gAicBss[Best]))))
+    {
+      Best = (INTN)I;
+    }
+  }
+
+  if ((Best >= 0) && !EFI_ERROR (AicJoin (&gAicBss[Best], mWantOpen ? NULL : mWantPmk))) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: rejoined after a drop (try %u)\n", mRejoinTries));
+    mRejoinTries = 0;
+  }
+}
+
 STATIC
 VOID
 EFIAPI
@@ -61,6 +108,9 @@ AicPollTimer (
   )
 {
   AicPoll ();
+  if (mWant && gAicChipUp && !gAicLinkUp) {
+    AicRejoin ();
+  }
 }
 
 STATIC
@@ -295,6 +345,8 @@ AicWifiConnect (
     goto Done;
   }
 
+  mWant = FALSE;
+  ZeroMem (mWantPmk, sizeof (mWantPmk));
   if (gAicLinkUp) {
     AicLeave ();
     mJoinedSsid[0] = 0;
@@ -355,7 +407,10 @@ AicWifiConnect (
     }
 
     Status = AicJoin (&gAicBss[Best], (Sec == A733_WIFI_SECURITY_WPA2_PSK) ? Key : NULL);
-    ZeroMem (Key, sizeof (Key));
+    if (EFI_ERROR (Status)) {
+      ZeroMem (Key, sizeof (Key));
+    }
+
     if ((Status != EFI_TIMEOUT) && (Status != EFI_DEVICE_ERROR)) {
       break;                                 // success, or a wrong key (trying elsewhere will not help)
     }
@@ -363,6 +418,13 @@ AicWifiConnect (
 
   if (!EFI_ERROR (Status)) {
     AsciiStrCpyS (mJoinedSsid, sizeof (mJoinedSsid), Ssid);
+    mWantOpen    = (BOOLEAN)(AicSecurity (&gAicBss[Best]) == A733_WIFI_SECURITY_OPEN);
+    mWant        = TRUE;
+    mRejoinTries = 0;
+    mNextRejoin  = 0;
+    if (!mWantOpen) {
+      CopyMem (mWantPmk, Key, 32);
+    }
   }
 
 Done:
@@ -381,6 +443,8 @@ AicWifiDisconnect (
   EFI_TPL  OldTpl;
 
   OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
+  mWant  = FALSE;
+  ZeroMem (mWantPmk, sizeof (mWantPmk));
   if (gAicChipUp) {
     AicLeave ();
   }
@@ -437,6 +501,8 @@ AicExitBootServices (
   }
 
   gAicChipUp = FALSE;
+  mWant      = FALSE;
+  ZeroMem (mWantPmk, sizeof (mWantPmk));
   if (mChipTouched) {
     AicChipResetPulse ();
   }

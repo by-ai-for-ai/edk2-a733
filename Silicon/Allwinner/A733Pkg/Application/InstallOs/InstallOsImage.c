@@ -441,8 +441,26 @@ ImageInstall (
 
       CopyMem (Digest, ZeroSha, SHA256_DIGEST_SIZE);
     } else {
-      T      = ElapsedMs ();
-      Status = HttpGetToMemory (Url, Blocks[I].Coff, (UINT64)Blocks[I].Hsize + Blocks[I].Dsize, Comp, MaxComp, &Got, NULL);
+      UINTN  Try;
+
+      //
+      // A block download can fail on a passing network problem (a Wi-Fi access point dropping and the driver
+      // rejoining, a router hiccup): retry up to 5 times with growing pauses before giving up on the install.
+      //
+      T = ElapsedMs ();
+      for (Try = 0; ; Try++) {
+        Status = HttpGetToMemory (Url, Blocks[I].Coff, (UINT64)Blocks[I].Hsize + Blocks[I].Dsize, Comp, MaxComp, &Got, NULL);
+        if (!EFI_ERROR (Status) || (Try == 4)) {
+          break;
+        }
+
+        CtxBegin (&Ctx);
+        CtxU64 (&Ctx, "block", I);
+        CtxU64 (&Ctx, "attempt", Try + 1);
+        LogEvent ("BLOCK_FETCH", "RETRY", Status, &Ctx);
+        gBS->Stall ((Try + 1) * 2000000);
+      }
+
       FetchMs += ElapsedMs () - T;
       if (EFI_ERROR (Status)) {
         Err = "FETCH";                                          // HttpGetToMemory logged the details

@@ -42,6 +42,7 @@ UINTN               gAicStatReord;
 UINTN               gAicStatOoo;
 STATIC UINT64       mLastTraffic;            // ns of the last data frame in or out while joined
 STATIC UINT8        mPsMode = 0xFF;          // power save mode in force while joined (0 off, 1 on)
+STATIC UINT64       mLastTx;                 // ns of the last frame sent while joined
 STATIC UINTN        mRxHead;
 STATIC UINTN        mRxCount;
 
@@ -864,6 +865,7 @@ AicSendEthernet (
   gAicStatTx++;
   gAicStatTxWaits += Try;
   mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
+  mLastTx      = mLastTraffic;
 
   if (Try == 200) {
     return EFI_NOT_READY;
@@ -1432,6 +1434,7 @@ AicJoin (
   mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
 
   AicReorderReset ();
+  mLastTx                  = GetTimeInNanoSecond (GetPerformanceCounter ());
   mRxHead                  = 0;
   mRxCount                 = 0;
   gAicLinkUp               = TRUE;
@@ -1477,6 +1480,7 @@ AicPsSet (
       !EFI_ERROR (AicCall (AIC_ME_SET_PS_MODE, AIC_TASK_ME, &Mode, 1, AIC_ME_SET_PS_MODE + 1, NULL, 0, NULL, 1000)))
   {
     mPsMode = Mode;
+    DEBUG ((DEBUG_ERROR, "Aic8800: power save %a\n", (Mode == 0) ? "off (traffic)" : "on (idle)"));
   }
 }
 
@@ -1533,9 +1537,34 @@ AicPoll (
   }
 
   if (gAicLinkUp) {
+    UINT64  Idle;
+
     AicReorderTimeout ();
-    if ((mPsMode == 0) && (T0 - mLastTraffic > 10000000000ULL)) {
+    //
+    // Time since the last frame, from a fresh timestamp: the receive work above can move mLastTraffic past T0, and
+    // the unsigned difference must not wrap (it did, flipping power save on and off every poll during downloads).
+    //
+    Idle = GetTimeInNanoSecond (GetPerformanceCounter ());
+    Idle = (Idle > mLastTraffic) ? (Idle - mLastTraffic) : 0;
+    if ((mPsMode == 0) && (Idle > 10000000000ULL)) {
       AicPsSet (1);
+    }
+
+    //
+    // Keep-alive: access points drop a client that sends nothing (this one after ~10 min, reason 7), whatever its
+    // power save state. After 30 s without a frame out, send the access point one 60-byte frame with the local
+    // experimental EtherType 0x88B5, which nothing on the network acts on.
+    //
+    if ((T0 > mLastTx) && (T0 - mLastTx > 30000000000ULL)) {
+      UINT8  Ka[60];
+
+      ZeroMem (Ka, sizeof (Ka));
+      CopyMem (Ka, gAicApMac, 6);
+      CopyMem (Ka + 6, gAicMac, 6);
+      Ka[12] = 0x88;
+      Ka[13] = 0xB5;
+      mLastTx = T0;
+      AicSendEthernet (Ka, sizeof (Ka));
     }
   }
 
