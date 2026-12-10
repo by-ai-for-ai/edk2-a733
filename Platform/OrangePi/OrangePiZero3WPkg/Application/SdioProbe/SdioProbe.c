@@ -23,6 +23,10 @@
 #include <Library/UefiApplicationEntryPoint.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Library/MemoryAllocationLib.h>
+#include <Protocol/LoadedImage.h>
+#include <Protocol/SimpleFileSystem.h>
+#include <Guid/FileInfo.h>
 
 #define SMHC1_BASE          0x04021000UL
 #define A733_CCU            0x02002000UL
@@ -91,6 +95,18 @@
 #define AIC_TASK_DBG        1
 #define AIC_TASK_DRV        100
 #define AIC_DBG_MEM_READ    0x0400
+#define AIC_DBG_MEM_WRITE   0x0402
+#define AIC_DBG_BLOCK_WRITE 0x040B
+#define AIC_DBG_START_APP   0x040D
+#define AIC_DBG_BLOCK_DATA  1024
+#define AIC_TASK_MM         0
+#define AIC_MM_RESET        0x0000
+#define AIC_MM_SET_RF_CALIB 0x0069
+#define AIC_MM_GET_MAC      0x0073
+#define AIC_MM_TXPWR_LVL    0x0077
+#define AIC_MM_STACK_START  0x007B
+#define AIC_MM_FW_VERSION   0x0080
+#define AIC_FW_ADDR         0x00120000
 #define AIC_CHIP_REV_ADDR   0x40500000
 
 #define R_SHORT_CRC   (CMD_RESP_EXPIRE | CMD_CHECK_CRC)     // R1, R5, R6
@@ -398,98 +414,264 @@ AicCommandFrame (
   return Len;
 }
 
-STATIC UINT32  mRx[2048];     // 8 KB: up to 16 blocks
+STATIC EFI_HANDLE  mImage;
+STATIC UINT32      mRx[2048];     // 8 KB: up to 16 blocks
+STATIC BOOLEAN mVerbose = TRUE;
 
 //
-// Wait for the chip to have something to read, read it, and print every frame in it. Returns the message ID of the
-// last command response seen (0 if none) and copies its parameters to Param.
+// Wait for the chip to have something to read and read it. Every frame is parsed: a command/indication frame whose
+// message ID is Want completes the wait (its parameters go to Param, at most ParamMax bytes); firmware log text is
+// printed; other messages are listed when verbose. Returns TRUE when Want arrived.
+//   Length decode (aic8800 crate, RegisterMap::v3 receive_length): reg 0x04 bit 7 = other interrupt; 120, or 127
+//   after OR-ing bit 3 = byte mode (reg 0x05 x 4 bytes); above 120 = (v & 7) blocks; else (v & 0x7F) blocks.
 //
-STATIC UINT16
-AicReceive (
+STATIC BOOLEAN
+AicRecvFor (
+  IN  UINT16  Want,
   IN  UINTN   TimeoutMs,
-  OUT UINT8   *Param,
-  OUT UINT16  *ParamLen
+  OUT UINT8   *Param     OPTIONAL,
+  IN  UINT16  ParamMax,
+  OUT UINT16  *ParamLen  OPTIONAL
   )
 {
-  UINTN   Ms;
-  UINT8   V;
-  UINT32  Bytes;
-  UINT8   *B;
-  UINT32  Off;
-  UINT32  PktLen;
-  UINT8   Type;
-  UINT16  Id;
-  UINT16  Plen;
-  UINT16  Last;
-  UINT32  I;
+  UINTN    Ticks;
+  UINT8    V;
+  UINT32   Bytes;
+  UINT8    *B;
+  UINT32   Off;
+  UINT32   PktLen;
+  UINT8    Type;
+  UINT16   Id;
+  UINT16   Plen;
+  UINT32   I;
+  BOOLEAN  Found;
 
-  Last = 0;
-  for (Ms = 0; Ms < TimeoutMs; Ms++) {
+  Found = FALSE;
+  for (Ticks = 0; Ticks < TimeoutMs * 5; Ticks++) {      // 0.2 ms per idle poll
     V = Rd52 (1, AIC_F1_MISC_INT);
-    if (V != 0) {
-      break;
+    if (V == 0) {
+      MicroSecondDelay (200);
+      continue;
     }
 
+    if ((V & 0x80) != 0) {
+      Print (L"    receive: other interrupt (status %02x), clearing\n", V);
+      Cmd52 (1, AIC_F1_SLEEP, TRUE, (UINT8)(Rd52 (1, AIC_F1_SLEEP) & ~1), NULL);
+      continue;
+    }
+
+    if ((V == 120) || ((V | 8) == 127)) {
+      Bytes = (UINT32)Rd52 (1, AIC_F1_BYTE_LEN) * 4;
+    } else if ((V | 8) > 120) {
+      Bytes = (V & 0x07) * AIC_BLOCK;
+    } else {
+      Bytes = (V & 0x7F) * AIC_BLOCK;
+    }
+
+    if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
+      Print (L"    receive: status %02x gives %u bytes, ignored\n", V, Bytes);
+      return FALSE;
+    }
+
+    if (EFI_ERROR (Cmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, Bytes))) {
+      return FALSE;
+    }
+
+    B = (UINT8 *)mRx;
+    for (Off = 0; Off + 4 <= Bytes; Off += 4 + ((PktLen + 3) & ~3U)) {
+      PktLen = B[Off] | (B[Off + 1] << 8);
+      if (PktLen == 0) {
+        break;
+      }
+
+      Type = B[Off + 2] & 0x7F;
+      if ((Type == AIC_TYPE_CMD_RSP) && (Off + 4 + 12 <= Bytes)) {
+        Id   = ReadUnaligned16 ((UINT16 *)(B + Off + 4));
+        Plen = ReadUnaligned16 ((UINT16 *)(B + Off + 4 + 6));
+        if (Id == Want) {
+          Found = TRUE;
+          if (Param != NULL) {
+            CopyMem (Param, B + Off + 4 + 12, MIN (Plen, ParamMax));
+          }
+
+          if (ParamLen != NULL) {
+            *ParamLen = Plen;
+          }
+        }
+
+        if (mVerbose || (Id != Want)) {
+          Print (L"    message %04x%a, %u parameter bytes:", Id, (Id == Want) ? "" : " (not the one awaited)", Plen);
+          for (I = 0; (I < Plen) && (I < 24); I++) {
+            Print (L" %02x", B[Off + 4 + 12 + I]);
+          }
+
+          Print (L"\n");
+        }
+      } else if (Type == AIC_TYPE_PRINT) {
+        Print (L"    firmware: ");
+        for (I = 0; (I < PktLen) && (I < 160) && (Off + 4 + I < Bytes); I++) {
+          if ((B[Off + 4 + I] >= 0x20) && (B[Off + 4 + I] < 0x7F)) {
+            Print (L"%c", (CHAR16)B[Off + 4 + I]);
+          }
+        }
+
+        Print (L"\n");
+      } else {
+        Print (L"    frame: type %02x len %u\n", Type, PktLen);
+      }
+    }
+
+    if (Found) {
+      return TRUE;
+    }
+  }
+
+  Print (L"    receive: message %04x did not arrive within %u ms\n", Want, TimeoutMs);
+  return FALSE;
+}
+
+STATIC UINT8  mFrame[AIC_BLOCK * 3];      // a 1032-byte block-write parameter set fits in 3 blocks
+
+//
+// Send one command and wait for its confirm (message ID Cfm). Waits for a free command credit first (reg 0x03,
+// non-zero = room, as the crate's credit-gated mailbox).
+//
+STATIC EFI_STATUS
+AicCall (
+  IN  UINT16       Id,
+  IN  UINT16       Dest,
+  IN  CONST VOID   *In,
+  IN  UINT16       InLen,
+  IN  UINT16       Cfm,
+  OUT VOID         *Out     OPTIONAL,
+  IN  UINT16       OutMax,
+  OUT UINT16       *OutLen  OPTIONAL,
+  IN  UINTN        TimeoutMs
+  )
+{
+  UINT32      Len;
+  UINTN       Try;
+  EFI_STATUS  Status;
+
+  for (Try = 0; (Rd52 (1, AIC_F1_FLOW) == 0) && (Try < 1000); Try++) {
     MicroSecondDelay (1000);
   }
 
-  if (V == 0) {
-    Print (L"    receive: nothing after %u ms\n", TimeoutMs);
-    return 0;
+  if (Try == 1000) {
+    Print (L"    message %04x: no command credit after 1 s\n", Id);
+    return EFI_TIMEOUT;
   }
 
-  if ((V & 0x80) != 0) {
-    Print (L"    receive: misc int %02x (other interrupt)\n", V);
-    return 0;
+  Len    = AicCommandFrame (Id, Dest, (CONST UINT8 *)In, InLen, mFrame);
+  Status = Cmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mFrame, Len);
+  if (EFI_ERROR (Status)) {
+    Print (L"    message %04x: write %r\n", Id, Status);
+    return Status;
   }
 
-  if ((V == 120) || ((V | 8) == 127)) {
-    Bytes = Rd52 (1, AIC_F1_BYTE_LEN) | ((UINT32)Rd52 (1, AIC_F1_BYTE_LEN_MSB) << 8);
-  } else if ((V | 8) > 120) {
-    Bytes = (V & 0x07) * AIC_BLOCK;
-  } else {
-    Bytes = (V & 0x7F) * AIC_BLOCK;
+  return AicRecvFor (Cfm, TimeoutMs, (UINT8 *)Out, OutMax, OutLen) ? EFI_SUCCESS : EFI_TIMEOUT;
+}
+
+STATIC EFI_STATUS
+AicMemRead (
+  IN  UINT32  Addr,
+  OUT UINT32  *Value
+  )
+{
+  UINT32      Reply[2];
+  UINT16      Len;
+  EFI_STATUS  Status;
+
+  Len    = 0;
+  Status = AicCall (AIC_DBG_MEM_READ, AIC_TASK_DBG, &Addr, 4, AIC_DBG_MEM_READ + 1, Reply, sizeof (Reply), &Len, 1000);
+  if (EFI_ERROR (Status)) {
+    return Status;
   }
 
-  Print (L"    receive: misc int %02x after %u ms -> %u bytes\n", V, Ms, Bytes);
-  if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
-    return 0;
+  if ((Len != 8) || (Reply[0] != Addr)) {
+    Print (L"    DBG_MEM_READ(%08x): reply for %08x, %u bytes\n", Addr, Reply[0], Len);
+    return EFI_DEVICE_ERROR;
   }
 
-  if (EFI_ERROR (Cmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, (Bytes > AIC_BLOCK) ? ((Bytes + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1)) : Bytes))) {
-    return 0;
+  *Value = Reply[1];
+  return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS
+AicMemWrite (
+  IN UINT32  Addr,
+  IN UINT32  Value
+  )
+{
+  UINT32      Req[2];
+  UINT32      Reply[2];
+  UINT16      Len;
+  EFI_STATUS  Status;
+
+  Req[0] = Addr;
+  Req[1] = Value;
+  Len    = 0;
+  Status = AicCall (AIC_DBG_MEM_WRITE, AIC_TASK_DBG, Req, 8, AIC_DBG_MEM_WRITE + 1, Reply, sizeof (Reply), &Len, 1000);
+  if (!EFI_ERROR (Status) && ((Len != 8) || (Reply[0] != Addr) || (Reply[1] != Value))) {
+    Print (L"    DBG_MEM_WRITE(%08x, %08x): confirm %08x %08x (%u bytes)\n", Addr, Value, Reply[0], Reply[1], Len);
+    Status = EFI_DEVICE_ERROR;
   }
 
-  B = (UINT8 *)mRx;
-  for (Off = 0; Off + 4 <= Bytes; Off += 4 + ((PktLen + 3) & ~3U)) {
-    PktLen = B[Off] | (B[Off + 1] << 8);
-    if (PktLen == 0) {
-      break;
-    }
+  return Status;
+}
 
-    Type = B[Off + 2] & 0x7F;
-    if ((Type == AIC_TYPE_CMD_RSP) && (Off + 4 + 12 <= Bytes)) {
-      Id   = ReadUnaligned16 ((UINT16 *)(B + Off + 4));
-      Plen = ReadUnaligned16 ((UINT16 *)(B + Off + 4 + 6));
-      Print (L"    frame: type %02x len %u, message %04x, %u parameter bytes:", Type, PktLen, Id, Plen);
-      for (I = 0; (I < Plen) && (I < 32); I++) {
-        Print (L" %02x", B[Off + 4 + 12 + I]);
-      }
+//
+// Read a whole file from the file system this application was started from.
+//
+STATIC EFI_STATUS
+LoadEspFile (
+  IN  CONST CHAR16  *Path,
+  OUT UINT8         **Data,
+  OUT UINTN         *Size
+  )
+{
+  EFI_LOADED_IMAGE_PROTOCOL        *Li;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  EFI_FILE_INFO                    *Info;
+  UINTN                            InfoSize;
+  EFI_STATUS                       Status;
 
-      Print (L"\n");
-      Last = Id;
-      if ((Param != NULL) && (Plen <= 64)) {
-        CopyMem (Param, B + Off + 4 + 12, Plen);
-        *ParamLen = Plen;
-      }
-    } else if (Type == AIC_TYPE_PRINT) {
-      Print (L"    firmware print (%u bytes)\n", PktLen);
-    } else {
-      Print (L"    frame: type %02x len %u\n", Type, PktLen);
-    }
+  Status = gBS->HandleProtocol (mImage, &gEfiLoadedImageProtocolGuid, (VOID **)&Li);
+  if (!EFI_ERROR (Status)) {
+    Status = gBS->HandleProtocol (Li->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
   }
 
-  return Last;
+  if (!EFI_ERROR (Status)) {
+    Status = Fs->OpenVolume (Fs, &Root);
+  }
+
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  Status = Root->Open (Root, &File, (CHAR16 *)Path, EFI_FILE_MODE_READ, 0);
+  Root->Close (Root);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  InfoSize = SIZE_OF_EFI_FILE_INFO + 512;
+  Info     = AllocatePool (InfoSize);
+  Status   = (Info == NULL) ? EFI_OUT_OF_RESOURCES : File->GetInfo (File, &gEfiFileInfoGuid, &InfoSize, Info);
+  if (!EFI_ERROR (Status)) {
+    *Size = (UINTN)Info->FileSize;
+    *Data = AllocateZeroPool (*Size + AIC_DBG_BLOCK_DATA);
+    Status = (*Data == NULL) ? EFI_OUT_OF_RESOURCES : File->Read (File, Size, *Data);
+  }
+
+  if (Info != NULL) {
+    FreePool (Info);
+  }
+
+  File->Close (File);
+  return Status;
 }
 
 //
@@ -547,6 +729,7 @@ SdioProbeMain (
   UINT32      Ptr;
   UINT8       F;
 
+  mImage = ImageHandle;
   Print (L"SdioProbe: AIC8800D80 on SMHC1 (Orange Pi Zero 3W)\n");
   Print (
     L"  before: CCU clk %08x bgr %08x | PG cfg0 %08x pull %08x | POW_MOD %08x | PM cfg0 %08x dat %08x\n",
@@ -705,12 +888,7 @@ SdioProbeMain (
   //    round trip: DBG_MEM_READ of the chip revision register (answered by the boot ROM, before any firmware).
   //
   {
-    STATIC UINT8  Frame[AIC_BLOCK * 2];
-    UINT8         Param[64];
-    UINT16        Plen;
-    UINT32        Len;
-    UINT16        Id;
-    UINT32        Addr;
+    UINT32        Value;
 
     Cmd52 (0, 0x110, TRUE, (UINT8)(AIC_BLOCK & 0xFF), NULL);
     Cmd52 (0, 0x111, TRUE, (UINT8)(AIC_BLOCK >> 8), NULL);
@@ -733,24 +911,197 @@ SdioProbeMain (
     }
 
     Print (L"  f1 sleep status %02x (ready bit 4) after %u ms; flow credits %02x\n", V, Try * 10, Rd52 (1, AIC_F1_FLOW));
-    Addr = AIC_CHIP_REV_ADDR;
-    Len  = AicCommandFrame (AIC_DBG_MEM_READ, AIC_TASK_DBG, (UINT8 *)&Addr, 4, Frame);
-    Print (L"  DBG_MEM_READ(%08x): frame %u bytes, header %02x %02x %02x %02x\n", Addr, Len, Frame[0], Frame[1], Frame[2], Frame[3]);
-    Status = Cmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)Frame, Len);
-    Print (L"  CMD53 write: %r\n", Status);
-    if (!EFI_ERROR (Status)) {
-      Plen = 0;
-      Id   = AicReceive (1000, Param, &Plen);
-      if ((Id == AIC_DBG_MEM_READ + 1) && (Plen == 8)) {
-        Print (
-          L"  chip revision register %08x = %08x (rev %u, chip id high %02x)\n",
-          ReadUnaligned32 ((UINT32 *)Param),
-          ReadUnaligned32 ((UINT32 *)(Param + 4)),
-          (ReadUnaligned32 ((UINT32 *)(Param + 4)) >> 16) & 0x3F,
-          (ReadUnaligned32 ((UINT32 *)(Param + 4)) >> 16) & 0xC0
-          );
+    Status = AicMemRead (AIC_CHIP_REV_ADDR, &Value);
+    if (EFI_ERROR (Status)) {
+      Print (L"  chip revision read: %r\n", Status);
+      return Status;
+    }
+
+    Print (L"  chip revision register %08x = %08x (rev %u)\n", AIC_CHIP_REV_ADDR, Value, (Value >> 16) & 0x3F);
+    if ((((Value >> 16) & 0x3F) != 3) && (((Value >> 16) & 0x3F) != 7)) {
+      Print (L"  not a D80 U02/U03; stopping\n");
+      return EFI_UNSUPPORTED;
+    }
+  }
+
+  //
+  // 7. Milestone 2b: upload fmacfw_8800d80_u02.bin to 0x00120000 in 1 KiB DBG_MEM_BLOCK_WRITE messages, check it,
+  //    apply the D80 runtime config patch (crate d80.rs / BSP aic8800d80_compat.c values), start it, re-initialise
+  //    the interface, then the first FullMAC messages: stack start, firmware version, tx power, RF calibration and
+  //    the MAC address. The chip firmware is the board's own copy, placed on the ESP as \aicfw\ for development.
+  //
+  {
+    UINT8          *Fw;
+    UINTN          FwSize;
+    UINTN          Off;
+    UINT32         Chunk;
+    STATIC UINT8   Blk[8 + AIC_DBG_BLOCK_DATA];
+    UINT32         Reply[2];
+    UINT16         Len;
+    UINT64         T0;
+    UINT32         Config;
+    UINT32         Struct;
+    UINT32         Ver;
+    UINT32         Buffer;
+    UINT32         W[14][2];
+    UINTN          I;
+    UINT32         Start[2];
+    UINT8          Out[64];
+    UINT32         Value;
+    STATIC CONST UINT32  Pairs[3][2] = {
+      { 0x00B4, 0xF3010000 },     // 2.4 GHz only
+      { 0x0170, 0x0100000A },     // receive aggregation
+      { 0x0188, 0x00000001 }      // power-offset table overrides calibration (vendor value on this board)
+    };
+
+    Status = LoadEspFile (L"\\aicfw\\fmacfw_8800d80_u02.bin", &Fw, &FwSize);
+    Print (L"  firmware file: %r, %u bytes\n", Status, FwSize);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    mVerbose = FALSE;
+    T0       = GetPerformanceCounter ();
+    for (Off = 0; Off < FwSize; Off += Chunk) {
+      Chunk = (UINT32)MIN ((UINTN)AIC_DBG_BLOCK_DATA, FwSize - Off);
+      ZeroMem (Blk, sizeof (Blk));
+      WriteUnaligned32 ((UINT32 *)Blk, AIC_FW_ADDR + (UINT32)Off);
+      WriteUnaligned32 ((UINT32 *)(Blk + 4), Chunk);
+      CopyMem (Blk + 8, Fw + Off, Chunk);
+      Len    = 0;
+      Status = AicCall (AIC_DBG_BLOCK_WRITE, AIC_TASK_DBG, Blk, sizeof (Blk), AIC_DBG_BLOCK_WRITE + 1, Reply, sizeof (Reply), &Len, 1000);
+      if (EFI_ERROR (Status)) {
+        Print (L"  upload stopped at offset %u: %r\n", Off, Status);
+        return Status;
+      }
+
+      if ((Off == 0) || (Off + Chunk >= FwSize)) {
+        Print (L"  block %u: confirm %u bytes %08x %08x\n", Off / AIC_DBG_BLOCK_DATA, Len, Reply[0], Reply[1]);
       }
     }
+
+    Print (L"  uploaded %u bytes in %lu ms\n", FwSize,
+           DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter () - T0), 1000000));
+    //
+    // Check: a few words read back must match the file.
+    //
+    for (I = 0; I < 4; I++) {
+      Off    = (I == 0) ? 0 : ((I == 1) ? 0x1C : ((I == 2) ? 0x198 : (FwSize & ~3U) - 4));
+      Status = AicMemRead (AIC_FW_ADDR + (UINT32)Off, &Value);
+      Print (L"  read back +0x%05x: %08x, file %08x %a\n", Off, Value, ReadUnaligned32 ((UINT32 *)(Fw + Off)),
+             (!EFI_ERROR (Status) && (Value == ReadUnaligned32 ((UINT32 *)(Fw + Off)))) ? "ok" : "MISMATCH");
+    }
+
+    //
+    // Runtime config patch.
+    //
+    Status  = AicMemRead (AIC_FW_ADDR + 0x198, &Config);
+    Status |= AicMemRead (AIC_FW_ADDR + 0x1A0, &Struct);
+    Status |= AicMemRead (AIC_FW_ADDR + 0x1C, &Ver);
+    Buffer  = 0x0016F800;
+    if (!EFI_ERROR (Status) && (Ver > 0x06090100)) {
+      Status = AicMemRead (AIC_FW_ADDR + 0x1A4, &Buffer);
+    }
+
+    Print (L"  patch layout: config %08x, struct %08x, version %08x, buffer %08x\n", Config, Struct, Ver, Buffer);
+    if (EFI_ERROR (Status) || (Config == 0) || (Struct == 0) || (Buffer == 0) || ((Config | Struct | Buffer) & 3)) {
+      Print (L"  bad patch layout; stopping\n");
+      return EFI_DEVICE_ERROR;
+    }
+
+    W[0][0] = Struct;      W[0][1] = 0x48435450;      // "PTCH"
+    W[1][0] = Struct + 8;  W[1][1] = 0x50544348;      // "HCTP"
+    W[2][0] = Struct + 4;  W[2][1] = Buffer;
+    W[3][0] = Struct + 12; W[3][1] = 3;
+    for (I = 0; I < 3; I++) {
+      W[4 + 2 * I][0] = Buffer + (UINT32)I * 8;
+      W[4 + 2 * I][1] = Config + Pairs[I][0];
+      W[5 + 2 * I][0] = Buffer + (UINT32)I * 8 + 4;
+      W[5 + 2 * I][1] = Pairs[I][1];
+    }
+
+    for (I = 0; I < 4; I++) {
+      W[10 + I][0] = Struct + 48 + (UINT32)I * 4;
+      W[10 + I][1] = 0;
+    }
+
+    for (I = 0; I < 14; I++) {
+      Status = AicMemWrite (W[I][0], W[I][1]);
+      if (EFI_ERROR (Status)) {
+        Print (L"  patch write %u (%08x = %08x): %r\n", I, W[I][0], W[I][1], Status);
+        return Status;
+      }
+    }
+
+    Print (L"  config patch: 14 writes confirmed\n");
+    //
+    // Start the firmware.
+    //
+    mVerbose = TRUE;
+    Start[0] = AIC_FW_ADDR;
+    Start[1] = 1;                 // HOST_START_APP_AUTO
+    Len      = 0;
+    Status   = AicCall (AIC_DBG_START_APP, AIC_TASK_DBG, Start, 8, AIC_DBG_START_APP + 1, Reply, sizeof (Reply), &Len, 3000);
+    Print (L"  DBG_START_APP: %r, confirm %u bytes, bootstatus %08x\n", Status, Len, Reply[0]);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    //
+    // Re-initialise the interface for the running firmware (crate vendor_setup_operation(reinitialize)).
+    //
+    Cmd52 (0, 0xF2, TRUE, 0x7F, NULL);
+    Cmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
+    Cmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
+    MicroSecondDelay (5000);
+    V = Rd52 (1, AIC_F1_SLEEP);
+    Cmd52 (0, 0x04, TRUE, AIC_INTS_ENABLED, NULL);
+    Cmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
+    Print (L"  re-init: sleep status %02x (ready bit 4), credits %02x\n", V, Rd52 (1, AIC_F1_FLOW));
+    //
+    // First FullMAC messages.
+    //
+    {
+      STATIC CONST UINT8  StackStart[4] = { 1, 0, 0x20, 0 };
+      UINT8               Zero[4]       = { 0, 0, 0, 0 };
+      UINT8               TxPwr[95];
+      UINT32              Calib[6];
+      UINT32              GetMac;
+      STATIC CONST UINT8  Lvl[] = {
+        20, 20, 20, 20, 20, 20, 20, 20, 18, 18, 16, 16,
+        20, 20, 20, 20, 18, 18, 16, 16, 16, 16,
+        20, 20, 20, 20, 18, 18, 16, 16, 16, 16, 15, 15,
+        0x80, 0x80, 0x80, 0x80, 20, 20, 20, 20, 18, 18, 16, 16,
+        20, 20, 20, 20, 18, 18, 16, 16, 16, 15,
+        20, 20, 20, 20, 18, 18, 16, 16, 16, 15, 14, 14
+      };
+
+      ZeroMem (Out, sizeof (Out));
+      Status = AicCall (AIC_MM_STACK_START, AIC_TASK_MM, StackStart, 4, AIC_MM_STACK_START + 1, Out, sizeof (Out), &Len, 3000);
+      Print (L"  MM_SET_STACK_START: %r (5 GHz support %u, vendor info %02x)\n", Status, Out[0], Out[1]);
+      ZeroMem (Out, sizeof (Out));
+      Status = AicCall (AIC_MM_FW_VERSION, AIC_TASK_MM, Zero, 1, AIC_MM_FW_VERSION + 1, Out, sizeof (Out), &Len, 3000);
+      Out[63] = 0;
+      Print (L"  MM_GET_FW_VERSION: %r \"%a\"\n", Status, (CHAR8 *)(Out + 1));
+      ZeroMem (TxPwr, sizeof (TxPwr));
+      TxPwr[0] = 1;
+      CopyMem (TxPwr + 1, Lvl, sizeof (Lvl));
+      Status = AicCall (AIC_MM_TXPWR_LVL, AIC_TASK_MM, TxPwr, sizeof (TxPwr), AIC_MM_TXPWR_LVL + 1, NULL, 0, NULL, 3000);
+      Print (L"  MM_SET_TXPWR_IDX_LVL: %r\n", Status);
+      ZeroMem (Calib, sizeof (Calib));
+      Calib[0] = 0x00000F8F;
+      Calib[1] = 0x00000F0F;
+      Calib[2] = 0x0C34C008;
+      Calib[4] = 0x00264203;
+      Status = AicCall (AIC_MM_SET_RF_CALIB, AIC_TASK_MM, Calib, sizeof (Calib), AIC_MM_SET_RF_CALIB + 1, Out, sizeof (Out), &Len, 5000);
+      Print (L"  MM_SET_RF_CALIB: %r (%u bytes back)\n", Status, Len);
+      GetMac = 1;
+      ZeroMem (Out, sizeof (Out));
+      Status = AicCall (AIC_MM_GET_MAC, AIC_TASK_MM, &GetMac, 4, AIC_MM_GET_MAC + 1, Out, sizeof (Out), &Len, 3000);
+      Print (L"  MM_GET_MAC_ADDR: %r -> %02x:%02x:%02x:%02x:%02x:%02x\n", Status, Out[0], Out[1], Out[2], Out[3], Out[4], Out[5]);
+    }
+
+    FreePool (Fw);
   }
 
   Print (L"SdioProbe: done\n");

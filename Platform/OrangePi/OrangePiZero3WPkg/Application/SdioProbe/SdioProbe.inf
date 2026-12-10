@@ -24,7 +24,15 @@
   BaseMemoryLib
   DebugLib
   IoLib
+  MemoryAllocationLib
   TimerLib
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Guids]
+  gEfiFileInfoGuid
