@@ -179,7 +179,8 @@ WifiJoinInteractive (
         UiColor (UiBad);
         Print (L"  The Wi-Fi did not start (%r).\n", Status);
         if (Status == EFI_NOT_FOUND) {
-          Print (L"  Its firmware files are missing from the card (\\aicfw\\). Remake the card with the card maker.\n");
+          Print (L"  Its firmware files are missing from the card (folder \\aic8800d80). Remake the card with the\n");
+          Print (L"  card maker (version 1.0.0 or newer), or connect an Ethernet cable and press Esc.\n");
         }
 
         UiColor (UiNormal);

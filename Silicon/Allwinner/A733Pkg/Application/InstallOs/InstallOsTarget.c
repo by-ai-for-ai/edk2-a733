@@ -939,3 +939,202 @@ TargetSaveLog (
   FreePool (Handles);
   return Status;
 }
+
+//
+// Wi-Fi chip firmware hand-over. A Zero 3W has no Ethernet, so the installed Ubuntu cannot download the AIC8800 files
+// itself; its a733-wifi-firmware service installs them offline from \aic8800d80 on the ESP. The card maker puts that
+// folder on the firmware card (from the user's own vendor image, SHA-256 pinned), so copy it to the new drive's ESP.
+//
+#define WIFI_FW_DIR        L"\\aic8800d80"
+#define WIFI_FW_MAX_FILES  32
+#define WIFI_FW_MAX_BYTES  SIZE_4MB
+
+typedef struct {
+  CHAR16    Name[64];
+  UINT8     *Data;
+  UINTN     Size;
+} WIFI_FW_FILE;
+
+STATIC
+UINTN
+WifiFwRead (
+  IN  EFI_FILE_PROTOCOL  *Dir,
+  OUT WIFI_FW_FILE       *Files
+  )
+{
+  UINT8              Buf[SIZE_OF_EFI_FILE_INFO + 256];
+  EFI_FILE_INFO      *Info;
+  EFI_FILE_PROTOCOL  *File;
+  UINTN              BufSize;
+  UINTN              N;
+
+  N = 0;
+  Dir->SetPosition (Dir, 0);
+  while (N < WIFI_FW_MAX_FILES) {
+    BufSize = sizeof (Buf);
+    if (EFI_ERROR (Dir->Read (Dir, &BufSize, Buf)) || (BufSize == 0)) {
+      break;
+    }
+
+    Info = (EFI_FILE_INFO *)Buf;
+    if (((Info->Attribute & EFI_FILE_DIRECTORY) != 0) || (Info->FileSize == 0) || (Info->FileSize > WIFI_FW_MAX_BYTES) ||
+        (StrLen (Info->FileName) >= ARRAY_SIZE (Files[N].Name)))
+    {
+      continue;
+    }
+
+    if (EFI_ERROR (Dir->Open (Dir, &File, Info->FileName, EFI_FILE_MODE_READ, 0))) {
+      continue;
+    }
+
+    Files[N].Size = (UINTN)Info->FileSize;
+    Files[N].Data = AllocatePool (Files[N].Size);
+    if ((Files[N].Data != NULL) && !EFI_ERROR (File->Read (File, &Files[N].Size, Files[N].Data)) &&
+        (Files[N].Size == (UINTN)Info->FileSize))
+    {
+      StrCpyS (Files[N].Name, ARRAY_SIZE (Files[N].Name), Info->FileName);
+      N++;
+    } else if (Files[N].Data != NULL) {
+      FreePool (Files[N].Data);
+      Files[N].Data = NULL;
+    }
+
+    File->Close (File);
+  }
+
+  return N;
+}
+
+/**
+  Copy \aic8800d80 (every plain file in it) from a FAT volume on another disk to the ESP of the drive just installed.
+  Returns EFI_NOT_FOUND when no other disk has the folder (nothing to do), or the first write error.
+**/
+EFI_STATUS
+TargetCopyWifiFirmware (
+  IN  INSTALL_TARGET  *T,
+  OUT UINTN           *FilesCopied
+  )
+{
+  EFI_STATUS                       Status;
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count;
+  UINTN                            I;
+  UINTN                            J;
+  UINTN                            N;
+  UINTN                            Bytes;
+  UINTN                            Size;
+  EFI_DEVICE_PATH_PROTOCOL         *DiskDp;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *Dir;
+  EFI_FILE_PROTOCOL                *File;
+  WIFI_FW_FILE                     *Files;
+  INSTALLOS_CTX                    Ctx;
+
+  *FilesCopied = 0;
+  DiskDp       = DevicePathFromHandle (T->Handle);
+  Files        = AllocateZeroPool (WIFI_FW_MAX_FILES * sizeof (WIFI_FW_FILE));
+  if ((DiskDp == NULL) || (Files == NULL)) {
+    if (Files != NULL) {
+      FreePool (Files);
+    }
+
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
+  if (EFI_ERROR (Status)) {
+    FreePool (Files);
+    return Status;
+  }
+
+  //
+  // Source: the first volume outside the target drive with the folder in it.
+  //
+  N = 0;
+  for (I = 0; (I < Count) && (N == 0); I++) {
+    if (IsPrefix (DiskDp, DevicePathFromHandle (Handles[I])) ||
+        EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+        EFI_ERROR (Fs->OpenVolume (Fs, &Root)))
+    {
+      continue;
+    }
+
+    if (!EFI_ERROR (Root->Open (Root, &Dir, WIFI_FW_DIR, EFI_FILE_MODE_READ, 0))) {
+      N = WifiFwRead (Dir, Files);
+      Dir->Close (Dir);
+    }
+
+    Root->Close (Root);
+  }
+
+  Status = EFI_NOT_FOUND;
+  Bytes  = 0;
+  if (N > 0) {
+    //
+    // Destination: the new drive's FAT volume (its ESP; TargetEnd reconnected the drive).
+    //
+    for (I = 0; I < Count; I++) {
+      if (!IsPrefix (DiskDp, DevicePathFromHandle (Handles[I])) ||
+          EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+          EFI_ERROR (Fs->OpenVolume (Fs, &Root)))
+      {
+        continue;
+      }
+
+      Status = Root->Open (Root, &Dir, WIFI_FW_DIR, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, EFI_FILE_DIRECTORY);
+      if (!EFI_ERROR (Status)) {
+        for (J = 0; (J < N) && !EFI_ERROR (Status); J++) {
+          //
+          // Replace any older copy: a smaller new file must not keep the old tail.
+          //
+          if (!EFI_ERROR (Dir->Open (Dir, &File, Files[J].Name, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0))) {
+            File->Delete (File);
+          }
+
+          Status = Dir->Open (Dir, &File, Files[J].Name, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+          if (!EFI_ERROR (Status)) {
+            Size   = Files[J].Size;
+            Status = File->Write (File, &Size, Files[J].Data);
+            if (!EFI_ERROR (Status) && (Size != Files[J].Size)) {
+              Status = EFI_VOLUME_FULL;
+            }
+
+            if (!EFI_ERROR (Status)) {
+              Status = File->Flush (File);
+            }
+
+            File->Close (File);
+            if (!EFI_ERROR (Status)) {
+              Bytes += Files[J].Size;
+              (*FilesCopied)++;
+            }
+          }
+        }
+
+        Dir->Close (Dir);
+      }
+
+      Root->Close (Root);
+      break;
+    }
+  }
+
+  CtxBegin (&Ctx);
+  CtxU64 (&Ctx, "files_found", N);
+  CtxU64 (&Ctx, "files_copied", *FilesCopied);
+  CtxU64 (&Ctx, "bytes", Bytes);
+  if (N == 0) {
+    LogEvent ("WIFI_FW_COPY", NULL, EFI_SUCCESS, &Ctx);      // no folder on any other disk: nothing to hand over
+  } else {
+    LogEvent ("WIFI_FW_COPY", EFI_ERROR (Status) ? "MEDIA_WRITE" : NULL, Status, &Ctx);
+  }
+
+  for (J = 0; J < N; J++) {
+    FreePool (Files[J].Data);
+  }
+
+  FreePool (Files);
+  FreePool (Handles);
+  return Status;
+}

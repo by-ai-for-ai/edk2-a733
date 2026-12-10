@@ -330,6 +330,16 @@ TargetSaveLog (
   IN INSTALL_TARGET  *T
   );
 
+/**
+  Copy \aic8800d80 (the Wi-Fi chip firmware the card maker puts on the firmware card) from another disk's FAT volume
+  to the ESP of disk T, so the installed system can install it without a network. EFI_NOT_FOUND = no source folder.
+**/
+EFI_STATUS
+TargetCopyWifiFirmware (
+  IN  INSTALL_TARGET  *T,
+  OUT UINTN           *FilesCopied
+  );
+
 //
 // Log ring access (InstallOsLog.c).
 //

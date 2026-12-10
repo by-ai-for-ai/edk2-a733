@@ -875,7 +875,7 @@ AicSendEthernet (
 }
 
 /**
-  Read \aicfw\Name from the first FAT volume that has it.
+  Read Name from \aic8800d80 (or the older \aicfw) on the first FAT volume that has it.
 **/
 STATIC EFI_STATUS
 AicLoadFirmwareFile (
@@ -895,15 +895,19 @@ AicLoadFirmwareFile (
   CHAR16                           Path[64];
   EFI_STATUS                       Status;
 
-  UnicodeSPrint (Path, sizeof (Path), L"\\aicfw\\%s", Name);
   Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
   if (EFI_ERROR (Status)) {
     return Status;
   }
 
+  //
+  // \aic8800d80 is where the card maker puts the files (Linux's a733-wifi-firmware reads the same folder);
+  // \aicfw is the older development location.
+  //
   Status = EFI_NOT_FOUND;
-  for (I = 0; (I < Count) && (Status == EFI_NOT_FOUND); I++) {
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+  for (I = 0; (I < 2 * Count) && (Status == EFI_NOT_FOUND); I++) {
+    UnicodeSPrint (Path, sizeof (Path), (I < Count) ? L"\\aic8800d80\\%s" : L"\\aicfw\\%s", Name);
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[I % Count], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
         EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
       continue;
     }
@@ -1038,7 +1042,7 @@ AicChipBringUpAt (
              &FwSize
              );
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_ERROR, "Aic8800: chip firmware not found in \\aicfw\\ on any FAT volume: %r\n", Status));
+    DEBUG ((DEBUG_ERROR, "Aic8800: chip firmware not found in \\aic8800d80\\ (or \\aicfw\\) on any FAT volume: %r\n", Status));
     return EFI_NOT_FOUND;
   }
 

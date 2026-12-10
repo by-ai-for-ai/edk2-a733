@@ -346,6 +346,7 @@ InstallOne (
   UINT32         NewSig;
   UINTN          I;
   BOOLEAN        Clash;
+  UINTN          WifiFw;
   CHAR8          TName[64];
   CHAR8          TPath[160];
   INSTALLOS_CTX  Ctx;
@@ -424,6 +425,12 @@ InstallOne (
     }
   }
 
+  //
+  // Hand the Wi-Fi chip firmware over to the new system (best effort; logged as WIFI_FW_COPY).
+  //
+  WifiFw = 0;
+  TargetCopyWifiFirmware (Target, &WifiFw);
+
   LogEvent ("DONE", NULL, EFI_SUCCESS, &Ctx);
   Status = TargetSaveLog (Target);
 
@@ -436,6 +443,10 @@ InstallOne (
   }
 
   Print (L"\n");
+  if (WifiFw > 0) {
+    Print (L"  The Wi-Fi chip firmware was copied to the drive too (%u files): the new system sets Wi-Fi up offline.\n", WifiFw);
+  }
+
   if (Clash) {
     for (I = 0; I < AllCount; I++) {
       if ((All[I].Handle != Target->Handle) && All[I].HasPartitions && (All[I].DiskSig == NewSig)) {
