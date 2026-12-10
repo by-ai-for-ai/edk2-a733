@@ -11,13 +11,64 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ v0.7.0 for the Radxa Cubie A7A](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.0)**: **install Ubuntu straight from the firmware.** Pick "Install an OS (network)" in the boot menu, choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it over Ethernet. Tested on the A7A with the firmware in SPI flash and no SD card. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in. Orange Pi Zero 3W: v0.7.0-beta.2 from the [r4.1 release](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.06-r4.1).
+**[⬇ v0.7.1 for the Radxa Cubie A7A and Orange Pi Zero 4](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.1)**: **install Ubuntu straight from the firmware.** Press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it over Ethernet. Every install gets its own disk and filesystem IDs. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in. Orange Pi Zero 3W: v0.7.0-beta.2 from the [r4.1 release](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.06-r4.1).
 
 **Orange Pi 4 Pro:** **[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**: it hands the NPU its SRAM at boot, as Orange Pi's U-Boot does. **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
-**[⬇ Ubuntu 26.04 images r5 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working**, no setup. Includes `a733-config`. Unofficial.
+**[⬇ Ubuntu 26.04 images r5.4 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.1)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working**, no setup. Includes `a733-config`. Unofficial.
+
+### Install an OS straight from the firmware
+
+No PC, no image writer. Connect Ethernet and a USB drive, press **I** at power-on (or **Esc**, then **Install an OS**,
+the first item in Setup). Pick Ubuntu 26.04 (XFCE or GNOME) and the drive, type `ERASE`, and the firmware downloads,
+checks and writes it. When it finishes, the board restarts into the new system.
+
+<p align="center"><img src="docs/photos/v0.7.1-splash.jpg" width="820"
+alt="Boot screen with a status bar along the bottom: ESC Setup, F11 Boot menu, I Install an OS, v0.7.1, starting in 4 s"></p>
+<p align="center"><sub>Power-on on the Orange Pi Zero 4: the status bar at the bottom. Press <b>I</b> to install an OS.</sub></p>
+
+<table>
+<tr>
+<td><img src="docs/photos/v0.7.1-edk2-menu.png" alt="Setup front page with Install an OS (network) as the first, highlighted item"></td>
+<td><img src="docs/photos/v0.7.1-choose-os.png" alt="Installer title bar, OS list verified, a choice of Ubuntu 26.04 XFCE or GNOME"></td>
+</tr>
+<tr>
+<td align="center"><sub>Or press Esc: <b>Install an OS</b> is the first item in Setup.</sub></td>
+<td align="center"><sub>The OS list is checked against its signature before it is shown.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/photos/v0.7.1-no-accidents.png" alt="Drive list with the firmware SD card refused, then a confirmation that asks to type ERASE"></td>
+<td><img src="docs/photos/v0.7.1-install-finished.png" alt="Installing and checking the drive at 100 percent, then Done, checked byte for byte against the signed list"></td>
+</tr>
+<tr>
+<td align="center"><sub>The card holding the firmware is never offered, and nothing is erased until you type ERASE.</sub></td>
+<td align="center"><sub>Written, read back, checked byte for byte, done.</sub></td>
+</tr>
+</table>
+
+| Board | Firmware | Install to | Tested |
+|---|---|---|---|
+| Radxa Cubie A7A | v0.7.1 | USB drive | XFCE from the public mirror in 11.5 min, firmware in SPI flash, no SD card |
+| Orange Pi Zero 4 | v0.7.1 | USB drive on the USB-C port (dock, hub or adapter) | XFCE in 12 min and GNOME in 18.5 min from the public mirror, then an unattended first boot |
+| Orange Pi Zero 3W | v0.7.0-beta.2 | (no Ethernet on the board) | Coming with Wi-Fi |
+| Orange Pi 4 Pro | v0.6.5 | (no installer yet) | Stays on v0.6.5 until a test board comes in |
+
+**How it stays safe**
+- The list of operating systems is **signed** (RSA-3072). The firmware checks the signature with a key built into it
+  before it reads anything in the list, and refuses a list that was changed or replaced.
+- Each image arrives in 24 MB pieces, and every piece is checked (SHA-256) before and after decompression.
+- After writing, the whole drive is **read back and checked again**. The partition table is written last, so an
+  install that is interrupted never leaves a disk that half boots.
+- Every install gets **its own disk ID**, and its first boot gives it its own filesystem IDs, so two installed drives
+  in one board never mix up their partitions.
+- A log of every step is saved on the new disk.
+
+**Boards without SPI flash (Orange Pi Zero 3W, Zero 4)** start their firmware from the SD card, so the SD card *is*
+the firmware chip. The installer will not write an operating system onto that card: install to a USB drive on the
+USB-C port instead. Advanced users can lift this with `InstallOs --override` from the UEFI Shell, once SD-card
+writing is supported.
 
 ### Update the firmware from Linux: `a733-config`
 
