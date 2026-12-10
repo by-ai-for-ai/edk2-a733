@@ -25,6 +25,7 @@
   InstallOsImage.c
   InstallOsTarget.c
   InstallOsUi.c
+  InstallOsWifi.c
   InstallOsKeyDev.h
   InstallOsKeyRelease.h
   ByaiJson.c
@@ -57,6 +58,7 @@
 
 [Protocols]
   gEfiHttpServiceBindingProtocolGuid    ## CONSUMES
+  gA733WifiProtocolGuid                 ## SOMETIMES_CONSUMES
   gEfiHttpProtocolGuid                  ## CONSUMES
   gEfiIp4Config2ProtocolGuid            ## CONSUMES
   gEfiSimpleNetworkProtocolGuid         ## CONSUMES

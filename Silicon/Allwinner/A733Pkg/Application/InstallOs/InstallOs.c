@@ -502,6 +502,7 @@ InstallOsMain (
   UINTN                          TargetCount;
   INSTALL_TARGET                 *Target;
   UINTN                          Notices;
+  BOOLEAN                        WifiTried;
 
   Manifest    = NULL;
   Preselected = FALSE;
@@ -570,10 +571,35 @@ InstallOsMain (
 
   LogEvent ("START", NULL, EFI_SUCCESS, &Ctx);
 
+  //
+  // Wi-Fi boards: without an Ethernet link (3 s grace for a cable that is just negotiating), join Wi-Fi first.
+  //
+  WifiTried = FALSE;
+  if (WifiAvailable () && !NetWiredLinkUp (3000)) {
+    WifiTried = TRUE;
+    if (WifiJoinInteractive () == EFI_ABORTED) {
+      Print (L"  Using a network cable instead.\n");
+    }
+  }
+
   Print (L"  Connecting to the network...\n");
   Status = NetBringUp (&Nic);
+  if (EFI_ERROR (Status) && WifiAvailable () && !WifiTried) {
+    //
+    // A cable showed a link but gave no address (a dock adapter can do that): offer Wi-Fi before giving up.
+    //
+    if (WifiJoinInteractive () == EFI_SUCCESS) {
+      Print (L"  Connecting to the network...\n");
+      Status = NetBringUp (&Nic);
+    }
+  }
+
   if (EFI_ERROR (Status)) {
-    Fail (L"The network is not available (see the log above). Check the Ethernet cable.", FromShell);
+    Fail (
+      WifiAvailable () ? L"The network is not available (see the log above). Check the Wi-Fi password or the cable." :
+      L"The network is not available (see the log above). Check the Ethernet cable.",
+      FromShell
+      );
     return EFI_SUCCESS;
   }
 

@@ -64,6 +64,47 @@ ConnectAll (
   }
 }
 
+/**
+  Connect every driver, then wait up to WaitMs for any network interface that reports a link. Used before the Wi-Fi
+  step: a board with a cable in does not need Wi-Fi.
+**/
+BOOLEAN
+NetWiredLinkUp (
+  IN UINTN  WaitMs
+  )
+{
+  EFI_HANDLE                   *Handles;
+  UINTN                        Count;
+  UINTN                        I;
+  EFI_SIMPLE_NETWORK_PROTOCOL  *Snp;
+  UINT64                       Start;
+  BOOLEAN                      Up;
+
+  ConnectAll ();
+  Start = ElapsedMs ();
+  Up    = FALSE;
+  do {
+    if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleNetworkProtocolGuid, NULL, &Count, &Handles))) {
+      for (I = 0; (I < Count) && !Up; I++) {
+        if (!EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp)) &&
+            Snp->Mode->MediaPresentSupported)
+        {
+          Snp->GetStatus (Snp, NULL, NULL);
+          Up = Snp->Mode->MediaPresent;
+        }
+      }
+
+      FreePool (Handles);
+    }
+
+    if (!Up) {
+      gBS->Stall (100000);
+    }
+  } while (!Up && (ElapsedMs () - Start < WaitMs));
+
+  return Up;
+}
+
 EFI_STATUS
 NetBringUp (
   OUT EFI_HANDLE  *NicHandle

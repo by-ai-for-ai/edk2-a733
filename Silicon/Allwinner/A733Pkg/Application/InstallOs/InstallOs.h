@@ -87,6 +87,24 @@ NetBringUp (
   OUT EFI_HANDLE  *NicHandle
   );
 
+BOOLEAN
+NetWiredLinkUp (
+  IN UINTN  WaitMs
+  );
+
+//
+// InstallOsWifi.c: the Wi-Fi step on boards whose firmware has a Wi-Fi driver.
+//
+BOOLEAN
+WifiAvailable (
+  VOID
+  );
+
+EFI_STATUS
+WifiJoinInteractive (
+  VOID
+  );
+
 /**
   HTTP GET Url into Buf (at most BufSize bytes). *Got = bytes received. Fails with EFI_BAD_BUFFER_SIZE if the
   body is larger than BufSize (the transfer is abandoned), EFI_NOT_FOUND for a non-200 status.
