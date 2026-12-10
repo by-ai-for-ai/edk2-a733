@@ -84,6 +84,17 @@
 #define AIC_ME_CONFIG           0x1400
 #define AIC_ME_CHAN_CONFIG      0x1402
 #define AIC_ME_SET_CTRL_PORT    0x1404
+#define AIC_ME_SET_PS_MODE      0x1413     // {ps_state}: 0 off, 1 on, 2 dynamic
+//
+// HT capability info advertised in ME_CONFIG: bit 0 LDPC, bit 1 40 MHz channels, bit 5 short GI 20, bit 6 short
+// GI 40. 0x0001 (LDPC only, the aic8800 crate's value) capped the link at HT20 (~3.2 MB/s TCP on 5 GHz).
+//
+#ifndef AIC_VHT
+#define AIC_VHT                 1
+#endif
+#ifndef AIC_HT_CAPA
+#define AIC_HT_CAPA             0x0063
+#endif
 #define AIC_SM_CONNECT          0x1800
 #define AIC_SM_CONNECT_IND      0x1802
 #define AIC_SM_DISCONNECT       0x1803
@@ -95,7 +106,7 @@
 #define AIC_DBG_BLOCK_DATA   1024
 
 #define AIC_MAX_NETWORKS     48
-#define AIC_RXQ_DEPTH        32
+#define AIC_RXQ_DEPTH        512      // one 112-block read can carry hundreds of small frames
 #define AIC_TXQ_DEPTH        32
 #define AIC_FRAME_MAX        1600
 
@@ -136,6 +147,7 @@ extern UINTN     gAicBssCount;
 // AicSdio.c: the SMHC1 host and SDIO card bring-up
 //
 EFI_STATUS  AicSdioInit (VOID);
+UINTN       AicSdioSetSpeed (IN UINTN Speed);
 EFI_STATUS  AicCmd52 (IN UINT8 Func, IN UINT32 Addr, IN BOOLEAN Write, IN UINT8 In, OUT UINT8 *Out OPTIONAL);
 UINT8       AicRd52 (IN UINT8 Func, IN UINT32 Addr);
 EFI_STATUS  AicCmd53 (IN UINT8 Func, IN UINT32 Addr, IN BOOLEAN Write, IN OUT UINT32 *Buf, IN UINT32 Bytes);
@@ -153,6 +165,7 @@ EFI_STATUS  AicScan (VOID);
 EFI_STATUS  AicJoin (IN CONST AIC_BSS *Bss, IN CONST UINT8 *Pmk OPTIONAL);
 EFI_STATUS  AicLeave (VOID);
 VOID        AicPoll (VOID);
+VOID        AicPsWake (VOID);
 BOOLEAN     AicRxDequeue (OUT UINT8 *Buf, IN OUT UINTN *Len);
 BOOLEAN     AicRxPending (VOID);
 

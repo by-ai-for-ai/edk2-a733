@@ -285,7 +285,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi Zero 3W EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.2-beta.3"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.2-beta.5"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200

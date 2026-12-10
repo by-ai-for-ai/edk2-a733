@@ -30,7 +30,18 @@ typedef struct {
   UINT8   Data[AIC_FRAME_MAX];
 } AIC_RX_SLOT;
 
-STATIC AIC_RX_SLOT  mRxq[AIC_RXQ_DEPTH];
+STATIC AIC_RX_SLOT  *mRxq;            // AIC_RXQ_DEPTH slots, allocated at bring-up
+STATIC UINTN        mRxDropped;
+STATIC UINTN        mOtherInts;
+UINTN               gAicStatReads;
+UINTN               gAicStatReadBytes;
+UINTN               gAicStatTx;
+UINTN               gAicStatTxWaits;
+UINTN               gAicStatRxFrames;
+UINTN               gAicStatReord;
+UINTN               gAicStatOoo;
+STATIC UINT64       mLastTraffic;            // ns of the last data frame in or out while joined
+STATIC UINT8        mPsMode = 0xFF;          // power save mode in force while joined (0 off, 1 on)
 STATIC UINTN        mRxHead;
 STATIC UINTN        mRxCount;
 
@@ -102,13 +113,16 @@ AicRxEnqueue (
 {
   AIC_RX_SLOT  *Slot;
 
-  if ((Len < 14) || (Len > AIC_FRAME_MAX)) {
+  if ((Len < 14) || (Len > AIC_FRAME_MAX) || (mRxq == NULL)) {
     return;
   }
 
   if (mRxCount == AIC_RXQ_DEPTH) {               // full: drop the oldest
     mRxHead = (mRxHead + 1) % AIC_RXQ_DEPTH;
     mRxCount--;
+    if ((++mRxDropped & 0xFF) == 1) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: receive queue full, %u frames dropped so far\n", mRxDropped));
+    }
   }
 
   Slot      = &mRxq[(mRxHead + mRxCount) % AIC_RXQ_DEPTH];
@@ -172,6 +186,7 @@ AicOnEthernet (
     AicWpaOnEapol (Eth + 6, Eth + 14, Len - 14);
   } else if (gAicLinkUp) {
     AicRxEnqueue (Eth, Len);
+    mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
   }
 }
 
@@ -271,6 +286,202 @@ AicRxData (
   CopyMem (mEth + 6, Sa, 6);
   CopyMem (mEth + 12, Llc + 6, LlcLen - 6);
   AicOnEthernet (mEth, 12 + LlcLen - 6);
+}
+
+//
+// ---- Receive reordering (802.11 block-ack): the chip flags unicast data from a block-ack session with need_reord
+//      and leaves the order to the host, as the vendor driver does. Per TID a 64-frame window on the sequence number:
+//      in-order frames go up at once, early ones wait in a slot until the gap fills or for at most 100 ms, late or
+//      duplicate ones are dropped.
+//
+#define REORD_WIN     64
+#define REORD_SLOTS   192
+#define REORD_MPDU    4096
+#define REORD_WAIT_NS 100000000ULL
+
+typedef struct {
+  UINT16  Len;
+  UINT8   Decr;
+  UINT8   Data[REORD_MPDU];
+} AIC_REORD_BUF;
+
+typedef struct {
+  BOOLEAN  Init;
+  UINT16   Head;                  // next sequence number to deliver
+  UINT64   Since;                 // when the oldest waiting frame arrived (0: none waiting)
+  INT16    Slot[REORD_WIN];       // pool index per (seq % REORD_WIN), -1 = empty
+} AIC_REORD_TID;
+
+STATIC AIC_REORD_BUF  *mReordPool;
+STATIC INT16          mReordFree[REORD_SLOTS];
+STATIC UINTN          mReordFreeCount;
+STATIC AIC_REORD_TID  mReord[8];
+
+STATIC VOID AicRxData (IN CONST UINT8 *F, IN UINT32 Len, IN UINT8 Decr);
+
+STATIC VOID
+AicReorderReset (
+  VOID
+  )
+{
+  UINTN  T;
+  UINTN  I;
+
+  for (T = 0; T < 8; T++) {
+    mReord[T].Init  = FALSE;
+    mReord[T].Since = 0;
+    for (I = 0; I < REORD_WIN; I++) {
+      mReord[T].Slot[I] = -1;
+    }
+  }
+
+  for (I = 0; I < REORD_SLOTS; I++) {
+    mReordFree[I] = (INT16)I;
+  }
+
+  mReordFreeCount = (mReordPool != NULL) ? REORD_SLOTS : 0;
+}
+
+//
+// Deliver the frame waiting at R->Head (if any) and advance Head by one.
+//
+STATIC VOID
+AicReorderPop (
+  IN AIC_REORD_TID  *R
+  )
+{
+  INT16  S;
+
+  S = R->Slot[R->Head % REORD_WIN];
+  if (S >= 0) {
+    R->Slot[R->Head % REORD_WIN] = -1;
+    AicRxData (mReordPool[S].Data, mReordPool[S].Len, mReordPool[S].Decr);
+    mReordFree[mReordFreeCount++] = S;
+  }
+
+  R->Head = (R->Head + 1) & 0xFFF;
+}
+
+STATIC BOOLEAN
+AicReorderWaiting (
+  IN AIC_REORD_TID  *R
+  )
+{
+  UINTN  I;
+
+  for (I = 0; I < REORD_WIN; I++) {
+    if (R->Slot[I] >= 0) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+STATIC VOID
+AicReorderInsert (
+  IN UINTN        Tid,
+  IN UINT16       Seq,
+  IN CONST UINT8  *F,
+  IN UINT32       Len,
+  IN UINT8        Decr
+  )
+{
+  AIC_REORD_TID  *R;
+  UINT16         D;
+  INT16          S;
+
+  R = &mReord[Tid & 7];
+  if (!R->Init) {
+    R->Init = TRUE;
+    R->Head = Seq;
+  }
+
+  D = (Seq - R->Head) & 0xFFF;
+  if ((D >= 2048) && (((R->Head - Seq) & 0xFFF) <= REORD_WIN)) {
+    gAicStatOoo++;
+    AicRxData (F, Len, Decr);                     // a little behind: late or duplicate; TCP copes with either
+    return;
+  }
+
+  if ((D >= 2048) || (D >= 2 * REORD_WIN)) {
+    //
+    // Far behind or far ahead: the window lost track (the block-ack session's start sequence comes from setup
+    // frames this driver does not see). Deliver what is waiting, in order, and restart the window here.
+    //
+    for (D = 0; D < REORD_WIN; D++) {
+      AicReorderPop (R);
+    }
+
+    R->Head  = Seq;
+    R->Since = 0;
+    D        = 0;
+  }
+
+  while (D >= REORD_WIN) {                        // just beyond the window: release (or skip) the oldest positions
+    AicReorderPop (R);
+    D = (Seq - R->Head) & 0xFFF;
+  }
+
+  if (D == 0) {
+    AicRxData (F, Len, Decr);
+    R->Head = (R->Head + 1) & 0xFFF;
+    while (R->Slot[R->Head % REORD_WIN] >= 0) {
+      AicReorderPop (R);
+    }
+
+    R->Since = AicReorderWaiting (R) ? GetTimeInNanoSecond (GetPerformanceCounter ()) : 0;
+    return;
+  }
+
+  if ((R->Slot[Seq % REORD_WIN] >= 0) || (mReordFreeCount == 0) || (Len > REORD_MPDU)) {
+    if (R->Slot[Seq % REORD_WIN] < 0) {
+      AicRxData (F, Len, Decr);                   // no room to hold it: better delivered out of order than lost
+    }
+
+    return;
+  }
+
+  S = mReordFree[--mReordFreeCount];
+  mReordPool[S].Len  = (UINT16)Len;
+  mReordPool[S].Decr = Decr;
+  CopyMem (mReordPool[S].Data, F, Len);
+  R->Slot[Seq % REORD_WIN] = S;
+  gAicStatOoo++;
+  if (R->Since == 0) {
+    R->Since = GetTimeInNanoSecond (GetPerformanceCounter ());
+  }
+}
+
+//
+// A gap that has not filled in 100 ms is given up: deliver up to the next waiting frame and onwards.
+//
+STATIC VOID
+AicReorderTimeout (
+  VOID
+  )
+{
+  UINTN          T;
+  AIC_REORD_TID  *R;
+  UINT64         Now;
+
+  Now = GetTimeInNanoSecond (GetPerformanceCounter ());
+  for (T = 0; T < 8; T++) {
+    R = &mReord[T];
+    if ((R->Since == 0) || (Now - R->Since < REORD_WAIT_NS)) {
+      continue;
+    }
+
+    while (R->Slot[R->Head % REORD_WIN] < 0) {
+      R->Head = (R->Head + 1) & 0xFFF;           // skip the missing frames
+    }
+
+    while (R->Slot[R->Head % REORD_WIN] >= 0) {
+      AicReorderPop (R);
+    }
+
+    R->Since = AicReorderWaiting (R) ? Now : 0;
+  }
 }
 
 //
@@ -380,7 +591,20 @@ AicRecvFor (
     }
 
     if ((V & 0x80) != 0) {
+      //
+      // "Other interrupt": clear bit 0 of reg 0x01 (vendor handler). Bounded like every other path: if the flag
+      // does not clear, give up this poll rather than spin at TPL_CALLBACK.
+      //
       AicCmd52 (1, AIC_F1_SLEEP, TRUE, (UINT8)(AicRd52 (1, AIC_F1_SLEEP) & ~1), NULL);
+      if ((++mOtherInts & 0x3FF) == 1) {
+        DEBUG ((DEBUG_INFO, "Aic8800: other-interrupt status %02x (%u so far)\n", V, mOtherInts));
+      }
+
+      if (Ticks >= TimeoutMs * 5) {
+        break;
+      }
+
+      MicroSecondDelay (200);
       continue;
     }
 
@@ -407,6 +631,8 @@ AicRecvFor (
       return FALSE;
     }
 
+    gAicStatReads++;
+    gAicStatReadBytes += Bytes;
     B   = (UINT8 *)mRx;
     Off = 0;
     while (Off + 4 <= Bytes) {
@@ -421,7 +647,28 @@ AicRecvFor (
           break;
         }
 
-        AicRxData (B + Off + 60, PktLen, (UINT8)((ReadUnaligned32 ((UINT32 *)(B + Off + 36)) >> 2) & 7));
+        {
+          UINT32  Flags;
+          UINT8   *F;
+          UINT16  Seq;
+          UINT8   Tid;
+
+          Flags = ReadUnaligned32 ((UINT32 *)(B + Off + 48));
+          F     = B + Off + 60;
+          gAicStatRxFrames++;
+          if ((Flags & BIT5) != 0) {
+            gAicStatReord++;                  // need_reord: the host is asked to reorder this frame
+          }
+
+          if (((Flags & BIT5) != 0) && (((F[0] >> 2) & 3) == 2) && ((F[4] & 1) == 0) && (mReordPool != NULL)) {
+            Tid = (((F[0] >> 4) & 0x0F) >= 8) ? (F[24 + ((((F[1] & 3) == 3) ? 6 : 0))] & 7) : 0;
+            Seq = (UINT16)(ReadUnaligned16 ((UINT16 *)(F + 22)) >> 4);
+            AicReorderInsert (Tid, Seq, F, PktLen, (UINT8)((ReadUnaligned32 ((UINT32 *)(B + Off + 36)) >> 2) & 7));
+          } else {
+            AicRxData (F, PktLen, (UINT8)((ReadUnaligned32 ((UINT32 *)(B + Off + 36)) >> 2) & 7));
+          }
+        }
+
         Off += (60 + PktLen + 3) & ~3U;
         continue;
       }
@@ -596,7 +843,9 @@ AicSendEthernet (
   mTx[3] = AicCrc8 (mTx, 3);
   D      = mTx + 4;
   WriteUnaligned16 ((UINT16 *)D, (UINT16)Payload);
-  WriteUnaligned32 ((UINT32 *)(D + 4), BIT31 | (++mTxSeq & 0x7FFFFFFF));
+  if ((Eth[12] == 0x88) && (Eth[13] == 0x8E)) {
+    WriteUnaligned32 ((UINT32 *)(D + 4), BIT31 | (++mTxSeq & 0x7FFFFFFF));   // EAPOL: ask for a TX confirm, as the vendor does
+  }
   CopyMem (D + 8, Eth, 6);
   CopyMem (D + 14, Eth + 6, 6);
   D[20] = Eth[12];
@@ -604,9 +853,17 @@ AicSendEthernet (
   D[24] = gAicVif;
   D[25] = gAicStaIdx;
   CopyMem (mTx + 32, Eth + 14, Payload);
-  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) == 0) && (Try < 200); Try++) {
-    MicroSecondDelay (500);
+  //
+  // Data only goes out while the chip has more than 2 free buffers (vendor DATA_FLOW_CTRL_THRESH); each frame takes
+  // one. Commands keep the last two.
+  //
+  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) <= 2) && (Try < 200); Try++) {
+    MicroSecondDelay (200);
   }
+
+  gAicStatTx++;
+  gAicStatTxWaits += Try;
+  mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
 
   if (Try == 200) {
     return EFI_NOT_READY;
@@ -681,9 +938,31 @@ AicLoadFirmwareFile (
   stack start, tx power, RF calibration, MAC address, reset, ME and channel configuration, MM_START and a station
   interface.
 **/
+STATIC EFI_STATUS AicChipBringUpAt (IN UINTN Speed);
+
 EFI_STATUS
 AicChipBringUp (
   VOID
+  )
+{
+  EFI_STATUS  Status;
+
+  //
+  // Bring-up moves ~1,000 blocks through the bus, which proves the fast clock; on any failure start over at 12 MHz.
+  //
+  Status = AicChipBringUpAt (2);
+  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND) && (Status != EFI_UNSUPPORTED)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: bring-up at the fast clock failed (%r), retrying at 12 MHz\n", Status));
+    Status = AicChipBringUpAt (0);
+  }
+
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+AicChipBringUpAt (
+  IN UINTN  Speed
   )
 {
   EFI_STATUS           Status;
@@ -710,11 +989,27 @@ AicChipBringUp (
     { 0x0188, 0x00000001 }      // power-offset table overrides calibration (the vendor value on this board)
   };
 
+  if (mRxq == NULL) {
+    mRxq = AllocatePool (AIC_RXQ_DEPTH * sizeof (AIC_RX_SLOT));
+    if (mRxq == NULL) {
+      return EFI_OUT_OF_RESOURCES;
+    }
+  }
+
+  if (mReordPool == NULL) {
+    mReordPool = AllocatePool (REORD_SLOTS * sizeof (AIC_REORD_BUF));    // ~770 KB; without it frames go up unordered
+  }
+
+  AicReorderReset ();
+
   Status = AicSdioInit ();
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_ERROR, "Aic8800: SDIO bring-up failed: %r\n", Status));
     return Status;
   }
+
+  Speed = AicSdioSetSpeed (Speed);
+  DEBUG ((DEBUG_ERROR, "Aic8800: SDIO card clock %a\n", (Speed == 2) ? "50 MHz (high speed)" : (Speed == 1) ? "25 MHz" : "12 MHz"));
 
   AicCmd52 (0, 0xF2, TRUE, 0x7F, NULL);
   AicCmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
@@ -886,7 +1181,7 @@ AicChipBringUp (
     }
 
     ZeroMem (MeCfg, sizeof (MeCfg));
-    WriteUnaligned16 ((UINT16 *)MeCfg, 1);            // HT: LDPC
+    WriteUnaligned16 ((UINT16 *)MeCfg, AIC_HT_CAPA);  // HT capability info (see AIC_HT_CAPA)
     MeCfg[2]  = 3 | (7 << 2);                         // A-MPDU length/spacing
     MeCfg[3]  = 0xFF;                                 // MCS 0-7
     WriteUnaligned16 ((UINT16 *)(MeCfg + 13), 65);    // highest rx rate
@@ -894,7 +1189,18 @@ AicChipBringUp (
     WriteUnaligned16 ((UINT16 *)(MeCfg + 100), 1000); // tx lifetime ms
     MeCfg[102] = 2;                                   // max bandwidth 80 MHz (vendor forces this for the D80)
     MeCfg[103] = 1;                                   // HT supported
-    MeCfg[107] = 1;                                   // power save on (vendor and crate default)
+#if AIC_VHT
+    //
+    // VHT (5 GHz): capability info @32 = RX LDPC, short GI 80, max A-MPDU exponent 7; MCS maps @36/@40 = one stream,
+    // MCS 0-9 (0xFFFE); vht_supp @104.
+    //
+    WriteUnaligned32 ((UINT32 *)(MeCfg + 32), BIT4 | BIT5 | (7U << 23));
+    WriteUnaligned16 ((UINT16 *)(MeCfg + 36), 0xFFFE);
+    WriteUnaligned16 ((UINT16 *)(MeCfg + 40), 0xFFFE);
+    MeCfg[104] = 1;
+#endif
+    MeCfg[107] = 1;                                   // power save on, as the vendor driver configures it; after a
+                                                      // join it follows traffic (AicPsSet: off while busy)
     Status = AicCall (AIC_ME_CONFIG, AIC_TASK_ME, MeCfg, sizeof (MeCfg), AIC_ME_CONFIG + 1, NULL, 0, NULL, 3000);
     if (EFI_ERROR (Status)) {
       return Status;
@@ -1111,6 +1417,21 @@ AicJoin (
     return Status;
   }
 
+  //
+  // Dynamic power save: awake while traffic flows, dozing (and keeping the access point's idle timer happy) when
+  // idle. Static power save made downloads bursty (1.0-3.1 MB/s); off was steady but leaves an idle link silent.
+  //
+  {
+    UINT8  Ps;
+
+    Ps      = 0;
+    Status  = AicCall (AIC_ME_SET_PS_MODE, AIC_TASK_ME, &Ps, 1, AIC_ME_SET_PS_MODE + 1, NULL, 0, NULL, 3000);
+    mPsMode = EFI_ERROR (Status) ? 0xFF : 0;
+  }
+
+  mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
+
+  AicReorderReset ();
   mRxHead                  = 0;
   mRxCount                 = 0;
   gAicLinkUp               = TRUE;
@@ -1143,6 +1464,35 @@ AicLeave (
 }
 
 /**
+  Power save follows traffic: off while data moves (static power save made downloads bursty), on after 10 idle
+  seconds so an idle link still talks to the access point (with it off, an idle link was dropped after ~10 min).
+  Never called from the receive dispatcher.
+**/
+STATIC VOID
+AicPsSet (
+  IN UINT8  Mode
+  )
+{
+  if (gAicLinkUp && (mPsMode != Mode) &&
+      !EFI_ERROR (AicCall (AIC_ME_SET_PS_MODE, AIC_TASK_ME, &Mode, 1, AIC_ME_SET_PS_MODE + 1, NULL, 0, NULL, 1000)))
+  {
+    mPsMode = Mode;
+  }
+}
+
+VOID
+AicPsWake (
+  VOID
+  )
+{
+  if (gAicLinkUp && (mPsMode != 0)) {
+    AicPsSet (0);
+  }
+
+  mLastTraffic = GetTimeInNanoSecond (GetPerformanceCounter ());
+}
+
+/**
   The periodic poll (timer, SNP Receive/GetStatus): drain what the chip has, then do the work the dispatcher
   deferred (a group key from a rekey goes in with MM_KEY_ADD here, outside the dispatch).
 **/
@@ -1158,12 +1508,35 @@ AicPoll (
   UINT8   Out[8];
   UINT16  Len;
 
+  STATIC UINT64  StatStart;
+  STATIC UINT64  StatBusy;
+  STATIC UINTN   StatPolls;
+  UINT64         T0;
+  UINT64         Now;
+  UINT64         Span;
+
   if (!gAicChipUp) {
     return;
   }
 
-  if (AicRxPeekLen () == 0) {
+  STATIC UINT64  LastChipPoll;
+
+  T0 = GetTimeInNanoSecond (GetPerformanceCounter ());
+  StatPolls++;
+  //
+  // The network stack calls Receive/GetStatus tens of thousands of times a second; asking the chip each time (one
+  // CMD52) took half the CPU. Ask at most every 100 us: one read then brings everything that arrived meanwhile.
+  //
+  if ((AicRxPeekLen () == 0) && (T0 - LastChipPoll >= 100000)) {
+    LastChipPoll = T0;
     AicRecvFor (AIC_WAIT_ANY, 0, NULL, 0, NULL);
+  }
+
+  if (gAicLinkUp) {
+    AicReorderTimeout ();
+    if ((mPsMode == 0) && (T0 - mLastTraffic > 10000000000ULL)) {
+      AicPsSet (1);
+    }
   }
 
   if (gAicLinkUp && AicWpaTakeRekey (Gtk, &GtkLen, &GtkIdx)) {
@@ -1179,5 +1552,34 @@ AicPoll (
     DEBUG ((DEBUG_ERROR, "Aic8800: group key rekeyed (index %u, status %u)\n", GtkIdx, Out[0]));
     ZeroMem (Key, sizeof (Key));
     ZeroMem (Gtk, sizeof (Gtk));
+  }
+
+  //
+  // Development statistics, every 2 s while joined: where the driver's time goes.
+  //
+  Now       = GetTimeInNanoSecond (GetPerformanceCounter ());
+  StatBusy += Now - T0;
+  if (StatStart == 0) {
+    StatStart = Now;
+  }
+
+  Span = Now - StatStart;
+  if (Span >= 2000000000ULL) {
+    if (gAicLinkUp) {
+      DEBUG ((DEBUG_INFO, "Aic8800 stats 2s: reads %u (%u KB), frames %u (reorder flag %u, out of order %u), rxq %u, dropped %u, tx %u, busy %u%%\n",
+              gAicStatReads, gAicStatReadBytes / 1024, gAicStatRxFrames, gAicStatReord, gAicStatOoo, mRxCount, mRxDropped,
+              gAicStatTx, (UINT32)DivU64x64Remainder (StatBusy * 100, Span, NULL)));
+    }
+
+    StatStart         = Now;
+    StatBusy          = 0;
+    StatPolls         = 0;
+    gAicStatReads     = 0;
+    gAicStatReadBytes = 0;
+    gAicStatTx        = 0;
+    gAicStatTxWaits   = 0;
+    gAicStatRxFrames  = 0;
+    gAicStatReord     = 0;
+    gAicStatOoo       = 0;
   }
 }

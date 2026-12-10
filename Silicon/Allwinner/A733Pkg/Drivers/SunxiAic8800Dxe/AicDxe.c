@@ -188,6 +188,7 @@ AicWifiScan (
   UINTN              J;
   UINTN              N;
   A733_WIFI_NETWORK  T;
+  UINT8              Sec;
 
   if ((List == NULL) || (Count == NULL)) {
     return EFI_INVALID_PARAMETER;
@@ -213,9 +214,17 @@ AicWifiScan (
       }
 
       if (J < N) {
-        if (gAicBss[I].Net.Rssi > List[J].Rssi) {
+        //
+        // One entry per name: its strongest access point that can be joined (a mesh can mix WPA2 and WPA3-only
+        // radios under one name); "unsupported" only when none of them can.
+        //
+        Sec = AicSecurity (&gAicBss[I]);
+        if (((Sec != A733_WIFI_SECURITY_UNSUPPORTED) && (List[J].Security == A733_WIFI_SECURITY_UNSUPPORTED)) ||
+            (((Sec == A733_WIFI_SECURITY_UNSUPPORTED) == (List[J].Security == A733_WIFI_SECURITY_UNSUPPORTED)) &&
+             (gAicBss[I].Net.Rssi > List[J].Rssi)))
+        {
           CopyMem (&List[J], &gAicBss[I].Net, sizeof (T));
-          List[J].Security = AicSecurity (&gAicBss[I]);
+          List[J].Security = Sec;
         }
 
         continue;
@@ -243,6 +252,19 @@ AicWifiScan (
   return Status;
 }
 
+//
+// Which access point of a name to join: 5 GHz when its signal is decent (above -72 dBm), as phones and Linux do.
+// 2.4 GHz is usually crowded (here a dozen networks share one channel) and the firmware's own radio link is HT20
+// either way, so the cleaner band wins even when it is somewhat weaker.
+//
+STATIC INTN
+AicBandScore (
+  IN CONST AIC_BSS  *B
+  )
+{
+  return (INTN)B->Net.Rssi + (((B->Net.FreqMhz >= 5000) && (B->Net.Rssi > -72)) ? 20 : 0);
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -260,6 +282,7 @@ AicWifiConnect (
   UINTN       Pass;
   INTN        Best;
   BOOLEAN     Tried[AIC_MAX_NETWORKS];
+  BOOLEAN     Seen;
   UINT8       Sec;
 
   if ((Ssid == NULL) || (Ssid[0] == 0) || (AsciiStrLen (Ssid) > 32)) {
@@ -285,14 +308,27 @@ AicWifiConnect (
     // tries the strongest access point of that name not tried yet.
     //
     Best = -1;
+    Seen = FALSE;
     for (I = 0; I < gAicBssCount; I++) {
-      if (!Tried[I] && (AsciiStrCmp (gAicBss[I].Net.Ssid, Ssid) == 0) &&
-          ((Best < 0) || (gAicBss[I].Net.Rssi > gAicBss[Best].Net.Rssi))) {
+      if (Tried[I] || (AsciiStrCmp (gAicBss[I].Net.Ssid, Ssid) != 0)) {
+        continue;
+      }
+
+      Seen = TRUE;
+      if (AicSecurity (&gAicBss[I]) == A733_WIFI_SECURITY_UNSUPPORTED) {
+        continue;                            // e.g. a WPA3-only radio in a mesh that also has WPA2 radios
+      }
+
+      if ((Best < 0) || (AicBandScore (&gAicBss[I]) > AicBandScore (&gAicBss[Best]))) {
         Best = (INTN)I;
       }
     }
 
     if (Best < 0) {
+      if (Seen && (Status == EFI_NOT_FOUND)) {
+        Status = EFI_UNSUPPORTED;            // the name exists, but only with security this firmware cannot join
+      }
+
       if (Pass == 2) {
         break;
       }
@@ -308,10 +344,6 @@ AicWifiConnect (
 
     Tried[Best] = TRUE;
     Sec         = AicSecurity (&gAicBss[Best]);
-    if (Sec == A733_WIFI_SECURITY_UNSUPPORTED) {
-      Status = EFI_UNSUPPORTED;
-      break;
-    }
 
     if (Sec == A733_WIFI_SECURITY_WPA2_PSK) {
       if (Pmk != NULL) {

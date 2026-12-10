@@ -56,6 +56,14 @@
 #define R_SHORT_NOCRC  (CMD_RESP_EXPIRE)                     // R4 (CMD5)
 #define CCU_IDENT      (BIT31 | 29)    // 24 MHz / 30 -> 400 kHz card clock in 2x timing mode
 #define CCU_TRANSFER   (BIT31 | 0)     // 24 MHz -> 12 MHz card clock
+//
+// Faster card clocks from pll-peri0-400m (SMHC module clock mux 1; M = bits 4:0, divide by M + 1; N = bits 12:8,
+// divide by 2^N; parents per the vendor clock table). The card clock is half the module clock in 2x timing mode.
+//
+#define CCU_PERI400(M) (BIT31 | (1U << 24) | (M))
+#define CCU_25MHZ      CCU_PERI400 (7)   // 400 / 8 = 50 MHz -> 25 MHz card clock (default speed, no mode switch)
+#define CCU_50MHZ      CCU_PERI400 (3)   // 400 / 4 = 100 MHz -> 50 MHz card clock (SDIO high speed)
+#define STATUS_FIFO_LEVEL(x)  (((x) >> 17) & 0x3FFF)
 
 STATIC UINT32
 Rd (
@@ -252,6 +260,38 @@ AicCmd53 (
     (Write ? BIT31 : 0) | ((UINT32)(Func & 7) << 28) | (Block ? BIT27 : 0) | ((Addr & 0x1FFFF) << 9) | Count
     );
   Wr (SMHC_CMDR, CMD_START | CMD_WAIT_PRE_OVER | R_SHORT_CRC | CMD_DATA_EXPIRE | (Write ? CMD_WRITE : 0) | 53);
+  if (!Write) {
+    //
+    // Reads: take as many words as the FIFO holds per status check.
+    //
+    for (W = 0, Spin = 0; W < Words; ) {
+      UINT32  Level;
+
+      Level = STATUS_FIFO_LEVEL (Rd (SMHC_STATUS));
+      if (Level == 0) {
+        Rint = Rd (SMHC_RINT);
+        if (((Rint & RINT_ERRORS) != 0) || (++Spin > 2000000)) {
+          DEBUG ((DEBUG_ERROR, "Aic8800: CMD53 read %u bytes stuck at word %u, RINT %08x STATUS %08x\n",
+                  Bytes, W, Rint, Rd (SMHC_STATUS)));
+          Wr (SMHC_RINT, 0xFFFFFFFF);
+          return EFI_DEVICE_ERROR;
+        }
+
+        continue;
+      }
+
+      if (Level > Words - W) {
+        Level = Words - W;
+      }
+
+      while (Level-- > 0) {
+        Buf[W++] = MmioRead32 (SMHC1_BASE + SMHC_FIFO);
+      }
+    }
+
+    Words = 0;                    // done: skip the word-by-word loop below
+  }
+
   for (W = 0; W < Words; W++) {
     for (Spin = 0; ; Spin++) {
       if ((Rd (SMHC_STATUS) & (Write ? STATUS_FIFO_FULL : STATUS_FIFO_EMPTY)) == 0) {
@@ -293,6 +333,52 @@ AicCmd53 (
 
   Wr (SMHC_RINT, 0xFFFFFFFF);
   return EFI_SUCCESS;
+}
+
+/**
+  Raise the card clock: Speed 2 = 50 MHz high speed (CCCR EHS set, when the card reports SHS), 1 = 25 MHz,
+  0 = 12 MHz. Checked with repeated CCCR reads; returns the speed actually in use.
+**/
+UINTN
+AicSdioSetSpeed (
+  IN UINTN  Speed
+  )
+{
+  UINT8  Hs;
+  UINTN  I;
+
+  for ( ; Speed > 0; Speed--) {
+    Hs = AicRd52 (0, 0x13);
+    if (Speed == 2) {
+      if ((Hs & BIT0) == 0) {
+        continue;                 // no SHS: high speed not supported
+      }
+
+      AicCmd52 (0, 0x13, TRUE, (UINT8)(Hs | BIT1), NULL);
+    }
+
+    if (EFI_ERROR (SetClock ((Speed == 2) ? CCU_50MHZ : CCU_25MHZ))) {
+      continue;
+    }
+
+    for (I = 0; I < 16; I++) {
+      if ((AicRd52 (0, 0x00) != 0x43) || ((AicRd52 (0, 0x07) & 0x03) != 0x02)) {
+        break;
+      }
+    }
+
+    if (I == 16) {
+      return Speed;
+    }
+
+    SetClock (CCU_TRANSFER);
+    if (Speed == 2) {
+      AicCmd52 (0, 0x13, TRUE, (UINT8)(Hs & ~BIT1), NULL);
+    }
+  }
+
+  SetClock (CCU_TRANSFER);
+  return 0;
 }
 
 /**

@@ -258,6 +258,7 @@ SnpTransmit (
     return EFI_NOT_READY;
   }
 
+  AicPsWake ();
   Status = AicSendEthernet (Eth, BufferSize);
   if (!EFI_ERROR (Status)) {
     mTxDone[mTxDoneCount++] = Buffer;

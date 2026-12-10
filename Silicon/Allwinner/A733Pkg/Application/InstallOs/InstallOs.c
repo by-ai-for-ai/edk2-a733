@@ -604,6 +604,66 @@ InstallOsMain (
   }
 
   //
+  // Shell-only network speed test: --net-bench <MB> [url] downloads that much of a file in 8 MiB ranged requests,
+  // prints MB/s per request and overall, writes nothing and exits. Default: the XFCE image next to the manifest.
+  //
+  if (FromShell) {
+    for (I = 1; I + 1 < (INTN)Params->Argc; I++) {
+      if (StrCmp (Params->Argv[I], L"--net-bench") == 0) {
+        UINTN   Mb;
+        UINT64  Off;
+        UINT64  T0;
+        UINT64  T1;
+        UINT64  Total;
+        UINTN   Got;
+        UINT8   *Buf;
+        CHAR16  BenchUrl[INSTALLOS_URL_MAX];
+        UINTN   Cut;
+
+        Mb = StrDecimalToUintn (Params->Argv[I + 1]);
+        if ((I + 2 < (INTN)Params->Argc) && (Params->Argv[I + 2][0] != L'-')) {
+          StrCpyS (BenchUrl, ARRAY_SIZE (BenchUrl), Params->Argv[I + 2]);
+        } else {
+          StrCpyS (BenchUrl, ARRAY_SIZE (BenchUrl), Url);
+          for (Cut = StrLen (BenchUrl); (Cut > 0) && (BenchUrl[Cut - 1] != L'/'); Cut--) {
+          }
+
+          BenchUrl[Cut] = L'\0';
+          StrCatS (BenchUrl, ARRAY_SIZE (BenchUrl), L"ubuntu-26.04-a733-edk2-xfce-r5.4.img.xz");
+        }
+
+        Buf = AllocatePool (SIZE_8MB);
+        if ((Buf == NULL) || (Mb == 0)) {
+          Print (L"  --net-bench <MB> [url]\n");
+          goto Exit;
+        }
+
+        Print (L"  Network speed test: %u MB of %s\n", (UINT32)Mb, BenchUrl);
+        Total = 0;
+        T0    = ElapsedMs ();
+        for (Off = 0; Off < (UINT64)Mb * SIZE_1MB; Off += SIZE_8MB) {
+          T1     = ElapsedMs ();
+          Status = HttpGetToMemory (BenchUrl, Off, SIZE_8MB, Buf, SIZE_8MB, &Got, "NET_BENCH");
+          if (EFI_ERROR (Status)) {
+            Print (L"  request at %lu MB: %r\n", DivU64x32 (Off, SIZE_1MB), Status);
+            break;
+          }
+
+          Total += Got;
+          Print (L"    %3lu MB: %u KB in %lu ms = %lu KB/s\n", DivU64x32 (Off, SIZE_1MB), (UINT32)(Got / 1024),
+                 ElapsedMs () - T1, DivU64x64Remainder ((UINT64)Got * 1000 / 1024, MAX (1, ElapsedMs () - T1), NULL));
+        }
+
+        T1 = MAX (1, ElapsedMs () - T0);
+        Print (L"  NET_BENCH total: %lu KB in %lu ms = %lu KB/s\n", DivU64x32 (Total, 1024), T1,
+               DivU64x64Remainder (Total * 1000 / 1024, T1, NULL));
+        FreePool (Buf);
+        goto Exit;
+      }
+    }
+  }
+
+  //
   // Fetch manifest + signature into bounded buffers.
   //
   Manifest = AllocatePool (INSTALLOS_MANIFEST_MAX);
