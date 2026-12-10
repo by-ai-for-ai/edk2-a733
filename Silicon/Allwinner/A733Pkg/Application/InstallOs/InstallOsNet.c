@@ -18,10 +18,21 @@
 
 #define LINK_WAIT_MS    5000
 #define DHCP_WAIT_MS    30000
+#define NIC_MAX         8
 #define HTTP_STEP_S     20
 #define HTTP_CHUNK      (64 * 1024)
 
-STATIC BOOLEAN  mTokenDone;
+STATIC BOOLEAN     mTokenDone;
+STATIC EFI_HANDLE  mNicHandle;     // the interface that got a DHCP lease; HTTP goes out through it
+
+STATIC
+EFI_STATUS
+DhcpOn (
+  IN  EFI_HANDLE  Handle,
+  IN  UINTN       Index,
+  OUT CHAR8       *Ip,
+  IN  UINTN       IpSize
+  );
 
 STATIC
 VOID
@@ -58,18 +69,16 @@ NetBringUp (
   OUT EFI_HANDLE  *NicHandle
   )
 {
-  EFI_STATUS                      Status;
-  EFI_HANDLE                      *Handles;
-  UINTN                           Count;
-  EFI_SIMPLE_NETWORK_PROTOCOL     *Snp;
-  EFI_IP4_CONFIG2_PROTOCOL        *Cfg;
-  EFI_IP4_CONFIG2_POLICY          Policy;
-  EFI_IP4_CONFIG2_INTERFACE_INFO  *Info;
-  UINTN                           Size;
-  UINT64                          Start;
-  INSTALLOS_CTX                   Ctx;
-  CHAR8                           Ip[16];
-  BOOLEAN                         HaveIp;
+  EFI_STATUS                   Status;
+  EFI_HANDLE                   *Handles;
+  UINTN                        Count;
+  UINTN                        I;
+  UINTN                        Linked;
+  BOOLEAN                      Up[NIC_MAX];
+  EFI_SIMPLE_NETWORK_PROTOCOL  *Snp;
+  UINT64                       Start;
+  INSTALLOS_CTX                Ctx;
+  CHAR8                        Ip[16];
 
   //
   // NIC_DETECT
@@ -85,48 +94,98 @@ NetBringUp (
     return EFI_NOT_FOUND;
   }
 
-  *NicHandle = Handles[0];
-  FreePool (Handles);
   LogEvent ("NIC_DETECT", NULL, EFI_SUCCESS, &Ctx);
-
-  //
-  // LINK
-  //
-  Start = ElapsedMs ();
-  CtxBegin (&Ctx);
-  if (!EFI_ERROR (gBS->HandleProtocol (*NicHandle, &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp)) &&
-      Snp->Mode->MediaPresentSupported)
-  {
-    while (TRUE) {
-      Snp->GetStatus (Snp, NULL, NULL);       // refreshes Mode->MediaPresent on most drivers
-      if (Snp->Mode->MediaPresent || (ElapsedMs () - Start > LINK_WAIT_MS)) {
-        break;
-      }
-
-      gBS->Stall (50000);
-    }
-
-    CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
-    if (!Snp->Mode->MediaPresent) {
-      CtxStr (&Ctx, "msg", "no Ethernet link - check the cable");
-      LogEvent ("LINK", "NO_LINK", EFI_NO_MEDIA, &Ctx);
-      return EFI_NO_MEDIA;
-    }
-
-    CtxStr (&Ctx, "link", "up");
-  } else {
-    CtxStr (&Ctx, "link", "unknown");
+  if (Count > NIC_MAX) {
+    Count = NIC_MAX;
   }
 
+  //
+  // LINK: wait until at least one interface reports a cable. An interface that cannot tell counts as linked.
+  //
+  Start = ElapsedMs ();
+  while (TRUE) {
+    Linked = 0;
+    for (I = 0; I < Count; I++) {
+      Up[I] = TRUE;
+      if (!EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp)) &&
+          Snp->Mode->MediaPresentSupported)
+      {
+        Snp->GetStatus (Snp, NULL, NULL);     // refreshes Mode->MediaPresent on most drivers
+        Up[I] = Snp->Mode->MediaPresent;
+      }
+
+      Linked += Up[I] ? 1 : 0;
+    }
+
+    if ((Linked > 0) || (ElapsedMs () - Start > LINK_WAIT_MS)) {
+      break;
+    }
+
+    gBS->Stall (50000);
+  }
+
+  CtxBegin (&Ctx);
+  CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
+  CtxU64 (&Ctx, "linked", Linked);
+  if (Linked == 0) {
+    CtxStr (&Ctx, "msg", "no Ethernet link - check the cable");
+    LogEvent ("LINK", "NO_LINK", EFI_NO_MEDIA, &Ctx);
+    FreePool (Handles);
+    return EFI_NO_MEDIA;
+  }
+
+  CtxStr (&Ctx, "link", "up");
   LogEvent ("LINK", NULL, EFI_SUCCESS, &Ctx);
 
   //
-  // DHCP
+  // DHCP on each linked interface in turn; the first lease wins (a dock can bring a second adapter, and an
+  // adapter can show a link it cannot use).
   //
+  Status = EFI_TIMEOUT;
+  for (I = 0; I < Count; I++) {
+    if (!Up[I]) {
+      continue;
+    }
+
+    Status = DhcpOn (Handles[I], I, Ip, sizeof (Ip));
+    if (!EFI_ERROR (Status)) {
+      *NicHandle = Handles[I];
+      mNicHandle = Handles[I];
+      break;
+    }
+  }
+
+  FreePool (Handles);
+  return Status;
+}
+
+/**
+  Get a DHCP lease on one interface (Index is only for the log). Ip receives the address as text.
+**/
+STATIC
+EFI_STATUS
+DhcpOn (
+  IN  EFI_HANDLE  Handle,
+  IN  UINTN       Index,
+  OUT CHAR8       *Ip,
+  IN  UINTN       IpSize
+  )
+{
+  EFI_STATUS                      Status;
+  EFI_IP4_CONFIG2_PROTOCOL        *Cfg;
+  EFI_IP4_CONFIG2_POLICY          Policy;
+  EFI_IP4_CONFIG2_INTERFACE_INFO  *Info;
+  UINTN                           Size;
+  UINT64                          Start;
+  BOOLEAN                         HaveIp;
+  INSTALLOS_CTX                   Ctx;
+
   Start  = ElapsedMs ();
-  Status = gBS->HandleProtocol (*NicHandle, &gEfiIp4Config2ProtocolGuid, (VOID **)&Cfg);
+  Status = gBS->HandleProtocol (Handle, &gEfiIp4Config2ProtocolGuid, (VOID **)&Cfg);
   if (EFI_ERROR (Status)) {
-    LogEvent ("DHCP", "NO_IP4_CONFIG", Status, NULL);
+    CtxBegin (&Ctx);
+    CtxU64 (&Ctx, "nic", Index);
+    LogEvent ("DHCP", "NO_IP4_CONFIG", Status, &Ctx);
     return Status;
   }
 
@@ -152,7 +211,7 @@ NetBringUp (
           HaveIp = TRUE;
           AsciiSPrint (
             Ip,
-            sizeof (Ip),
+            IpSize,
             "%u.%u.%u.%u",
             Info->StationAddress.Addr[0],
             Info->StationAddress.Addr[1],
@@ -173,6 +232,7 @@ NetBringUp (
   }
 
   CtxBegin (&Ctx);
+  CtxU64 (&Ctx, "nic", Index);
   CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
   if (!HaveIp) {
     CtxStr (&Ctx, "msg", "no DHCP lease");
@@ -282,14 +342,25 @@ HttpGetToMemory (
 
   Host[N] = '\0';
 
-  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiHttpServiceBindingProtocolGuid, NULL, &HandleCount, &Handles);
-  if (EFI_ERROR (Status) || (HandleCount == 0)) {
-    Err = "HTTP_CONNECT";
-    goto Done;
+  //
+  // The HTTP service of the interface that got the lease (NetBringUp); the first one only if that is unknown.
+  //
+  Status = EFI_NOT_FOUND;
+  if (mNicHandle != NULL) {
+    Status = gBS->HandleProtocol (mNicHandle, &gEfiHttpServiceBindingProtocolGuid, (VOID **)&HttpSb);
   }
 
-  Status = gBS->HandleProtocol (Handles[0], &gEfiHttpServiceBindingProtocolGuid, (VOID **)&HttpSb);
-  FreePool (Handles);
+  if (EFI_ERROR (Status)) {
+    Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiHttpServiceBindingProtocolGuid, NULL, &HandleCount, &Handles);
+    if (EFI_ERROR (Status) || (HandleCount == 0)) {
+      Err = "HTTP_CONNECT";
+      goto Done;
+    }
+
+    Status = gBS->HandleProtocol (Handles[0], &gEfiHttpServiceBindingProtocolGuid, (VOID **)&HttpSb);
+    FreePool (Handles);
+  }
+
   if (!EFI_ERROR (Status)) {
     Status = HttpSb->CreateChild (HttpSb, &Child);
   }

@@ -1,0 +1,30 @@
+## @file
+#  SdioProbe - development harness for firmware Wi-Fi (Orange Pi Zero 3W): powers the AIC8800D80 and enumerates it
+#  over SDIO on SMHC1. Not part of the FD.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = SdioProbe
+  FILE_GUID      = 6f0d3c1a-4b2e-4a7f-9d61-a7330d000002
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = SdioProbeMain
+
+[Sources]
+  SdioProbe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib

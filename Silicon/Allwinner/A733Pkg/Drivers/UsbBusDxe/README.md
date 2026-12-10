@@ -12,3 +12,7 @@ copied unmodified except for one change:
   only wired network in firmware. Linux does the same when the vendor driver is absent (`r8152-cfgselector`).
 
 New FILE_GUID so it cannot be confused with the upstream driver in a firmware volume.
+
+  Exception: the Realtek RTL8152 (0bda:8152) stays in its vendor configuration. Its ECM configuration does not
+  hold a link ("disconnected" every 50 ms, bulk OUT refused), seen in firmware and from Linux on 2026-12-09. The
+  RTL8153's ECM configuration works and is still selected. The RTL8152 needs a native (vendor-mode) driver.

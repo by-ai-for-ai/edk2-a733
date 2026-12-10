@@ -285,7 +285,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi Zero 3W EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.1"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.2-beta.2"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -338,6 +338,7 @@
 [Components.AARCH64]
   # Development harness (not in the FD): started from GRUB over serial, watchdog-guarded
   Platform/OrangePi/OrangePiZero3WPkg/Application/DpProbe/DpProbe.inf
+  Platform/OrangePi/OrangePiZero3WPkg/Application/SdioProbe/SdioProbe.inf
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.

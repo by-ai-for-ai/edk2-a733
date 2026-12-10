@@ -325,6 +325,16 @@ UsbDefaultConfig (
     return Cfg->Desc.ConfigurationValue;
   }
 
+  //
+  // Realtek RTL8152 (0bda:8152): its CDC ECM configuration does not hold a link (it reports "disconnected"
+  // every 50 ms and refuses bulk OUT; seen in firmware and from Linux user space on the Zero 3W hub board and a
+  // USB-C dock, 2026-12-09). Leave it in its vendor configuration, so it shows up as no interface at all rather
+  // than as one that hangs DHCP. The RTL8153's ECM configuration works and still gets switched.
+  //
+  if ((DevDesc->Desc.IdVendor == 0x0BDA) && (DevDesc->Desc.IdProduct == 0x8152)) {
+    return Cfg->Desc.ConfigurationValue;
+  }
+
   for (I = 0; I < Cfg->Desc.NumInterfaces; I++) {
     if ((Cfg->Interfaces == NULL) || (Cfg->Interfaces[I] == NULL) || (Cfg->Interfaces[I]->NumOfSetting == 0) ||
         (Cfg->Interfaces[I]->Settings[0]->Desc.InterfaceClass != 0xFF))
