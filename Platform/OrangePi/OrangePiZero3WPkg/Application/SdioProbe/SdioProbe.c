@@ -107,6 +107,15 @@
 #define AIC_MM_STACK_START  0x007B
 #define AIC_MM_FW_VERSION   0x0080
 #define AIC_FW_ADDR         0x00120000
+#define AIC_MM_START        0x0002
+#define AIC_MM_ADD_IF       0x0006
+#define AIC_TASK_SCANU      4
+#define AIC_TASK_ME         5
+#define AIC_SCANU_START     0x1000
+#define AIC_SCANU_DONE      0x1001
+#define AIC_SCANU_STARTED   0x1009
+#define AIC_ME_CONFIG       0x1400
+#define AIC_ME_CHAN_CONFIG  0x1402
 #define AIC_CHIP_REV_ADDR   0x40500000
 
 #define R_SHORT_CRC   (CMD_RESP_EXPIRE | CMD_CHECK_CRC)     // R1, R5, R6
@@ -419,6 +428,85 @@ STATIC UINT32      mRx[2048];     // 8 KB: up to 16 blocks
 STATIC BOOLEAN mVerbose = TRUE;
 
 //
+// Scan results (SCANU_RESULT_IND 0x1004): 12-byte header {length u16, framectrl u16, center_freq u16, band, sta_idx,
+// inst_nbr, rssi s8, pad 2} then the received beacon/probe response; BSSID at frame +16, capability at +34, IEs at +36.
+// Each BSSID is printed once.
+//
+#define AIC_SCANU_RESULT_IND  0x1004
+STATIC UINT8   mSeen[64][6];
+STATIC UINTN   mSeenCount;
+
+STATIC VOID
+AicScanResult (
+  IN CONST UINT8  *P,
+  IN UINT16       Plen
+  )
+{
+  UINT16        FrameLen;
+  UINT16        Freq;
+  INT8          Rssi;
+  CONST UINT8   *F;
+  CONST UINT8   *Ie;
+  UINTN         IeLen;
+  UINTN         I;
+  CHAR8         Ssid[33];
+  CONST CHAR8   *Sec;
+  UINT16        Cap;
+
+  if (Plen < 12 + 36) {
+    return;
+  }
+
+  FrameLen = ReadUnaligned16 ((UINT16 *)P);
+  Freq     = ReadUnaligned16 ((UINT16 *)(P + 4));
+  Rssi     = (INT8)P[9];
+  F        = P + 12;
+  if ((FrameLen < 36) || (12 + (UINTN)FrameLen > Plen)) {
+    FrameLen = (UINT16)(Plen - 12);
+  }
+
+  for (I = 0; I < mSeenCount; I++) {
+    if (CompareMem (mSeen[I], F + 16, 6) == 0) {
+      return;
+    }
+  }
+
+  if (mSeenCount < 64) {
+    CopyMem (mSeen[mSeenCount++], F + 16, 6);
+  }
+
+  Cap     = ReadUnaligned16 ((UINT16 *)(F + 34));
+  Sec     = ((Cap & BIT4) != 0) ? "WEP?" : "open";
+  Ssid[0] = 0;
+  Ie      = F + 36;
+  IeLen   = FrameLen - 36;
+  while (IeLen >= 2) {
+    UINT8  Id  = Ie[0];
+    UINT8  Len = Ie[1];
+
+    if ((UINTN)Len + 2 > IeLen) {
+      break;
+    }
+
+    if ((Id == 0) && (Len <= 32)) {
+      CopyMem (Ssid, Ie + 2, Len);
+      Ssid[Len] = 0;
+    } else if (Id == 48) {
+      Sec = "WPA2/3";
+    } else if ((Id == 221) && (Len >= 4) && (Ie[2] == 0x00) && (Ie[3] == 0x50) && (Ie[4] == 0xF2) && (Ie[5] == 1) &&
+               (AsciiStrCmp (Sec, "WPA2/3") != 0)) {
+      Sec = "WPA";
+    }
+
+    IeLen -= (UINTN)Len + 2;
+    Ie    += (UINTN)Len + 2;
+  }
+
+  Print (L"    %4d dBm  %4u MHz  %02x:%02x:%02x:%02x:%02x:%02x  %-6a  \"%a\"\n", Rssi, Freq,
+         F[16], F[17], F[18], F[19], F[20], F[21], Sec, (Ssid[0] != 0) ? Ssid : "(hidden)");
+}
+
+//
 // Wait for the chip to have something to read and read it. Every frame is parsed: a command/indication frame whose
 // message ID is Want completes the wait (its parameters go to Param, at most ParamMax bytes); firmware log text is
 // printed; other messages are listed when verbose. Returns TRUE when Want arrived.
@@ -499,7 +587,9 @@ AicRecvFor (
           }
         }
 
-        if (mVerbose || (Id != Want)) {
+        if ((Id == AIC_SCANU_RESULT_IND) && (Id != Want)) {
+          AicScanResult (B + Off + 4 + 12, Plen);
+        } else if (mVerbose || (Id != Want)) {
           Print (L"    message %04x%a, %u parameter bytes:", Id, (Id == Want) ? "" : " (not the one awaited)", Plen);
           for (I = 0; (I < Plen) && (I < 24); I++) {
             Print (L" %02x", B[Off + 4 + 12 + I]);
@@ -1099,6 +1189,102 @@ SdioProbeMain (
       ZeroMem (Out, sizeof (Out));
       Status = AicCall (AIC_MM_GET_MAC, AIC_TASK_MM, &GetMac, 4, AIC_MM_GET_MAC + 1, Out, sizeof (Out), &Len, 3000);
       Print (L"  MM_GET_MAC_ADDR: %r -> %02x:%02x:%02x:%02x:%02x:%02x\n", Status, Out[0], Out[1], Out[2], Out[3], Out[4], Out[5]);
+      if (EFI_ERROR (Status)) {
+        return Status;
+      }
+
+      //
+      // 8. Milestone 3: finish the FullMAC configuration (vendor order: reset, ME config, channel list, MM_START,
+      //    add a station interface) and scan 2.4 GHz channels 1-11 and the non-DFS 5 GHz channels.
+      //
+      {
+        UINT8                Mac[6];
+        STATIC UINT8         MeCfg[112];
+        STATIC UINT8         Chans[254];
+        STATIC UINT8         MmStart[72];
+        UINT8                AddIf[10];
+        STATIC UINT8         Scan[376];
+        UINT8                Vif;
+        UINTN                N;
+        STATIC CONST UINT16  F24[] = { 2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462 };
+        STATIC CONST UINT16  F5[]  = { 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825 };
+
+        CopyMem (Mac, Out, 6);
+        Status = AicCall (AIC_MM_RESET, AIC_TASK_MM, NULL, 0, AIC_MM_RESET + 1, NULL, 0, NULL, 3000);
+        Print (L"  MM_RESET: %r\n", Status);
+        ZeroMem (MeCfg, sizeof (MeCfg));
+        WriteUnaligned16 ((UINT16 *)MeCfg, 1);            // HT: LDPC
+        MeCfg[2]  = 3 | (7 << 2);                         // A-MPDU length/spacing
+        MeCfg[3]  = 0xFF;                                 // MCS 0-7
+        WriteUnaligned16 ((UINT16 *)(MeCfg + 13), 65);    // highest rx rate
+        MeCfg[15] = 1;
+        WriteUnaligned16 ((UINT16 *)(MeCfg + 100), 1000); // tx lifetime ms
+        MeCfg[102] = 2;                                   // max bandwidth 80 MHz (vendor forces this for the D80)
+        MeCfg[103] = 1;                                   // HT supported
+        MeCfg[107] = 1;                                   // power save on (vendor and crate default)
+        Status = AicCall (AIC_ME_CONFIG, AIC_TASK_ME, MeCfg, sizeof (MeCfg), AIC_ME_CONFIG + 1, NULL, 0, NULL, 3000);
+        Print (L"  ME_CONFIG: %r\n", Status);
+        ZeroMem (Chans, sizeof (Chans));
+        for (N = 0; N < ARRAY_SIZE (F24); N++) {
+          WriteUnaligned16 ((UINT16 *)(Chans + N * 6), F24[N]);
+          Chans[N * 6 + 4] = 20;
+        }
+
+        for (N = 0; N < ARRAY_SIZE (F5); N++) {
+          WriteUnaligned16 ((UINT16 *)(Chans + 84 + N * 6), F5[N]);
+          Chans[84 + N * 6 + 2] = 1;                      // band 5 GHz
+          Chans[84 + N * 6 + 4] = 20;
+        }
+
+        Chans[252] = (UINT8)ARRAY_SIZE (F24);
+        Chans[253] = (UINT8)ARRAY_SIZE (F5);
+        Status = AicCall (AIC_ME_CHAN_CONFIG, AIC_TASK_ME, Chans, sizeof (Chans), AIC_ME_CHAN_CONFIG + 1, NULL, 0, NULL, 3000);
+        Print (L"  ME_CHAN_CONFIG: %r (%u + %u channels)\n", Status, ARRAY_SIZE (F24), ARRAY_SIZE (F5));
+        ZeroMem (MmStart, sizeof (MmStart));
+        WriteUnaligned32 ((UINT32 *)(MmStart + 64), 300); // uapsd timeout
+        WriteUnaligned16 ((UINT16 *)(MmStart + 68), 20);  // low-power clock accuracy
+        Status = AicCall (AIC_MM_START, AIC_TASK_MM, MmStart, sizeof (MmStart), AIC_MM_START + 1, NULL, 0, NULL, 3000);
+        Print (L"  MM_START: %r\n", Status);
+        ZeroMem (AddIf, sizeof (AddIf));
+        AddIf[0] = 0;                                     // station
+        CopyMem (AddIf + 2, Mac, 6);
+        ZeroMem (Out, sizeof (Out));
+        Status = AicCall (AIC_MM_ADD_IF, AIC_TASK_MM, AddIf, sizeof (AddIf), AIC_MM_ADD_IF + 1, Out, sizeof (Out), &Len, 3000);
+        Vif    = Out[1];
+        Print (L"  MM_ADD_IF: %r (status %u, interface %u)\n", Status, Out[0], Vif);
+        if (EFI_ERROR (Status) || (Out[0] != 0)) {
+          return EFI_DEVICE_ERROR;
+        }
+
+        ZeroMem (Scan, sizeof (Scan));
+        for (N = 0; N < ARRAY_SIZE (F24); N++) {
+          WriteUnaligned16 ((UINT16 *)(Scan + N * 6), F24[N]);
+          Scan[N * 6 + 4] = 20;
+        }
+
+        for (N = 0; N < ARRAY_SIZE (F5); N++) {
+          WriteUnaligned16 ((UINT16 *)(Scan + (ARRAY_SIZE (F24) + N) * 6), F5[N]);
+          Scan[(ARRAY_SIZE (F24) + N) * 6 + 2] = 1;
+          Scan[(ARRAY_SIZE (F24) + N) * 6 + 4] = 20;
+        }
+
+        SetMem (Scan + 352, 6, 0xFF);                     // any BSSID
+        Scan[366] = Vif;
+        Scan[367] = (UINT8)(ARRAY_SIZE (F24) + ARRAY_SIZE (F5));
+        Scan[368] = 1;                                    // one SSID entry, empty = wildcard
+        mVerbose   = FALSE;
+        mSeenCount = 0;
+        T0         = GetPerformanceCounter ();
+        Status     = AicCall (AIC_SCANU_START, AIC_TASK_SCANU, Scan, sizeof (Scan), AIC_SCANU_STARTED, NULL, 0, NULL, 3000);
+        Print (L"  SCANU_START: %r; networks:\n", Status);
+        if (!EFI_ERROR (Status)) {
+          ZeroMem (Out, sizeof (Out));
+          if (AicRecvFor (AIC_SCANU_DONE, 15000, Out, sizeof (Out), &Len)) {
+            Print (L"  scan finished in %lu ms: status %u, %u results, %u distinct BSSIDs listed\n",
+                   DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter () - T0), 1000000), Out[1], Out[2], mSeenCount);
+          }
+        }
+      }
     }
 
     FreePool (Fw);
