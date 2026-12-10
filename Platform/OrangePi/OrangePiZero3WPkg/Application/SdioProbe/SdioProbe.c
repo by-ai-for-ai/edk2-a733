@@ -45,6 +45,7 @@
 #define SMHC_RINT    0x38
 #define SMHC_STATUS  0x3C
 #define SMHC_NTSR    0x5C
+#define SMHC_FIFO    0x200
 
 #define GCTRL_HW_RESET    (BIT0 | BIT1 | BIT2)
 #define GCTRL_AHB         BIT31
@@ -60,6 +61,37 @@
 #define RINT_RESP_TIMEOUT BIT8
 #define RINT_ERRORS       0xbbc2U
 #define STATUS_CARD_BUSY  BIT9
+#define STATUS_FIFO_EMPTY BIT2
+#define STATUS_FIFO_FULL  BIT3
+#define GCTRL_FIFO_RESET  BIT1
+#define CMD_DATA_EXPIRE   BIT9
+#define CMD_WRITE         BIT10
+#define RINT_DATA_OVER    BIT3
+
+//
+// AIC8800D80 host interface (facts from the Apache-2.0 aic8800 driver core, rcore-os/tgoskits crate aic8800 0.3.3:
+// common/mod.rs, registers.rs, protocol.rs, rx.rs). Function 1 carries commands and data on the D80; its "v3"
+// register layout:
+//
+#define AIC_F1_INT_ENABLE   0x00
+#define AIC_F1_SLEEP        0x01    // bit 4: interface ready
+#define AIC_F1_WAKEUP       0x02
+#define AIC_F1_FLOW         0x03    // free command/data credits
+#define AIC_F1_MISC_INT     0x04    // receive length / other-interrupt flag
+#define AIC_F1_BYTE_LEN     0x05
+#define AIC_F1_BYTE_LEN_MSB 0x06
+#define AIC_F1_BYTE_EN      0x07
+#define AIC_F1_RD_FIFO      0x0F
+#define AIC_F1_WR_FIFO      0x10
+#define AIC_WAKEUP_VALUE    0x11
+#define AIC_INTS_ENABLED    0x07    // data | command | error
+#define AIC_BLOCK           512
+#define AIC_TYPE_CMD_RSP    0x11
+#define AIC_TYPE_PRINT      0x13
+#define AIC_TASK_DBG        1
+#define AIC_TASK_DRV        100
+#define AIC_DBG_MEM_READ    0x0400
+#define AIC_CHIP_REV_ADDR   0x40500000
 
 #define R_SHORT_CRC   (CMD_RESP_EXPIRE | CMD_CHECK_CRC)     // R1, R5, R6
 #define R_SHORT_NOCRC (CMD_RESP_EXPIRE)                     // R4 (CMD5): no CRC
@@ -220,6 +252,244 @@ Rd52 (
   }
 
   return V;
+}
+
+//
+// CMD53 IO_RW_EXTENDED on a fixed address (a FIFO register): Bytes bytes in block mode (multiples of 512) or byte
+// mode (1-512). PIO through the controller FIFO, as SunxiMmcDxe reads blocks.
+//
+STATIC EFI_STATUS
+Cmd53 (
+  IN     UINT8    Func,
+  IN     UINT32   Addr,
+  IN     BOOLEAN  Write,
+  IN OUT UINT32   *Buf,
+  IN     UINT32   Bytes
+  )
+{
+  BOOLEAN  Block;
+  UINT32   Count;
+  UINT32   Words;
+  UINT32   W;
+  UINT32   Rint;
+  UINTN    Spin;
+
+  Block = (BOOLEAN)((Bytes >= AIC_BLOCK) && ((Bytes % AIC_BLOCK) == 0));
+  Count = Block ? (Bytes / AIC_BLOCK) : (Bytes & 0x1FF);       // byte mode: 0 means 512
+  Words = (Bytes + 3) / 4;
+  Wr (SMHC_GCTRL, Rd (SMHC_GCTRL) | GCTRL_FIFO_RESET);
+  for (Spin = 0; ((Rd (SMHC_GCTRL) & GCTRL_FIFO_RESET) != 0) && (Spin < 100000); Spin++) {
+  }
+
+  Wr (SMHC_GCTRL, Rd (SMHC_GCTRL) | GCTRL_AHB);
+  Wr (SMHC_BLKSZ, Block ? AIC_BLOCK : Bytes);
+  Wr (SMHC_BYTECNT, Bytes);
+  Wr (SMHC_RINT, 0xFFFFFFFF);
+  Wr (
+    SMHC_CARG,
+    (Write ? BIT31 : 0) | ((UINT32)(Func & 7) << 28) | (Block ? BIT27 : 0) | ((Addr & 0x1FFFF) << 9) | Count
+    );
+  Wr (
+    SMHC_CMDR,
+    CMD_START | CMD_WAIT_PRE_OVER | R_SHORT_CRC | CMD_DATA_EXPIRE | (Write ? CMD_WRITE : 0) | 53
+    );
+  for (W = 0; W < Words; W++) {
+    for (Spin = 0; ; Spin++) {
+      if ((Rd (SMHC_STATUS) & (Write ? STATUS_FIFO_FULL : STATUS_FIFO_EMPTY)) == 0) {
+        break;
+      }
+
+      Rint = Rd (SMHC_RINT);
+      if (((Rint & RINT_ERRORS) != 0) || (Spin > 2000000)) {
+        Print (L"    CMD53 %a f%u 0x%x %u bytes: stuck at word %u, RINT %08x STATUS %08x\n",
+               Write ? "write" : "read", Func, Addr, Bytes, W, Rint, Rd (SMHC_STATUS));
+        return EFI_DEVICE_ERROR;
+      }
+    }
+
+    if (Write) {
+      MmioWrite32 (SMHC1_BASE + SMHC_FIFO, Buf[W]);
+    } else {
+      Buf[W] = MmioRead32 (SMHC1_BASE + SMHC_FIFO);
+    }
+  }
+
+  for (Spin = 0; ; Spin++) {
+    Rint = Rd (SMHC_RINT);
+    if ((Rint & RINT_ERRORS) != 0) {
+      Print (L"    CMD53 %a: RINT %08x after data\n", Write ? "write" : "read", Rint);
+      return EFI_DEVICE_ERROR;
+    }
+
+    if ((Rint & RINT_DATA_OVER) != 0) {
+      break;
+    }
+
+    if (Spin > 2000000) {
+      Print (L"    CMD53 %a: no data-over, RINT %08x\n", Write ? "write" : "read", Rint);
+      return EFI_TIMEOUT;
+    }
+  }
+
+  Wr (SMHC_RINT, 0xFFFFFFFF);
+  return EFI_SUCCESS;
+}
+
+//
+// The CRC-8 the D80 checks in byte 3 of every host-to-chip header (polynomial 0x07, as the aic8800 crate's
+// crc8_ponl_107).
+//
+STATIC UINT8
+AicCrc8 (
+  IN CONST UINT8  *Data,
+  IN UINTN        Len
+  )
+{
+  UINT8  Crc;
+  UINT8  Mask;
+  UINTN  I;
+
+  Crc = 0;
+  for (I = 0; I < Len; I++) {
+    for (Mask = 0x80; Mask != 0; Mask >>= 1) {
+      Crc = ((Crc & 0x80) != 0) ? (UINT8)((Crc << 1) ^ 0x07) : (UINT8)(Crc << 1);
+      if ((Data[I] & Mask) != 0) {
+        Crc ^= 0x07;
+      }
+    }
+  }
+
+  return Crc;
+}
+
+//
+// A command frame: 4-byte SDIO header (12-bit length, type, CRC-8), a dummy word, the 8-byte message header
+// (message, destination task, source task, parameter length) and the parameters, padded to whole 512-byte blocks.
+// Returns the frame length.
+//
+STATIC UINT32
+AicCommandFrame (
+  IN  UINT16       MsgId,
+  IN  UINT16       Dest,
+  IN  CONST UINT8  *Param,
+  IN  UINT16       ParamLen,
+  OUT UINT8        *Frame
+  )
+{
+  UINT32  WireLen;
+  UINT32  Len;
+
+  WireLen = 4 + 8 + ParamLen;
+  Len     = (4 + 4 + 8 + ParamLen + 3) & ~3U;
+  if ((Len % AIC_BLOCK) != 0) {
+    Len = ((Len + 4) + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1);
+  }
+
+  ZeroMem (Frame, Len);
+  Frame[0] = (UINT8)WireLen;
+  Frame[1] = (UINT8)((WireLen >> 8) & 0x0F);
+  Frame[2] = AIC_TYPE_CMD_RSP;
+  Frame[3] = AicCrc8 (Frame, 3);
+  WriteUnaligned16 ((UINT16 *)(Frame + 8), MsgId);
+  WriteUnaligned16 ((UINT16 *)(Frame + 10), Dest);
+  WriteUnaligned16 ((UINT16 *)(Frame + 12), AIC_TASK_DRV);
+  WriteUnaligned16 ((UINT16 *)(Frame + 14), ParamLen);
+  CopyMem (Frame + 16, Param, ParamLen);
+  return Len;
+}
+
+STATIC UINT32  mRx[2048];     // 8 KB: up to 16 blocks
+
+//
+// Wait for the chip to have something to read, read it, and print every frame in it. Returns the message ID of the
+// last command response seen (0 if none) and copies its parameters to Param.
+//
+STATIC UINT16
+AicReceive (
+  IN  UINTN   TimeoutMs,
+  OUT UINT8   *Param,
+  OUT UINT16  *ParamLen
+  )
+{
+  UINTN   Ms;
+  UINT8   V;
+  UINT32  Bytes;
+  UINT8   *B;
+  UINT32  Off;
+  UINT32  PktLen;
+  UINT8   Type;
+  UINT16  Id;
+  UINT16  Plen;
+  UINT16  Last;
+  UINT32  I;
+
+  Last = 0;
+  for (Ms = 0; Ms < TimeoutMs; Ms++) {
+    V = Rd52 (1, AIC_F1_MISC_INT);
+    if (V != 0) {
+      break;
+    }
+
+    MicroSecondDelay (1000);
+  }
+
+  if (V == 0) {
+    Print (L"    receive: nothing after %u ms\n", TimeoutMs);
+    return 0;
+  }
+
+  if ((V & 0x80) != 0) {
+    Print (L"    receive: misc int %02x (other interrupt)\n", V);
+    return 0;
+  }
+
+  if ((V == 120) || ((V | 8) == 127)) {
+    Bytes = Rd52 (1, AIC_F1_BYTE_LEN) | ((UINT32)Rd52 (1, AIC_F1_BYTE_LEN_MSB) << 8);
+  } else if ((V | 8) > 120) {
+    Bytes = (V & 0x07) * AIC_BLOCK;
+  } else {
+    Bytes = (V & 0x7F) * AIC_BLOCK;
+  }
+
+  Print (L"    receive: misc int %02x after %u ms -> %u bytes\n", V, Ms, Bytes);
+  if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
+    return 0;
+  }
+
+  if (EFI_ERROR (Cmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, (Bytes > AIC_BLOCK) ? ((Bytes + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1)) : Bytes))) {
+    return 0;
+  }
+
+  B = (UINT8 *)mRx;
+  for (Off = 0; Off + 4 <= Bytes; Off += 4 + ((PktLen + 3) & ~3U)) {
+    PktLen = B[Off] | (B[Off + 1] << 8);
+    if (PktLen == 0) {
+      break;
+    }
+
+    Type = B[Off + 2] & 0x7F;
+    if ((Type == AIC_TYPE_CMD_RSP) && (Off + 4 + 12 <= Bytes)) {
+      Id   = ReadUnaligned16 ((UINT16 *)(B + Off + 4));
+      Plen = ReadUnaligned16 ((UINT16 *)(B + Off + 4 + 6));
+      Print (L"    frame: type %02x len %u, message %04x, %u parameter bytes:", Type, PktLen, Id, Plen);
+      for (I = 0; (I < Plen) && (I < 32); I++) {
+        Print (L" %02x", B[Off + 4 + 12 + I]);
+      }
+
+      Print (L"\n");
+      Last = Id;
+      if ((Param != NULL) && (Plen <= 64)) {
+        CopyMem (Param, B + Off + 4 + 12, Plen);
+        *ParamLen = Plen;
+      }
+    } else if (Type == AIC_TYPE_PRINT) {
+      Print (L"    firmware print (%u bytes)\n", PktLen);
+    } else {
+      Print (L"    frame: type %02x len %u\n", Type, PktLen);
+    }
+  }
+
+  return Last;
 }
 
 //
@@ -430,6 +700,59 @@ SdioProbeMain (
   Print (L"  4-bit bus: %r (bus if now %02x)\n", Status, Rd52 (0, 0x07));
   Status = SetClock (CCU_TRANSFER);
   Print (L"  12 MHz clock: %r; CCCR rev again %02x\n", Status, Rd52 (0, 0x00));
+  //
+  // 6. Milestone 2a: function 1 block size 512, the D80 vendor setup, wait for the interface, then one mailbox
+  //    round trip: DBG_MEM_READ of the chip revision register (answered by the boot ROM, before any firmware).
+  //
+  {
+    STATIC UINT8  Frame[AIC_BLOCK * 2];
+    UINT8         Param[64];
+    UINT16        Plen;
+    UINT32        Len;
+    UINT16        Id;
+    UINT32        Addr;
+
+    Cmd52 (0, 0x110, TRUE, (UINT8)(AIC_BLOCK & 0xFF), NULL);
+    Cmd52 (0, 0x111, TRUE, (UINT8)(AIC_BLOCK >> 8), NULL);
+    Print (L"  f1 block size now %u\n", Rd52 (0, 0x110) | (Rd52 (0, 0x111) << 8));
+    Status = Cmd52 (0, 0xF2, TRUE, 0x7F, NULL);
+    Print (L"  vendor f0[F2]=7F: %r (reads %02x)\n", Status, Rd52 (0, 0xF2));
+    Status = Cmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
+    Print (L"  vendor f1[07]=01: %r (reads %02x)\n", Status, Rd52 (1, AIC_F1_BYTE_EN));
+    Status = Cmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
+    Print (L"  vendor f1[02]=11: %r (reads %02x)\n", Status, Rd52 (1, AIC_F1_WAKEUP));
+    Status = Cmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
+    Print (L"  vendor f1[00]=07: %r (reads %02x)\n", Status, Rd52 (1, AIC_F1_INT_ENABLE));
+    for (Try = 0; Try < 100; Try++) {
+      V = Rd52 (1, AIC_F1_SLEEP);
+      if ((V & 0x10) != 0) {
+        break;
+      }
+
+      MicroSecondDelay (10000);
+    }
+
+    Print (L"  f1 sleep status %02x (ready bit 4) after %u ms; flow credits %02x\n", V, Try * 10, Rd52 (1, AIC_F1_FLOW));
+    Addr = AIC_CHIP_REV_ADDR;
+    Len  = AicCommandFrame (AIC_DBG_MEM_READ, AIC_TASK_DBG, (UINT8 *)&Addr, 4, Frame);
+    Print (L"  DBG_MEM_READ(%08x): frame %u bytes, header %02x %02x %02x %02x\n", Addr, Len, Frame[0], Frame[1], Frame[2], Frame[3]);
+    Status = Cmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)Frame, Len);
+    Print (L"  CMD53 write: %r\n", Status);
+    if (!EFI_ERROR (Status)) {
+      Plen = 0;
+      Id   = AicReceive (1000, Param, &Plen);
+      if ((Id == AIC_DBG_MEM_READ + 1) && (Plen == 8)) {
+        Print (
+          L"  chip revision register %08x = %08x (rev %u, chip id high %02x)\n",
+          ReadUnaligned32 ((UINT32 *)Param),
+          ReadUnaligned32 ((UINT32 *)(Param + 4)),
+          (ReadUnaligned32 ((UINT32 *)(Param + 4)) >> 16) & 0x3F,
+          (ReadUnaligned32 ((UINT32 *)(Param + 4)) >> 16) & 0xC0
+          );
+      }
+    }
+  }
+
   Print (L"SdioProbe: done\n");
   return EFI_SUCCESS;
 }
