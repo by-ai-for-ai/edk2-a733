@@ -144,6 +144,7 @@
   INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 !include NetworkPkg/Network.fdf.inc
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf
 !if $(A733_INSTALLER) == TRUE
   INF  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
 !endif

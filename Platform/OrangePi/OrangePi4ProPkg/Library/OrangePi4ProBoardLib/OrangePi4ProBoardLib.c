@@ -27,7 +27,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   TRUE,                            // HasSpiNor: 16 MB XMC
   TRUE,                            // HasEthernet
   0,                               // GmacGlue: not measured on a 4 Pro yet (firmware Ethernet not built for it)
-  A733_PIN_NONE                    // GmacPhyReset: vendor DT reset-gpios is empty
+  A733_PIN_NONE,                   // GmacPhyReset: vendor DT reset-gpios is empty
+  FALSE,                           // HasWifiAic8800: not brought up in the firmware on this board yet
+  A733_PIN_NONE                    // WifiReset
 };
 
 CONST A733_BOARD_DESC *

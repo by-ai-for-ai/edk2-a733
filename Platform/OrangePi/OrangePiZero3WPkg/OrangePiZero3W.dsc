@@ -285,7 +285,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi Zero 3W EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.2-beta.2"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v0.7.2-beta.3"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -339,6 +339,7 @@
   # Development harness (not in the FD): started from GRUB over serial, watchdog-guarded
   Platform/OrangePi/OrangePiZero3WPkg/Application/DpProbe/DpProbe.inf
   Platform/OrangePi/OrangePiZero3WPkg/Application/SdioProbe/SdioProbe.inf
+  Platform/OrangePi/OrangePiZero3WPkg/Application/WifiTest/WifiTest.inf
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.
@@ -429,6 +430,7 @@
   SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf    # Hash2 (SHA-256) - TcpDxe depex, RFC 6528 ISNs
 !include NetworkPkg/NetworkComponents.dsc.inc
   Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf # Wi-Fi: AIC8800D80 on SMHC1, SNP + A733_WIFI_PROTOCOL
 !if $(A733_INSTALLER) == TRUE
   #
   # InstallOs hashes every byte it writes and reads back (several GB): OpensslLibAccel brings OpenSSL's ARMv8

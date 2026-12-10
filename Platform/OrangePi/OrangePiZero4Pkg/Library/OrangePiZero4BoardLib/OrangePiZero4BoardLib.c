@@ -27,7 +27,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePiZero4 = {
   FALSE,             // HasSpiNor: none fitted
   TRUE,              // HasEthernet: gmac0 RGMII, Motorcomm YT8531 (PHY id 0x4f51e91b) at MDIO address 1
   0x00011145,        // GmacGlue: live under vendor Linux = RGMII, transmit clock from the PHY (aw,rgmii-clk-ext)
-  A733_PIN_NONE      // GmacPhyReset: none - DT reset-gpios is empty, PH16 is unclaimed (live pinmux)
+  A733_PIN_NONE,     // GmacPhyReset: none - DT reset-gpios is empty, PH16 is unclaimed (live pinmux)
+  FALSE,             // HasWifiAic8800: not brought up in the firmware on this board yet
+  A733_PIN_NONE      // WifiReset
 };
 
 CONST A733_BOARD_DESC *

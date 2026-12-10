@@ -29,7 +29,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePiZero3W = {
   FALSE,             // HasSpiNor: spi0 disabled in DT, none in the spec sheet
   FALSE,             // HasEthernet
   0,                 // GmacGlue: no Ethernet
-  A733_PIN_NONE      // GmacPhyReset
+  A733_PIN_NONE,     // GmacPhyReset
+  TRUE,              // HasWifiAic8800: AIC8800D80 on SMHC1 (sdio vendor c8a1:0082, CCCR 3.0, two functions)
+  A733_PIN_DEF ('M', 1, 0)  // WifiReset: PM1 (DT pwrseq reset-gpios, WL_REG_ON), active low
 };
 
 CONST A733_BOARD_DESC *

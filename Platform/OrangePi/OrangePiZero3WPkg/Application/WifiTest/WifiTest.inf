@@ -1,0 +1,39 @@
+## @file
+#  WifiTest: shell test for SunxiAic8800Dxe through A733_WIFI_PROTOCOL - scan, then join the network in
+#  \aicfw\wifi.bin (SSID length, SSID[32], PMK[32]; written on the board for tests, never printed).
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = WifiTest
+  FILE_GUID                      = 5e2a9c41-7b3d-4f08-9a61-a7330d0c0005
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = WifiTestMain
+
+[Sources]
+  WifiTest.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  TimerLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gA733WifiProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+  gEfiSimpleNetworkProtocolGuid
+
+[Guids]
+  gEfiFileInfoGuid

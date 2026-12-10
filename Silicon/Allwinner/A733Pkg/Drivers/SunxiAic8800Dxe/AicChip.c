@@ -1,0 +1,1183 @@
+// Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+/** @file
+  AIC8800D80: command messages, the receive dispatcher, firmware bring-up, scan and join.
+
+  Framing (host to chip): 4-byte SDIO header {12-bit length, type, CRC-8 of the first 3 bytes}, a zero word, then
+  {message, destination task, source task 100, parameter length} and the parameters, padded to whole 512-byte
+  blocks. Chip to host: packets {length, type} back to back in one function-1 read; config packets carry their
+  payload at +4, data packets a 60-byte hardware header and the 802.11 frame.
+**/
+
+#include "Aic8800Dxe.h"
+
+BOOLEAN  gAicConnIndSeen;
+UINT8    gAicConnInd[852];
+UINT16   gAicConnIndLen;
+BOOLEAN  gAicDiscSeen;
+UINT16   gAicDiscReason;
+UINTN    gAicTxCfmCount;
+AIC_BSS  gAicBss[AIC_MAX_NETWORKS];
+UINTN    gAicBssCount;
+
+STATIC UINT32  mRx[112 * AIC_BLOCK / 4];      // the largest function-1 read: 112 blocks
+STATIC UINT8   mFrame[AIC_BLOCK * 3];         // commands: a 1032-byte block-write parameter set fits in 3 blocks
+STATIC UINT8   mTx[2048];                     // one data frame
+STATIC UINT32  mTxSeq;
+STATIC UINT8   mEth[AIC_FRAME_MAX + 64];
+
+typedef struct {
+  UINT16  Len;
+  UINT8   Data[AIC_FRAME_MAX];
+} AIC_RX_SLOT;
+
+STATIC AIC_RX_SLOT  mRxq[AIC_RXQ_DEPTH];
+STATIC UINTN        mRxHead;
+STATIC UINTN        mRxCount;
+
+UINT8
+AicCrc8 (
+  IN CONST UINT8  *Data,
+  IN UINTN        Len
+  )
+{
+  UINT8  Crc;
+  UINT8  Mask;
+  UINTN  I;
+
+  Crc = 0;
+  for (I = 0; I < Len; I++) {
+    for (Mask = 0x80; Mask != 0; Mask >>= 1) {
+      Crc = ((Crc & 0x80) != 0) ? (UINT8)((Crc << 1) ^ 0x07) : (UINT8)(Crc << 1);
+      if ((Data[I] & Mask) != 0) {
+        Crc ^= 0x07;
+      }
+    }
+  }
+
+  return Crc;
+}
+
+STATIC UINT32
+AicCommandFrame (
+  IN  UINT16       MsgId,
+  IN  UINT16       Dest,
+  IN  CONST UINT8  *Param,
+  IN  UINT16       ParamLen,
+  OUT UINT8        *Frame
+  )
+{
+  UINT32  WireLen;
+  UINT32  Len;
+
+  WireLen = 4 + 8 + ParamLen;
+  Len     = (4 + 4 + 8 + ParamLen + 3) & ~3U;
+  if ((Len % AIC_BLOCK) != 0) {
+    Len = ((Len + 4) + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1);
+  }
+
+  ZeroMem (Frame, Len);
+  Frame[0] = (UINT8)WireLen;
+  Frame[1] = (UINT8)((WireLen >> 8) & 0x0F);
+  Frame[2] = AIC_TYPE_CMD_RSP;
+  Frame[3] = AicCrc8 (Frame, 3);
+  WriteUnaligned16 ((UINT16 *)(Frame + 8), MsgId);
+  WriteUnaligned16 ((UINT16 *)(Frame + 10), Dest);
+  WriteUnaligned16 ((UINT16 *)(Frame + 12), AIC_TASK_DRV);
+  WriteUnaligned16 ((UINT16 *)(Frame + 14), ParamLen);
+  if (ParamLen != 0) {
+    CopyMem (Frame + 16, Param, ParamLen);
+  }
+
+  return Len;
+}
+
+//
+// ---- Receive queue for SNP (Ethernet frames that are not EAPOL)
+//
+STATIC VOID
+AicRxEnqueue (
+  IN CONST UINT8  *Eth,
+  IN UINTN        Len
+  )
+{
+  AIC_RX_SLOT  *Slot;
+
+  if ((Len < 14) || (Len > AIC_FRAME_MAX)) {
+    return;
+  }
+
+  if (mRxCount == AIC_RXQ_DEPTH) {               // full: drop the oldest
+    mRxHead = (mRxHead + 1) % AIC_RXQ_DEPTH;
+    mRxCount--;
+  }
+
+  Slot      = &mRxq[(mRxHead + mRxCount) % AIC_RXQ_DEPTH];
+  Slot->Len = (UINT16)Len;
+  CopyMem (Slot->Data, Eth, Len);
+  mRxCount++;
+}
+
+BOOLEAN
+AicRxDequeue (
+  OUT    UINT8  *Buf,
+  IN OUT UINTN  *Len
+  )
+{
+  AIC_RX_SLOT  *Slot;
+
+  if (mRxCount == 0) {
+    return FALSE;
+  }
+
+  Slot = &mRxq[mRxHead];
+  if (*Len < Slot->Len) {
+    *Len = Slot->Len;
+    return FALSE;
+  }
+
+  CopyMem (Buf, Slot->Data, Slot->Len);
+  *Len    = Slot->Len;
+  mRxHead = (mRxHead + 1) % AIC_RXQ_DEPTH;
+  mRxCount--;
+  return TRUE;
+}
+
+BOOLEAN
+AicRxPending (
+  VOID
+  )
+{
+  return (BOOLEAN)(mRxCount != 0);
+}
+
+STATIC UINTN
+AicRxPeekLen (
+  VOID
+  )
+{
+  return (mRxCount == 0) ? 0 : mRxq[mRxHead].Len;
+}
+
+STATIC VOID
+AicOnEthernet (
+  IN UINT8  *Eth,
+  IN UINTN  Len
+  )
+{
+  if (Len < 14) {
+    return;
+  }
+
+  if ((Eth[12] == 0x88) && (Eth[13] == 0x8E)) {
+    AicWpaOnEapol (Eth + 6, Eth + 14, Len - 14);
+  } else if (gAicLinkUp) {
+    AicRxEnqueue (Eth, Len);
+  }
+}
+
+//
+// One received MPDU -> Ethernet frames: 802.11 header (+addr4, +QoS, +HT control), the security header by the
+// hardware's decryption status, LLC/SNAP; A-MSDU subframes each become a frame.
+//
+STATIC VOID
+AicRxData (
+  IN CONST UINT8  *F,
+  IN UINT32       Len,
+  IN UINT8        Decr
+  )
+{
+  UINT16       Fc;
+  BOOLEAN      ToDs;
+  BOOLEAN      FromDs;
+  BOOLEAN      Qos;
+  BOOLEAN      Amsdu;
+  UINTN        Hdr;
+  UINTN        Crypto;
+  UINTN        P;
+  CONST UINT8  *Da;
+  CONST UINT8  *Sa;
+  CONST UINT8  *Llc;
+  UINTN        LlcLen;
+  UINTN        Sub;
+  UINTN        MsduLen;
+
+  if (Len < 24) {
+    return;
+  }
+
+  Fc = (UINT16)(F[0] | (F[1] << 8));
+  if (((Fc >> 2) & 3) != 2) {
+    return;
+  }
+
+  ToDs   = (BOOLEAN)((Fc & 0x0100) != 0);
+  FromDs = (BOOLEAN)((Fc & 0x0200) != 0);
+  Qos    = (BOOLEAN)(((Fc >> 4) & 0x0F) >= 8);
+  Hdr    = 24 + ((ToDs && FromDs) ? 6 : 0);
+  Amsdu  = (BOOLEAN)(Qos && (Len > Hdr) && ((F[Hdr] & 0x80) != 0));
+  Hdr   += (Qos ? 2 : 0) + (((Fc & 0x8000) != 0) ? 4 : 0);
+  switch (Decr) {
+    case 0:  Crypto = 0;  break;
+    case 1:  Crypto = 4;  break;
+    case 2:
+    case 3:  Crypto = 8;  break;
+    case 7:  Crypto = 18; break;
+    default: return;
+  }
+
+  P = Hdr + Crypto;
+  if (Len < P + 8) {
+    return;
+  }
+
+  if (Amsdu) {
+    for (Sub = P; Sub + 14 <= Len; ) {
+      MsduLen = (F[Sub + 12] << 8) | F[Sub + 13];
+      if ((MsduLen < 8) || (Sub + 14 + MsduLen > Len) || (MsduLen - 6 + 12 > AIC_FRAME_MAX)) {
+        return;
+      }
+
+      Llc = F + Sub + 14;
+      if ((Llc[0] == 0xAA) && (Llc[1] == 0xAA) && (Llc[2] == 0x03)) {
+        CopyMem (mEth, F + Sub, 12);
+        CopyMem (mEth + 12, Llc + 6, MsduLen - 6);
+        AicOnEthernet (mEth, 12 + MsduLen - 6);
+      }
+
+      Sub += (14 + MsduLen + 3) & ~(UINTN)3;
+    }
+
+    return;
+  }
+
+  if (!ToDs && !FromDs) {
+    Da = F + 4;  Sa = F + 10;
+  } else if (ToDs && !FromDs) {
+    Da = F + 16; Sa = F + 10;
+  } else if (!ToDs && FromDs) {
+    Da = F + 4;  Sa = F + 16;
+  } else {
+    Da = F + 16; Sa = F + 24;
+  }
+
+  Llc    = F + P;
+  LlcLen = Len - P;
+  if ((Llc[0] != 0xAA) || (Llc[1] != 0xAA) || (Llc[2] != 0x03) || (Llc[3] != 0) || (Llc[4] != 0) || (Llc[5] != 0) ||
+      (LlcLen - 6 + 12 > AIC_FRAME_MAX)) {
+    return;
+  }
+
+  CopyMem (mEth, Da, 6);
+  CopyMem (mEth + 6, Sa, 6);
+  CopyMem (mEth + 12, Llc + 6, LlcLen - 6);
+  AicOnEthernet (mEth, 12 + LlcLen - 6);
+}
+
+//
+// SCANU_RESULT_IND: {length, framectrl, center_freq, band, sta_idx, inst_nbr, rssi, pad 2} then the beacon or probe
+// response: BSSID at +16, capability at +34, IEs from +36. One entry per BSSID.
+//
+STATIC VOID
+AicScanResult (
+  IN CONST UINT8  *P,
+  IN UINT16       Plen
+  )
+{
+  UINT16       FrameLen;
+  CONST UINT8  *F;
+  CONST UINT8  *Ie;
+  UINTN        IeLen;
+  UINTN        I;
+  AIC_BSS      *B;
+
+  if (Plen < 12 + 36) {
+    return;
+  }
+
+  FrameLen = ReadUnaligned16 ((UINT16 *)P);
+  F        = P + 12;
+  if ((FrameLen < 36) || (12 + (UINTN)FrameLen > Plen)) {
+    FrameLen = (UINT16)(Plen - 12);
+  }
+
+  for (I = 0; I < gAicBssCount; I++) {
+    if (CompareMem (gAicBss[I].Net.Bssid, F + 16, 6) == 0) {
+      return;
+    }
+  }
+
+  if (gAicBssCount == AIC_MAX_NETWORKS) {
+    return;
+  }
+
+  B = &gAicBss[gAicBssCount];
+  ZeroMem (B, sizeof (*B));
+  CopyMem (B->Net.Bssid, F + 16, 6);
+  B->Net.Rssi    = (INT8)P[9];
+  B->Net.FreqMhz = ReadUnaligned16 ((UINT16 *)(P + 4));
+  B->Privacy     = (BOOLEAN)((ReadUnaligned16 ((UINT16 *)(F + 34)) & BIT4) != 0);
+  Ie             = F + 36;
+  IeLen          = FrameLen - 36;
+  while (IeLen >= 2) {
+    UINT8  Id  = Ie[0];
+    UINT8  Len = Ie[1];
+
+    if ((UINTN)Len + 2 > IeLen) {
+      break;
+    }
+
+    if ((Id == 0) && (Len <= 32)) {
+      CopyMem (B->Net.Ssid, Ie + 2, Len);
+      B->Net.Ssid[Len] = 0;
+    } else if ((Id == 48) && (Len + 2 <= sizeof (B->Rsn))) {
+      CopyMem (B->Rsn, Ie, Len + 2);
+      B->RsnLen = (UINT8)(Len + 2);
+    }
+
+    IeLen -= (UINTN)Len + 2;
+    Ie    += (UINTN)Len + 2;
+  }
+
+  gAicBssCount++;
+}
+
+/**
+  Poll the chip and dispatch everything read: wait up to TimeoutMs (at least one poll) for a message with ID Want
+  (its parameters go to Param). Scan results, connect/disconnect events, EAPOL and data frames are handled
+  whatever is awaited. AIC_WAIT_ANY polls without awaiting anything.
+**/
+BOOLEAN
+AicRecvFor (
+  IN  UINT16  Want,
+  IN  UINTN   TimeoutMs,
+  OUT VOID    *Param     OPTIONAL,
+  IN  UINT16  ParamMax,
+  OUT UINT16  *ParamLen  OPTIONAL
+  )
+{
+  UINTN    Ticks;
+  UINT8    V;
+  UINT32   Bytes;
+  UINT8    *B;
+  UINT8    *P;
+  UINT32   Off;
+  UINT32   PktLen;
+  UINT8    Type;
+  UINT16   Id;
+  UINT16   Plen;
+  BOOLEAN  Found;
+
+  Found = FALSE;
+  for (Ticks = 0; ; Ticks++) {
+    V = AicRd52 (1, AIC_F1_MISC_INT);
+    if (V == 0) {
+      if (Ticks >= TimeoutMs * 5) {
+        break;
+      }
+
+      MicroSecondDelay (200);
+      continue;
+    }
+
+    if ((V & 0x80) != 0) {
+      AicCmd52 (1, AIC_F1_SLEEP, TRUE, (UINT8)(AicRd52 (1, AIC_F1_SLEEP) & ~1), NULL);
+      continue;
+    }
+
+    if ((V == 120) || ((V | 8) == 127)) {
+      Bytes = (UINT32)AicRd52 (1, AIC_F1_BYTE_LEN);
+      if ((Bytes == 0) || (Bytes > 128)) {
+        DEBUG ((DEBUG_ERROR, "Aic8800: byte-mode length %u units rejected\n", Bytes));
+        break;
+      }
+
+      Bytes *= 4;
+    } else if ((V | 8) > 120) {
+      Bytes = (V & 0x07) * AIC_BLOCK;
+    } else {
+      Bytes = (V & 0x7F) * AIC_BLOCK;
+    }
+
+    if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: receive status %02x (%u bytes) ignored\n", V, Bytes));
+      break;
+    }
+
+    if (EFI_ERROR (AicCmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, Bytes))) {
+      return FALSE;
+    }
+
+    B   = (UINT8 *)mRx;
+    Off = 0;
+    while (Off + 4 <= Bytes) {
+      PktLen = B[Off] | (B[Off + 1] << 8);
+      if (PktLen == 0) {
+        break;
+      }
+
+      Type = B[Off + 2] & 0x7F;
+      if (Type == AIC_TYPE_DATA) {
+        if ((PktLen < 24) || (Off + 60 + PktLen > Bytes)) {
+          break;
+        }
+
+        AicRxData (B + Off + 60, PktLen, (UINT8)((ReadUnaligned32 ((UINT32 *)(B + Off + 36)) >> 2) & 7));
+        Off += (60 + PktLen + 3) & ~3U;
+        continue;
+      }
+
+      if ((Type == AIC_TYPE_CMD_RSP) && (Off + 4 + 12 <= Bytes)) {
+        Id   = ReadUnaligned16 ((UINT16 *)(B + Off + 4));
+        Plen = ReadUnaligned16 ((UINT16 *)(B + Off + 4 + 6));
+        P    = B + Off + 4 + 12;
+        if (Off + 16 + Plen > Bytes) {
+          Plen = (UINT16)(Bytes - Off - 16);
+        }
+
+        if (Id == Want) {
+          Found = TRUE;
+          if (Param != NULL) {
+            CopyMem (Param, P, MIN (Plen, ParamMax));
+          }
+
+          if (ParamLen != NULL) {
+            *ParamLen = Plen;
+          }
+        }
+
+        if (Id == AIC_SCANU_RESULT_IND) {
+          AicScanResult (P, Plen);
+        } else if (Id == AIC_SM_CONNECT_IND) {
+          gAicConnIndLen = MIN (Plen, (UINT16)sizeof (gAicConnInd));
+          CopyMem (gAicConnInd, P, gAicConnIndLen);
+          CopyMem (gAicApMac, gAicConnInd + 2, 6);      // at once: EAPOL message 1 can follow in this same read
+          gAicStaIdx      = gAicConnInd[10];
+          gAicConnIndSeen = TRUE;
+        } else if (Id == AIC_SM_DISCONNECT_IND) {
+          gAicDiscReason = ReadUnaligned16 ((UINT16 *)P);
+          gAicDiscSeen   = TRUE;
+          gAicLinkUp     = FALSE;
+          gAicSnpMode.MediaPresent = FALSE;
+          DEBUG ((DEBUG_ERROR, "Aic8800: disconnected, reason %u\n", gAicDiscReason));
+        }
+      } else if (Type == AIC_TYPE_DATA_CFM) {
+        gAicTxCfmCount++;
+      }
+
+      Off += 4 + ((PktLen + 3) & ~3U);
+    }
+
+    if (Found || (Ticks >= TimeoutMs * 5)) {
+      break;
+    }
+  }
+
+  return Found;
+}
+
+/**
+  Send one command and wait for its confirm. Waits for a free credit first.
+**/
+EFI_STATUS
+AicCall (
+  IN  UINT16      Id,
+  IN  UINT16      Dest,
+  IN  CONST VOID  *In      OPTIONAL,
+  IN  UINT16      InLen,
+  IN  UINT16      Cfm,
+  OUT VOID        *Out     OPTIONAL,
+  IN  UINT16      OutMax,
+  OUT UINT16      *OutLen  OPTIONAL,
+  IN  UINTN       TimeoutMs
+  )
+{
+  UINT32      Len;
+  UINTN       Try;
+  EFI_STATUS  Status;
+
+  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) == 0) && (Try < 1000); Try++) {
+    MicroSecondDelay (1000);
+  }
+
+  if (Try == 1000) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: message %04x: no command credit\n", Id));
+    return EFI_TIMEOUT;
+  }
+
+  Len    = AicCommandFrame (Id, Dest, (CONST UINT8 *)In, InLen, mFrame);
+  Status = AicCmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mFrame, Len);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  if (!AicRecvFor (Cfm, TimeoutMs, Out, OutMax, OutLen)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: message %04x: no confirm %04x within %u ms\n", Id, Cfm, TimeoutMs));
+    return EFI_TIMEOUT;
+  }
+
+  return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS
+AicMemRead (
+  IN  UINT32  Addr,
+  OUT UINT32  *Value
+  )
+{
+  UINT32      Reply[2];
+  UINT16      Len;
+  EFI_STATUS  Status;
+
+  Len    = 0;
+  Status = AicCall (AIC_DBG_MEM_READ, AIC_TASK_DBG, &Addr, 4, AIC_DBG_MEM_READ + 1, Reply, sizeof (Reply), &Len, 1000);
+  if (!EFI_ERROR (Status) && ((Len != 8) || (Reply[0] != Addr))) {
+    Status = EFI_DEVICE_ERROR;
+  }
+
+  if (!EFI_ERROR (Status)) {
+    *Value = Reply[1];
+  }
+
+  return Status;
+}
+
+STATIC EFI_STATUS
+AicMemWrite (
+  IN UINT32  Addr,
+  IN UINT32  Value
+  )
+{
+  UINT32      Req[2];
+  UINT32      Reply[2];
+  UINT16      Len;
+  EFI_STATUS  Status;
+
+  Req[0] = Addr;
+  Req[1] = Value;
+  Len    = 0;
+  Status = AicCall (AIC_DBG_MEM_WRITE, AIC_TASK_DBG, Req, 8, AIC_DBG_MEM_WRITE + 1, Reply, sizeof (Reply), &Len, 1000);
+  if (!EFI_ERROR (Status) && ((Len != 8) || (Reply[0] != Addr) || (Reply[1] != Value))) {
+    Status = EFI_DEVICE_ERROR;
+  }
+
+  return Status;
+}
+
+/**
+  Data transmit: SDIO header type 0x01 (length = 28 + payload, unaligned on the D80), the 28-byte hostdesc
+  {packet_len, flags_ext, hostid, DA, SA, ethertype, ac, tid, vif, staid, flags}, then the payload (the Ethernet
+  frame without its 14-byte header).
+**/
+EFI_STATUS
+AicSendEthernet (
+  IN CONST UINT8  *Eth,
+  IN UINTN        Len
+  )
+{
+  UINTN  Payload;
+  UINTN  Adv;
+  UINTN  Aligned;
+  UINTN  Final;
+  UINT8  *D;
+  UINTN  Try;
+
+  if ((Len < 14) || (Len - 14 > 1600)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Payload = Len - 14;
+  Adv     = 28 + Payload;
+  Aligned = (4 + Adv + 3) & ~(UINTN)3;
+  Final   = ((Aligned % AIC_BLOCK) == 0) ? Aligned : ((Aligned + 4 + AIC_BLOCK - 1) & ~(UINTN)(AIC_BLOCK - 1));
+  ZeroMem (mTx, Final);
+  mTx[0] = (UINT8)Adv;
+  mTx[1] = (UINT8)((Adv >> 8) & 0x0F);
+  mTx[2] = AIC_TYPE_DATA_TX;
+  mTx[3] = AicCrc8 (mTx, 3);
+  D      = mTx + 4;
+  WriteUnaligned16 ((UINT16 *)D, (UINT16)Payload);
+  WriteUnaligned32 ((UINT32 *)(D + 4), BIT31 | (++mTxSeq & 0x7FFFFFFF));
+  CopyMem (D + 8, Eth, 6);
+  CopyMem (D + 14, Eth + 6, 6);
+  D[20] = Eth[12];
+  D[21] = Eth[13];
+  D[24] = gAicVif;
+  D[25] = gAicStaIdx;
+  CopyMem (mTx + 32, Eth + 14, Payload);
+  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) == 0) && (Try < 200); Try++) {
+    MicroSecondDelay (500);
+  }
+
+  if (Try == 200) {
+    return EFI_NOT_READY;
+  }
+
+  return AicCmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mTx, (UINT32)Final);
+}
+
+/**
+  Read \aicfw\Name from the first FAT volume that has it.
+**/
+STATIC EFI_STATUS
+AicLoadFirmwareFile (
+  IN  CONST CHAR16  *Name,
+  OUT UINT8         **Data,
+  OUT UINTN         *Size
+  )
+{
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count;
+  UINTN                            I;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  EFI_FILE_INFO                    *Info;
+  UINTN                            InfoSize;
+  CHAR16                           Path[64];
+  EFI_STATUS                       Status;
+
+  UnicodeSPrint (Path, sizeof (Path), L"\\aicfw\\%s", Name);
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  Status = EFI_NOT_FOUND;
+  for (I = 0; (I < Count) && (Status == EFI_NOT_FOUND); I++) {
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+        EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+      continue;
+    }
+
+    if (EFI_ERROR (Root->Open (Root, &File, Path, EFI_FILE_MODE_READ, 0))) {
+      Root->Close (Root);
+      continue;
+    }
+
+    Root->Close (Root);
+    InfoSize = SIZE_OF_EFI_FILE_INFO + 512;
+    Info     = AllocatePool (InfoSize);
+    Status   = (Info == NULL) ? EFI_OUT_OF_RESOURCES : File->GetInfo (File, &gEfiFileInfoGuid, &InfoSize, Info);
+    if (!EFI_ERROR (Status)) {
+      *Size  = (UINTN)Info->FileSize;
+      *Data  = AllocateZeroPool (*Size + AIC_DBG_BLOCK_DATA);
+      Status = (*Data == NULL) ? EFI_OUT_OF_RESOURCES : File->Read (File, Size, *Data);
+    }
+
+    if (Info != NULL) {
+      FreePool (Info);
+    }
+
+    File->Close (File);
+  }
+
+  FreePool (Handles);
+  return Status;
+}
+
+/**
+  Power the chip up and bring its FullMAC firmware to the point where it can scan: vendor setup, chip revision,
+  firmware upload to 0x00120000 in 1 KiB block writes, the D80 runtime config patch, start, interface re-init,
+  stack start, tx power, RF calibration, MAC address, reset, ME and channel configuration, MM_START and a station
+  interface.
+**/
+EFI_STATUS
+AicChipBringUp (
+  VOID
+  )
+{
+  EFI_STATUS           Status;
+  UINT32               Value;
+  UINT8                *Fw;
+  UINTN                FwSize;
+  UINTN                Off;
+  UINT32               Chunk;
+  STATIC UINT8         Blk[8 + AIC_DBG_BLOCK_DATA];
+  UINT32               Reply[2];
+  UINT16               Len;
+  UINT32               Config;
+  UINT32               Struct;
+  UINT32               Ver;
+  UINT32               Buffer;
+  UINT32               W[14][2];
+  UINTN                I;
+  UINT32               Start[2];
+  UINT8                Out[64];
+  UINT8                V;
+  STATIC CONST UINT32  Pairs[3][2] = {
+    { 0x00B4, 0xF3010000 },     // 2.4 GHz only
+    { 0x0170, 0x0100000A },     // receive aggregation
+    { 0x0188, 0x00000001 }      // power-offset table overrides calibration (the vendor value on this board)
+  };
+
+  Status = AicSdioInit ();
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: SDIO bring-up failed: %r\n", Status));
+    return Status;
+  }
+
+  AicCmd52 (0, 0xF2, TRUE, 0x7F, NULL);
+  AicCmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
+  AicCmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
+  AicCmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
+  for (I = 0; (I < 100) && ((AicRd52 (1, AIC_F1_SLEEP) & 0x10) == 0); I++) {
+    MicroSecondDelay (10000);
+  }
+
+  Status = AicMemRead (AIC_CHIP_REV_ADDR, &Value);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  V = (UINT8)((Value >> 16) & 0x3F);
+  DEBUG ((DEBUG_ERROR, "Aic8800: chip revision %u (%08x)\n", V, Value));
+  if ((V != 3) && (V != 7)) {
+    return EFI_UNSUPPORTED;
+  }
+
+  Status = AicLoadFirmwareFile (
+             (((Value >> 16) & 0xC0) == 0xC0) ? L"fmacfw_8800d80_h_u02.bin" : L"fmacfw_8800d80_u02.bin",
+             &Fw,
+             &FwSize
+             );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: chip firmware not found in \\aicfw\\ on any FAT volume: %r\n", Status));
+    return EFI_NOT_FOUND;
+  }
+
+  for (Off = 0; Off < FwSize; Off += Chunk) {
+    Chunk = (UINT32)MIN ((UINTN)AIC_DBG_BLOCK_DATA, FwSize - Off);
+    ZeroMem (Blk, sizeof (Blk));
+    WriteUnaligned32 ((UINT32 *)Blk, AIC_FW_ADDR + (UINT32)Off);
+    WriteUnaligned32 ((UINT32 *)(Blk + 4), Chunk);
+    CopyMem (Blk + 8, Fw + Off, Chunk);
+    Status = AicCall (AIC_DBG_BLOCK_WRITE, AIC_TASK_DBG, Blk, sizeof (Blk), AIC_DBG_BLOCK_WRITE + 1, Reply, sizeof (Reply), &Len, 1000);
+    if (EFI_ERROR (Status)) {
+      FreePool (Fw);
+      return Status;
+    }
+  }
+
+  Value  = 0;
+  Status = AicMemRead (AIC_FW_ADDR + 0x1C, &Value);
+  Ver    = ReadUnaligned32 ((UINT32 *)(Fw + 0x1C));
+  FreePool (Fw);
+  if (EFI_ERROR (Status) || (Value != Ver)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: firmware read-back %08x, file %08x\n", Value, Ver));
+    return EFI_DEVICE_ERROR;
+  }
+
+  //
+  // Runtime config patch at the pointers the image carries.
+  //
+  Status  = AicMemRead (AIC_FW_ADDR + 0x198, &Config);
+  Status |= AicMemRead (AIC_FW_ADDR + 0x1A0, &Struct);
+  Buffer  = 0x0016F800;
+  if (!EFI_ERROR (Status) && (Ver > 0x06090100)) {
+    Status = AicMemRead (AIC_FW_ADDR + 0x1A4, &Buffer);
+  }
+
+  if (EFI_ERROR (Status) || (Config == 0) || (Struct == 0) || (Buffer == 0) || (((Config | Struct | Buffer) & 3) != 0)) {
+    return EFI_DEVICE_ERROR;
+  }
+
+  W[0][0] = Struct;      W[0][1] = 0x48435450;      // "PTCH"
+  W[1][0] = Struct + 8;  W[1][1] = 0x50544348;      // "HCTP"
+  W[2][0] = Struct + 4;  W[2][1] = Buffer;
+  W[3][0] = Struct + 12; W[3][1] = 3;
+  for (I = 0; I < 3; I++) {
+    W[4 + 2 * I][0] = Buffer + (UINT32)I * 8;
+    W[4 + 2 * I][1] = Config + Pairs[I][0];
+    W[5 + 2 * I][0] = Buffer + (UINT32)I * 8 + 4;
+    W[5 + 2 * I][1] = Pairs[I][1];
+  }
+
+  for (I = 0; I < 4; I++) {
+    W[10 + I][0] = Struct + 48 + (UINT32)I * 4;
+    W[10 + I][1] = 0;
+  }
+
+  for (I = 0; I < 14; I++) {
+    Status = AicMemWrite (W[I][0], W[I][1]);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+
+  Start[0] = AIC_FW_ADDR;
+  Start[1] = 1;                 // HOST_START_APP_AUTO
+  Status   = AicCall (AIC_DBG_START_APP, AIC_TASK_DBG, Start, 8, AIC_DBG_START_APP + 1, Reply, sizeof (Reply), &Len, 3000);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  AicCmd52 (0, 0xF2, TRUE, 0x7F, NULL);
+  AicCmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
+  AicCmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
+  MicroSecondDelay (5000);
+  AicCmd52 (0, 0x04, TRUE, AIC_INTS_ENABLED, NULL);
+  AicCmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
+
+  //
+  // FullMAC configuration.
+  //
+  {
+    STATIC CONST UINT8   StackStart[4] = { 1, 0, 0x20, 0 };
+    UINT8                Zero[4]       = { 0, 0, 0, 0 };
+    STATIC UINT8         TxPwr[95];
+    UINT32               Calib[6];
+    UINT32               GetMac;
+    STATIC UINT8         MeCfg[112];
+    STATIC UINT8         Chans[254];
+    STATIC UINT8         MmStart[72];
+    UINT8                AddIf[10];
+    UINTN                N;
+    STATIC CONST UINT8   Lvl[] = {
+      20, 20, 20, 20, 20, 20, 20, 20, 18, 18, 16, 16,
+      20, 20, 20, 20, 18, 18, 16, 16, 16, 16,
+      20, 20, 20, 20, 18, 18, 16, 16, 16, 16, 15, 15,
+      0x80, 0x80, 0x80, 0x80, 20, 20, 20, 20, 18, 18, 16, 16,
+      20, 20, 20, 20, 18, 18, 16, 16, 16, 15,
+      20, 20, 20, 20, 18, 18, 16, 16, 16, 15, 14, 14
+    };
+    STATIC CONST UINT16  F24[] = { 2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462 };
+    STATIC CONST UINT16  F5[]  = { 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825 };
+
+    Status = AicCall (AIC_MM_STACK_START, AIC_TASK_MM, StackStart, 4, AIC_MM_STACK_START + 1, Out, sizeof (Out), &Len, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (Out, sizeof (Out));
+    if (!EFI_ERROR (AicCall (AIC_MM_FW_VERSION, AIC_TASK_MM, Zero, 1, AIC_MM_FW_VERSION + 1, Out, sizeof (Out), &Len, 3000))) {
+      Out[63] = 0;
+      DEBUG ((DEBUG_ERROR, "Aic8800: firmware \"%a\"\n", (CHAR8 *)(Out + 1)));
+    }
+
+    ZeroMem (TxPwr, sizeof (TxPwr));
+    TxPwr[0] = 1;
+    CopyMem (TxPwr + 1, Lvl, sizeof (Lvl));
+    Status = AicCall (AIC_MM_TXPWR_LVL, AIC_TASK_MM, TxPwr, sizeof (TxPwr), AIC_MM_TXPWR_LVL + 1, NULL, 0, NULL, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (Calib, sizeof (Calib));
+    Calib[0] = 0x00000F8F;
+    Calib[1] = 0x00000F0F;
+    Calib[2] = 0x0C34C008;
+    Calib[4] = 0x00264203;
+    Status   = AicCall (AIC_MM_SET_RF_CALIB, AIC_TASK_MM, Calib, sizeof (Calib), AIC_MM_SET_RF_CALIB + 1, Out, sizeof (Out), &Len, 5000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    GetMac = 1;
+    ZeroMem (Out, sizeof (Out));
+    Status = AicCall (AIC_MM_GET_MAC, AIC_TASK_MM, &GetMac, 4, AIC_MM_GET_MAC + 1, Out, sizeof (Out), &Len, 3000);
+    if (EFI_ERROR (Status) || ((Out[0] | Out[1] | Out[2] | Out[3]) == 0)) {
+      return EFI_DEVICE_ERROR;
+    }
+
+    CopyMem (gAicMac, Out, 6);
+    Status = AicCall (AIC_MM_RESET, AIC_TASK_MM, NULL, 0, AIC_MM_RESET + 1, NULL, 0, NULL, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (MeCfg, sizeof (MeCfg));
+    WriteUnaligned16 ((UINT16 *)MeCfg, 1);            // HT: LDPC
+    MeCfg[2]  = 3 | (7 << 2);                         // A-MPDU length/spacing
+    MeCfg[3]  = 0xFF;                                 // MCS 0-7
+    WriteUnaligned16 ((UINT16 *)(MeCfg + 13), 65);    // highest rx rate
+    MeCfg[15] = 1;
+    WriteUnaligned16 ((UINT16 *)(MeCfg + 100), 1000); // tx lifetime ms
+    MeCfg[102] = 2;                                   // max bandwidth 80 MHz (vendor forces this for the D80)
+    MeCfg[103] = 1;                                   // HT supported
+    MeCfg[107] = 1;                                   // power save on (vendor and crate default)
+    Status = AicCall (AIC_ME_CONFIG, AIC_TASK_ME, MeCfg, sizeof (MeCfg), AIC_ME_CONFIG + 1, NULL, 0, NULL, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (Chans, sizeof (Chans));
+    for (N = 0; N < ARRAY_SIZE (F24); N++) {
+      WriteUnaligned16 ((UINT16 *)(Chans + N * 6), F24[N]);
+      Chans[N * 6 + 4] = 20;
+    }
+
+    for (N = 0; N < ARRAY_SIZE (F5); N++) {
+      WriteUnaligned16 ((UINT16 *)(Chans + 84 + N * 6), F5[N]);
+      Chans[84 + N * 6 + 2] = 1;
+      Chans[84 + N * 6 + 4] = 20;
+    }
+
+    Chans[252] = (UINT8)ARRAY_SIZE (F24);
+    Chans[253] = (UINT8)ARRAY_SIZE (F5);
+    Status     = AicCall (AIC_ME_CHAN_CONFIG, AIC_TASK_ME, Chans, sizeof (Chans), AIC_ME_CHAN_CONFIG + 1, NULL, 0, NULL, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (MmStart, sizeof (MmStart));
+    WriteUnaligned32 ((UINT32 *)(MmStart + 64), 300); // uapsd timeout
+    WriteUnaligned16 ((UINT16 *)(MmStart + 68), 20);  // low-power clock accuracy
+    Status = AicCall (AIC_MM_START, AIC_TASK_MM, MmStart, sizeof (MmStart), AIC_MM_START + 1, NULL, 0, NULL, 3000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    ZeroMem (AddIf, sizeof (AddIf));
+    CopyMem (AddIf + 2, gAicMac, 6);                  // type 0: station
+    ZeroMem (Out, sizeof (Out));
+    Status = AicCall (AIC_MM_ADD_IF, AIC_TASK_MM, AddIf, sizeof (AddIf), AIC_MM_ADD_IF + 1, Out, sizeof (Out), &Len, 3000);
+    if (EFI_ERROR (Status) || (Out[0] != 0)) {
+      return EFI_DEVICE_ERROR;
+    }
+
+    gAicVif = Out[1];
+  }
+
+  DEBUG ((DEBUG_ERROR, "Aic8800: up, MAC %02x:%02x:%02x:%02x:%02x:%02x\n",
+          gAicMac[0], gAicMac[1], gAicMac[2], gAicMac[3], gAicMac[4], gAicMac[5]));
+  return EFI_SUCCESS;
+}
+
+/**
+  Scan 2.4 GHz channels 1-11 and the non-DFS 5 GHz channels; results land in gAicBss.
+**/
+EFI_STATUS
+AicScan (
+  VOID
+  )
+{
+  STATIC UINT8         Scan[376];
+  STATIC CONST UINT16  F24[] = { 2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462 };
+  STATIC CONST UINT16  F5[]  = { 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825 };
+  UINTN                N;
+  UINTN                C;
+  EFI_STATUS           Status;
+
+  ZeroMem (Scan, sizeof (Scan));
+  for (N = 0, C = 0; N < ARRAY_SIZE (F24); N++, C++) {
+    WriteUnaligned16 ((UINT16 *)(Scan + C * 6), F24[N]);
+    Scan[C * 6 + 4] = 20;
+  }
+
+  for (N = 0; N < ARRAY_SIZE (F5); N++, C++) {
+    WriteUnaligned16 ((UINT16 *)(Scan + C * 6), F5[N]);
+    Scan[C * 6 + 2] = 1;
+    Scan[C * 6 + 4] = 20;
+  }
+
+  SetMem (Scan + 352, 6, 0xFF);                     // any BSSID
+  Scan[366]    = gAicVif;
+  Scan[367]    = (UINT8)C;
+  Scan[368]    = 1;                                 // one SSID entry, empty = wildcard
+  gAicBssCount = 0;
+  Status       = AicCall (AIC_SCANU_START, AIC_TASK_SCANU, Scan, sizeof (Scan), AIC_SCANU_STARTED, NULL, 0, NULL, 3000);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  return AicRecvFor (AIC_SCANU_DONE, 15000, NULL, 0, NULL) ? EFI_SUCCESS : EFI_TIMEOUT;
+}
+
+/**
+  Join one access point: SM_CONNECT, wait for the association, run the WPA2 handshake (when Pmk is given), install
+  the keys, open the control port. On success gAicLinkUp is TRUE.
+**/
+EFI_STATUS
+AicJoin (
+  IN CONST AIC_BSS  *Bss,
+  IN CONST UINT8    *Pmk  OPTIONAL
+  )
+{
+  STATIC UINT8  Conn[320];
+  STATIC CONST UINT8  RsnIe[22] = {     // RSN v1, group CCMP, pairwise CCMP, AKM PSK, no capabilities
+    0x30, 20, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC, 2, 0, 0
+  };
+  UINT8       Out[64];
+  UINT8       Key[44];
+  UINT8       Port[2];
+  UINT8       Tk[16];
+  UINT8       Gtk[32];
+  UINT8       GtkLen;
+  UINT8       GtkIdx;
+  UINT16      Len;
+  UINTN       Ms;
+  EFI_STATUS  Status;
+
+  gAicLinkUp               = FALSE;
+  gAicSnpMode.MediaPresent = FALSE;
+  ZeroMem (Conn, sizeof (Conn));
+  Conn[0] = (UINT8)AsciiStrLen (Bss->Net.Ssid);
+  CopyMem (Conn + 1, Bss->Net.Ssid, Conn[0]);
+  CopyMem (Conn + 34, Bss->Net.Bssid, 6);           // this access point
+  WriteUnaligned16 ((UINT16 *)(Conn + 40), 0xFFFF); // channel: the firmware takes it from its scan
+  if (Pmk != NULL) {
+    WriteUnaligned32 ((UINT32 *)(Conn + 48), 0x0B); // control port to host | unencrypted control port | WPA/WPA2
+    WriteUnaligned16 ((UINT16 *)(Conn + 54), sizeof (RsnIe));
+    CopyMem (Conn + 64, RsnIe, sizeof (RsnIe));
+  }
+
+  Conn[52] = 0x88;                                  // EAPOL ethertype, network order
+  Conn[53] = 0x8E;
+  Conn[59] = 0;                                     // open system authentication
+  Conn[61] = gAicVif;
+  gAicConnIndSeen = FALSE;
+  gAicDiscSeen    = FALSE;
+  gAicDiscReason  = 0;
+  gAicStaIdx      = 0xFF;
+  if (Pmk != NULL) {
+    AicWpaStart (Pmk);
+  }
+
+  ZeroMem (Out, sizeof (Out));
+  Status = AicCall (AIC_SM_CONNECT, AIC_TASK_SM, Conn, sizeof (Conn), AIC_SM_CONNECT + 1, Out, sizeof (Out), &Len, 5000);
+  if (EFI_ERROR (Status) || (Out[0] != 0)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: SM_CONNECT %r, status %u\n", Status, Out[0]));
+    return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
+  }
+
+  for (Ms = 0; (Ms < 10000) && !gAicConnIndSeen && !gAicDiscSeen; Ms += 50) {
+    AicRecvFor (AIC_WAIT_ANY, 50, NULL, 0, NULL);
+  }
+
+  if (!gAicConnIndSeen || (ReadUnaligned16 ((UINT16 *)gAicConnInd) != 0)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: association failed (seen %u, 802.11 status %u, disconnect reason %u)\n",
+            gAicConnIndSeen, gAicConnIndSeen ? ReadUnaligned16 ((UINT16 *)gAicConnInd) : 0, gAicDiscReason));
+    return EFI_TIMEOUT;
+  }
+
+  if (Pmk != NULL) {
+    for (Ms = 0; (Ms < 10000) && (AicWpaState () != 2) && (AicWpaState () != 9) && !gAicDiscSeen; Ms += 20) {
+      AicRecvFor (AIC_WAIT_ANY, 20, NULL, 0, NULL);
+    }
+
+    if (AicWpaState () != 2) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: handshake failed (state %u, disconnect reason %u)\n", AicWpaState (), gAicDiscReason));
+      //
+      // An access point that rejects message 2 (wrong key) resends message 1 and then deauthenticates with
+      // reason 15 (4-way handshake timeout) or 2; message 3 never arrives.
+      //
+      Status = ((AicWpaState () == 1) || (AicWpaState () == 9) || (gAicDiscReason == 15) || (gAicDiscReason == 2)) ?
+               EFI_ACCESS_DENIED : EFI_TIMEOUT;
+      AicLeave ();
+      return Status;
+    }
+
+    for (Ms = 0; (Ms < 200) && (gAicTxCfmCount < 2); Ms += 10) {    // let message 4 leave before the keys go in
+      AicRecvFor (AIC_WAIT_ANY, 10, NULL, 0, NULL);
+    }
+
+    AicWpaKeys (Tk, Gtk, &GtkLen, &GtkIdx);
+    ZeroMem (Key, sizeof (Key));
+    Key[1]  = gAicStaIdx;
+    Key[4]  = 16;
+    CopyMem (Key + 8, Tk, 16);
+    Key[40] = 2;                                    // CCMP
+    Key[41] = gAicVif;
+    Key[43] = 1;                                    // pairwise
+    ZeroMem (Out, sizeof (Out));
+    Status = AicCall (AIC_MM_KEY_ADD, AIC_TASK_MM, Key, sizeof (Key), AIC_MM_KEY_ADD + 1, Out, sizeof (Out), &Len, 3000);
+    if (!EFI_ERROR (Status) && (Out[0] == 0)) {
+      ZeroMem (Key, sizeof (Key));
+      Key[0]  = GtkIdx;
+      Key[1]  = 0xFF;
+      Key[4]  = GtkLen;
+      CopyMem (Key + 8, Gtk, GtkLen);
+      Key[40] = 2;
+      Key[41] = gAicVif;
+      ZeroMem (Out, sizeof (Out));
+      Status = AicCall (AIC_MM_KEY_ADD, AIC_TASK_MM, Key, sizeof (Key), AIC_MM_KEY_ADD + 1, Out, sizeof (Out), &Len, 3000);
+    }
+
+    ZeroMem (Key, sizeof (Key));
+    ZeroMem (Tk, sizeof (Tk));
+    ZeroMem (Gtk, sizeof (Gtk));
+    if (EFI_ERROR (Status) || (Out[0] != 0)) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: key install %r, status %u\n", Status, Out[0]));
+      AicLeave ();
+      return EFI_DEVICE_ERROR;
+    }
+  }
+
+  Port[0] = gAicStaIdx;
+  Port[1] = 1;
+  Status  = AicCall (AIC_ME_SET_CTRL_PORT, AIC_TASK_ME, Port, 2, AIC_ME_SET_CTRL_PORT + 1, NULL, 0, NULL, 3000);
+  if (EFI_ERROR (Status)) {
+    AicLeave ();
+    return Status;
+  }
+
+  mRxHead                  = 0;
+  mRxCount                 = 0;
+  gAicLinkUp               = TRUE;
+  gAicSnpMode.MediaPresent = TRUE;
+  DEBUG ((DEBUG_ERROR, "Aic8800: joined \"%a\" via %02x:%02x:%02x:%02x:%02x:%02x\n", Bss->Net.Ssid,
+          gAicApMac[0], gAicApMac[1], gAicApMac[2], gAicApMac[3], gAicApMac[4], gAicApMac[5]));
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS
+AicLeave (
+  VOID
+  )
+{
+  UINT8  Req[4];
+
+  gAicLinkUp               = FALSE;
+  gAicSnpMode.MediaPresent = FALSE;
+  AicWpaClear ();
+  if (!gAicConnIndSeen || gAicDiscSeen) {
+    return EFI_SUCCESS;
+  }
+
+  Req[0] = 3;                                       // reason: leaving
+  Req[1] = 0;
+  Req[2] = gAicVif;
+  Req[3] = 0;
+  gAicConnIndSeen = FALSE;
+  return AicCall (AIC_SM_DISCONNECT, AIC_TASK_SM, Req, 4, AIC_SM_DISCONNECT + 1, NULL, 0, NULL, 3000);
+}
+
+/**
+  The periodic poll (timer, SNP Receive/GetStatus): drain what the chip has, then do the work the dispatcher
+  deferred (a group key from a rekey goes in with MM_KEY_ADD here, outside the dispatch).
+**/
+VOID
+AicPoll (
+  VOID
+  )
+{
+  UINT8   Key[44];
+  UINT8   Gtk[32];
+  UINT8   GtkLen;
+  UINT8   GtkIdx;
+  UINT8   Out[8];
+  UINT16  Len;
+
+  if (!gAicChipUp) {
+    return;
+  }
+
+  if (AicRxPeekLen () == 0) {
+    AicRecvFor (AIC_WAIT_ANY, 0, NULL, 0, NULL);
+  }
+
+  if (gAicLinkUp && AicWpaTakeRekey (Gtk, &GtkLen, &GtkIdx)) {
+    ZeroMem (Key, sizeof (Key));
+    Key[0]  = GtkIdx;
+    Key[1]  = 0xFF;
+    Key[4]  = GtkLen;
+    CopyMem (Key + 8, Gtk, GtkLen);
+    Key[40] = 2;
+    Key[41] = gAicVif;
+    ZeroMem (Out, sizeof (Out));
+    AicCall (AIC_MM_KEY_ADD, AIC_TASK_MM, Key, sizeof (Key), AIC_MM_KEY_ADD + 1, Out, sizeof (Out), &Len, 3000);
+    DEBUG ((DEBUG_ERROR, "Aic8800: group key rekeyed (index %u, status %u)\n", GtkIdx, Out[0]));
+    ZeroMem (Key, sizeof (Key));
+    ZeroMem (Gtk, sizeof (Gtk));
+  }
+}

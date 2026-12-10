@@ -1,0 +1,58 @@
+## @file
+#  Wi-Fi for A733 boards with an AIC8800D80 on SMHC1 (SDIO): A733_WIFI_PROTOCOL for the firmware's screens and,
+#  once the chip is up, EFI_SIMPLE_NETWORK_PROTOCOL for the network stack. Host-side WPA2-PSK.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = SunxiAic8800Dxe
+  FILE_GUID                      = 5e2a9c41-7b3d-4f08-9a61-a7330d0c0004
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SunxiAic8800DxeEntry
+
+[Sources]
+  Aic8800Dxe.h
+  AicChip.c
+  AicDxe.c
+  AicSdio.c
+  AicSnp.c
+  AicWpa.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  A733BoardLib
+  A733GpioLib
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  PrintLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gA733WifiProtocolGuid               ## PRODUCES
+  gEfiSimpleNetworkProtocolGuid       ## PRODUCES
+  gEfiDevicePathProtocolGuid          ## PRODUCES
+  gEfiSimpleFileSystemProtocolGuid    ## CONSUMES
+  gEfiRngProtocolGuid                 ## SOMETIMES_CONSUMES
+
+[Guids]
+  gEfiFileInfoGuid
+  gEfiEventExitBootServicesGuid
+
+[Depex]
+  TRUE

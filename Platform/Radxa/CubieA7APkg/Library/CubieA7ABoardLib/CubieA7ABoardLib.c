@@ -29,7 +29,9 @@ STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   FALSE,             // HasSpiNor: 25Q64JW fitted (mtd0 8 MB, photo); kept FALSE until the SD soak
   TRUE,              // HasEthernet: gmac0 RGMII
   0x00011146,        // GmacGlue: live under Linux (rx-delay 10, internal transmit clock)
-  A733_PIN_DEF ('H', 16, 0)  // GmacPhyReset: PH16, active low (10 ms low, 150 ms settle)
+  A733_PIN_DEF ('H', 16, 0), // GmacPhyReset: PH16, active low (10 ms low, 150 ms settle)
+  FALSE,             // HasWifiAic8800: not brought up in the firmware on this board yet
+  A733_PIN_NONE      // WifiReset
 };
 
 CONST A733_BOARD_DESC *

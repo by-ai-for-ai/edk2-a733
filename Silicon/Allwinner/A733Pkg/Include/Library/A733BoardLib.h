@@ -43,6 +43,10 @@ typedef struct {
                                 ///< Bits 1:0 = transmit clock (1 = from the PHY, aw,rgmii-clk-ext; 2 = internal),
                                 ///< bit 2 = RGMII. 0 = not measured yet: the driver then does not register.
   A733_PIN     GmacPhyReset;    ///< PHY reset line, Level = asserted level. NONE = the board has no PHY reset pin.
+
+  // Wi-Fi (SunxiAic8800Dxe). Only read when HasWifiAic8800 is TRUE.
+  BOOLEAN      HasWifiAic8800;  ///< an AIC8800D80 on SMHC1 (SDIO on PG0-PG5, function 2)
+  A733_PIN     WifiReset;       ///< the chip's reset/enable line, Level = asserted (reset) level
 } A733_BOARD_DESC;
 
 /**
