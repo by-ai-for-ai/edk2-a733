@@ -28,8 +28,9 @@ STATIC CONST A733_BOARD_DESC  mOrangePiZero4 = {
   TRUE,              // HasEthernet: gmac0 RGMII, Motorcomm YT8531 (PHY id 0x4f51e91b) at MDIO address 1
   0x00011145,        // GmacGlue: live under vendor Linux = RGMII, transmit clock from the PHY (aw,rgmii-clk-ext)
   A733_PIN_NONE,     // GmacPhyReset: none - DT reset-gpios is empty, PH16 is unclaimed (live pinmux)
-  FALSE,             // HasWifiAic8800: not brought up in the firmware on this board yet
-  A733_PIN_NONE      // WifiReset
+  TRUE,              // HasWifiAic8800: same AIC8800D80 module and wiring as the Zero 3W (SDIO on SMHC1 PG0-PG5,
+                     //                 vendor DT wlan_busnum 1, rails bldo5 + cldo1 at 1.8 V)
+  A733_PIN_DEF ('M', 1, 0)  // WifiReset: PM1 (vendor DT wlan_regon, WL_REG_ON), active low
 };
 
 CONST A733_BOARD_DESC *
