@@ -27,6 +27,8 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
 #include <Guid/FileInfo.h>
+#include <Library/BaseCryptLib.h>
+#include <Protocol/Rng.h>
 
 #define SMHC1_BASE          0x04021000UL
 #define A733_CCU            0x02002000UL
@@ -424,7 +426,7 @@ AicCommandFrame (
 }
 
 STATIC EFI_HANDLE  mImage;
-STATIC UINT32      mRx[2048];     // 8 KB: up to 16 blocks
+STATIC UINT32      mRx[112 * AIC_BLOCK / 4];   // the largest function-1 read: 112 blocks
 STATIC BOOLEAN mVerbose = TRUE;
 
 //
@@ -435,6 +437,11 @@ STATIC BOOLEAN mVerbose = TRUE;
 #define AIC_SCANU_RESULT_IND  0x1004
 STATIC UINT8   mSeen[64][6];
 STATIC UINTN   mSeenCount;
+STATIC CHAR8   mTargetSsid[33];
+STATIC INT8    mTargetRssi = -128;
+STATIC UINT16  mTargetFreq;
+STATIC UINT8   mTargetRsn[64];
+STATIC UINT8   mTargetRsnLen;
 
 STATIC VOID
 AicScanResult (
@@ -493,6 +500,12 @@ AicScanResult (
       Ssid[Len] = 0;
     } else if (Id == 48) {
       Sec = "WPA2/3";
+      if ((mTargetSsid[0] != 0) && (AsciiStrCmp (Ssid, mTargetSsid) == 0) && (Rssi > mTargetRssi) && (Len + 2 <= sizeof (mTargetRsn))) {
+        mTargetRssi   = Rssi;
+        mTargetFreq   = Freq;
+        mTargetRsnLen = (UINT8)(Len + 2);
+        CopyMem (mTargetRsn, Ie, Len + 2);
+      }
     } else if ((Id == 221) && (Len >= 4) && (Ie[2] == 0x00) && (Ie[3] == 0x50) && (Ie[4] == 0xF2) && (Ie[5] == 1) &&
                (AsciiStrCmp (Sec, "WPA2/3") != 0)) {
       Sec = "WPA";
@@ -504,6 +517,139 @@ AicScanResult (
 
   Print (L"    %4d dBm  %4u MHz  %02x:%02x:%02x:%02x:%02x:%02x  %-6a  \"%a\"\n", Rssi, Freq,
          F[16], F[17], F[18], F[19], F[20], F[21], Sec, (Ssid[0] != 0) ? Ssid : "(hidden)");
+}
+
+//
+// Events the dispatcher latches whatever message is being awaited (they can share a read with a confirm).
+//
+#define AIC_TYPE_DATA          0x00
+#define AIC_TYPE_DATA_TX       0x01
+#define AIC_TYPE_DATA_CFM      0x12
+#define AIC_SM_CONNECT_IND     0x1802
+#define AIC_SM_DISCONNECT_IND  0x1805
+#define AIC_WAIT_ANY           0xFFFF     // poll: no message awaited, no timeout message
+
+STATIC BOOLEAN  mConnIndSeen;
+STATIC UINT8    mApMac[6];
+STATIC UINT8    mStaIdx = 0xFF;
+STATIC UINT8    mConnInd[852];
+STATIC UINT16   mConnIndLen;
+STATIC BOOLEAN  mDiscSeen;
+STATIC UINT16   mDiscReason;
+STATIC UINTN    mTxCfmCount;
+STATIC UINT32   mTxCfmStatus;
+STATIC UINTN    mRxDataCount;
+STATIC UINTN    mRxDecrypted;
+
+STATIC VOID AicOnEthernet (IN UINT8 *Eth, IN UINTN Len);
+
+//
+// One received MPDU (decr_status from the hardware header) -> Ethernet frames, as the crate's decapsulate_data_frames
+// and the vendor rx path: 802.11 header (+QoS, +HT control, +addr4), security header by cipher, LLC/SNAP.
+//
+STATIC UINT8  mEth[2400];
+
+STATIC VOID
+AicRxData (
+  IN CONST UINT8  *F,
+  IN UINT32       Len,
+  IN UINT8        Decr
+  )
+{
+  UINT16       Fc;
+  BOOLEAN      ToDs;
+  BOOLEAN      FromDs;
+  BOOLEAN      Qos;
+  UINTN        Hdr;
+  UINTN        Crypto;
+  UINTN        P;
+  CONST UINT8  *Da;
+  CONST UINT8  *Sa;
+  CONST UINT8  *Llc;
+  UINTN        LlcLen;
+  UINTN        Sub;
+  UINTN        MsduLen;
+
+  mRxDataCount++;
+  if (Len < 24) {
+    return;
+  }
+
+  Fc = (UINT16)(F[0] | (F[1] << 8));
+  if (((Fc >> 2) & 3) != 2) {
+    return;
+  }
+
+  ToDs   = (BOOLEAN)((Fc & 0x0100) != 0);
+  FromDs = (BOOLEAN)((Fc & 0x0200) != 0);
+  Qos    = (BOOLEAN)(((Fc >> 4) & 0x0F) >= 8);
+  Hdr    = 24 + ((ToDs && FromDs) ? 6 : 0);
+  if (Qos && (Len > Hdr) && ((F[Hdr] & 0x80) != 0)) {
+    Sub = 1;                       // A-MSDU
+  } else {
+    Sub = 0;
+  }
+
+  Hdr += (Qos ? 2 : 0) + (((Fc & 0x8000) != 0) ? 4 : 0);
+  switch (Decr) {
+    case 0:  Crypto = 0;  break;
+    case 1:  Crypto = 4;  break;
+    case 2:
+    case 3:  Crypto = 8;  break;
+    case 7:  Crypto = 18; break;
+    default: return;
+  }
+
+  if (Decr != 0) {
+    mRxDecrypted++;
+  }
+
+  P = Hdr + Crypto;
+  if (Len < P + 8) {
+    return;
+  }
+
+  if (Sub != 0) {
+    for (Sub = P; Sub + 14 <= Len; ) {
+      MsduLen = (F[Sub + 12] << 8) | F[Sub + 13];
+      if ((MsduLen < 8) || (Sub + 14 + MsduLen > Len) || (MsduLen > sizeof (mEth) - 12)) {
+        return;
+      }
+
+      Llc = F + Sub + 14;
+      if ((Llc[0] == 0xAA) && (Llc[1] == 0xAA) && (Llc[2] == 0x03)) {
+        CopyMem (mEth, F + Sub, 12);
+        CopyMem (mEth + 12, Llc + 6, MsduLen - 6);
+        AicOnEthernet (mEth, 12 + MsduLen - 6);
+      }
+
+      Sub += (14 + MsduLen + 3) & ~(UINTN)3;
+    }
+
+    return;
+  }
+
+  if (!ToDs && !FromDs) {
+    Da = F + 4;  Sa = F + 10;
+  } else if (ToDs && !FromDs) {
+    Da = F + 16; Sa = F + 10;
+  } else if (!ToDs && FromDs) {
+    Da = F + 4;  Sa = F + 16;
+  } else {
+    Da = F + 16; Sa = F + 24;
+  }
+
+  Llc    = F + P;
+  LlcLen = Len - P;
+  if ((Llc[0] != 0xAA) || (Llc[1] != 0xAA) || (Llc[2] != 0x03) || (Llc[3] != 0) || (Llc[4] != 0) || (Llc[5] != 0) ||
+      (LlcLen - 6 > sizeof (mEth) - 12)) {
+    return;
+  }
+
+  CopyMem (mEth, Da, 6);
+  CopyMem (mEth + 6, Sa, 6);
+  CopyMem (mEth + 12, Llc + 6, LlcLen - 6);
+  AicOnEthernet (mEth, 12 + LlcLen - 6);
 }
 
 //
@@ -526,6 +672,7 @@ AicRecvFor (
   UINT8    V;
   UINT32   Bytes;
   UINT8    *B;
+  UINT8    *P;
   UINT32   Off;
   UINT32   PktLen;
   UINT8    Type;
@@ -558,28 +705,48 @@ AicRecvFor (
 
     if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
       Print (L"    receive: status %02x gives %u bytes, ignored\n", V, Bytes);
-      return FALSE;
+      continue;
     }
 
     if (EFI_ERROR (Cmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, Bytes))) {
       return FALSE;
     }
 
-    B = (UINT8 *)mRx;
-    for (Off = 0; Off + 4 <= Bytes; Off += 4 + ((PktLen + 3) & ~3U)) {
+    B   = (UINT8 *)mRx;
+    Off = 0;
+    while (Off + 4 <= Bytes) {
       PktLen = B[Off] | (B[Off + 1] << 8);
       if (PktLen == 0) {
         break;
       }
 
       Type = B[Off + 2] & 0x7F;
+      if (Type == AIC_TYPE_DATA) {
+        //
+        // Data: a 60-byte hardware header (decr_status in bits 2-4 of the word at +36), then the MPDU.
+        //
+        if ((PktLen < 24) || (Off + 60 + PktLen > Bytes)) {
+          Print (L"    receive: data frame of %u bytes at %u overruns the %u-byte read\n", PktLen, Off, Bytes);
+          break;
+        }
+
+        AicRxData (B + Off + 60, PktLen, (UINT8)((ReadUnaligned32 ((UINT32 *)(B + Off + 36)) >> 2) & 7));
+        Off += (60 + PktLen + 3) & ~3U;
+        continue;
+      }
+
       if ((Type == AIC_TYPE_CMD_RSP) && (Off + 4 + 12 <= Bytes)) {
         Id   = ReadUnaligned16 ((UINT16 *)(B + Off + 4));
         Plen = ReadUnaligned16 ((UINT16 *)(B + Off + 4 + 6));
+        P    = B + Off + 4 + 12;
+        if (Off + 16 + Plen > Bytes) {
+          Plen = (UINT16)(Bytes - Off - 16);
+        }
+
         if (Id == Want) {
           Found = TRUE;
           if (Param != NULL) {
-            CopyMem (Param, B + Off + 4 + 12, MIN (Plen, ParamMax));
+            CopyMem (Param, P, MIN (Plen, ParamMax));
           }
 
           if (ParamLen != NULL) {
@@ -587,16 +754,33 @@ AicRecvFor (
           }
         }
 
-        if ((Id == AIC_SCANU_RESULT_IND) && (Id != Want)) {
-          AicScanResult (B + Off + 4 + 12, Plen);
+        if (Id == AIC_SCANU_RESULT_IND) {
+          if (Id != Want) {
+            AicScanResult (P, Plen);
+          }
+        } else if (Id == AIC_SM_CONNECT_IND) {
+          mConnIndLen = MIN (Plen, (UINT16)sizeof (mConnInd));
+          CopyMem (mConnInd, P, mConnIndLen);
+          CopyMem (mApMac, mConnInd + 2, 6);      // needed at once: M1 can follow in this same read
+          mStaIdx      = mConnInd[10];
+          mConnIndSeen = TRUE;
+        } else if (Id == AIC_SM_DISCONNECT_IND) {
+          mDiscReason = ReadUnaligned16 ((UINT16 *)P);
+          mDiscSeen   = TRUE;
+          Print (L"    SM_DISCONNECT_IND: reason %u\n", mDiscReason);
+        } else if ((Id == 0x004F) || (Id == 0x140B) || (Id == 0x002C) || (Id == 0x002D)) {
+          // channel survey, tx credits update, TBTT: routine
         } else if (mVerbose || (Id != Want)) {
           Print (L"    message %04x%a, %u parameter bytes:", Id, (Id == Want) ? "" : " (not the one awaited)", Plen);
           for (I = 0; (I < Plen) && (I < 24); I++) {
-            Print (L" %02x", B[Off + 4 + 12 + I]);
+            Print (L" %02x", P[I]);
           }
 
           Print (L"\n");
         }
+      } else if (Type == AIC_TYPE_DATA_CFM) {
+        mTxCfmCount++;
+        mTxCfmStatus = ReadUnaligned32 ((UINT32 *)(B + Off + 4));
       } else if (Type == AIC_TYPE_PRINT) {
         Print (L"    firmware: ");
         for (I = 0; (I < PktLen) && (I < 160) && (Off + 4 + I < Bytes); I++) {
@@ -609,6 +793,8 @@ AicRecvFor (
       } else {
         Print (L"    frame: type %02x len %u\n", Type, PktLen);
       }
+
+      Off += 4 + ((PktLen + 3) & ~3U);
     }
 
     if (Found) {
@@ -616,7 +802,10 @@ AicRecvFor (
     }
   }
 
-  Print (L"    receive: message %04x did not arrive within %u ms\n", Want, TimeoutMs);
+  if (Want != AIC_WAIT_ANY) {
+    Print (L"    receive: message %04x did not arrive within %u ms\n", Want, TimeoutMs);
+  }
+
   return FALSE;
 }
 
@@ -762,6 +951,532 @@ LoadEspFile (
 
   File->Close (File);
   return Status;
+}
+
+//
+// ---- Data transmit: SDIO header type 0x01 (length = 28 + payload, unaligned on the D80), the 28-byte hostdesc
+//      {packet_len, flags_ext, hostid, DA, SA, ethertype, ac, tid, vif, staid, flags}, then the payload (the Ethernet
+//      frame without its 14-byte header). As the crate's ethernet_tx_frame.
+//
+STATIC UINT8   mTx[2048];
+STATIC UINT32  mTxSeq;
+STATIC UINT8   mVif;
+
+STATIC EFI_STATUS
+AicSendEthernet (
+  IN CONST UINT8  *Eth,
+  IN UINTN        Len
+  )
+{
+  UINTN   Payload;
+  UINTN   Adv;
+  UINTN   Aligned;
+  UINTN   Final;
+  UINT8   *D;
+  UINTN   Try;
+
+  if ((Len < 14) || (Len - 14 > 1600)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Payload = Len - 14;
+  Adv     = 28 + Payload;
+  Aligned = (4 + Adv + 3) & ~(UINTN)3;
+  Final   = ((Aligned % AIC_BLOCK) == 0) ? Aligned : ((Aligned + 4 + AIC_BLOCK - 1) & ~(UINTN)(AIC_BLOCK - 1));
+  ZeroMem (mTx, Final);
+  mTx[0] = (UINT8)Adv;
+  mTx[1] = (UINT8)((Adv >> 8) & 0x0F);
+  mTx[2] = AIC_TYPE_DATA_TX;
+  mTx[3] = AicCrc8 (mTx, 3);
+  D      = mTx + 4;
+  WriteUnaligned16 ((UINT16 *)D, (UINT16)Payload);
+  WriteUnaligned32 ((UINT32 *)(D + 4), BIT31 | ++mTxSeq);    // ask for a TX confirm, as the vendor does for EAPOL
+  CopyMem (D + 8, Eth, 6);
+  CopyMem (D + 14, Eth + 6, 6);
+  D[20] = Eth[12];
+  D[21] = Eth[13];
+  D[24] = mVif;
+  D[25] = mStaIdx;
+  CopyMem (mTx + 32, Eth + 14, Payload);
+  for (Try = 0; (Rd52 (1, AIC_F1_FLOW) == 0) && (Try < 1000); Try++) {
+    MicroSecondDelay (1000);
+  }
+
+  return Cmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mTx, (UINT32)Final);
+}
+
+//
+// ---- Crypto for WPA2-PSK (AKM 00-0F-AC:2, key descriptor version 2): HMAC-SHA1 built on BaseCryptLib's SHA-1,
+//      the 802.11 PRF for the PTK, and RFC 3394 AES key unwrap built on one-block AES-CBC with a zero IV.
+//
+STATIC VOID   *mSha1Ctx;
+STATIC VOID   *mAesCtx;
+
+STATIC VOID
+HmacSha1 (
+  IN  CONST UINT8  *Key,
+  IN  UINTN        KeyLen,
+  IN  CONST UINT8  *Data,
+  IN  UINTN        DataLen,
+  OUT UINT8        *Out
+  )
+{
+  UINT8  K[64];
+  UINT8  Inner[20];
+  UINTN  I;
+
+  ZeroMem (K, sizeof (K));
+  if (KeyLen > 64) {
+    Sha1HashAll (Key, KeyLen, K);
+  } else {
+    CopyMem (K, Key, KeyLen);
+  }
+
+  for (I = 0; I < 64; I++) {
+    K[I] ^= 0x36;
+  }
+
+  Sha1Init (mSha1Ctx);
+  Sha1Update (mSha1Ctx, K, 64);
+  Sha1Update (mSha1Ctx, Data, DataLen);
+  Sha1Final (mSha1Ctx, Inner);
+  for (I = 0; I < 64; I++) {
+    K[I] ^= 0x36 ^ 0x5C;
+  }
+
+  Sha1Init (mSha1Ctx);
+  Sha1Update (mSha1Ctx, K, 64);
+  Sha1Update (mSha1Ctx, Inner, 20);
+  Sha1Final (mSha1Ctx, Out);
+  ZeroMem (K, sizeof (K));
+  ZeroMem (Inner, sizeof (Inner));
+}
+
+STATIC VOID
+WpaDerivePtk (
+  IN  CONST UINT8  *Pmk,
+  IN  CONST UINT8  *Aa,
+  IN  CONST UINT8  *Spa,
+  IN  CONST UINT8  *ANonce,
+  IN  CONST UINT8  *SNonce,
+  OUT UINT8        *Ptk          // 48 bytes: KCK, KEK, TK
+  )
+{
+  UINT8  In[100];
+  UINT8  D[20];
+  UINTN  C;
+  UINTN  Done;
+
+  CopyMem (In, "Pairwise key expansion", 22);
+  In[22] = 0;
+  CopyMem (In + 23, (CompareMem (Aa, Spa, 6) < 0) ? Aa : Spa, 6);
+  CopyMem (In + 29, (CompareMem (Aa, Spa, 6) < 0) ? Spa : Aa, 6);
+  CopyMem (In + 35, (CompareMem (ANonce, SNonce, 32) < 0) ? ANonce : SNonce, 32);
+  CopyMem (In + 67, (CompareMem (ANonce, SNonce, 32) < 0) ? SNonce : ANonce, 32);
+  for (C = 0, Done = 0; Done < 48; C++) {
+    In[99] = (UINT8)C;
+    HmacSha1 (Pmk, 32, In, sizeof (In), D);
+    CopyMem (Ptk + Done, D, MIN (20, 48 - Done));
+    Done += MIN (20, 48 - Done);
+  }
+
+  ZeroMem (D, sizeof (D));
+  ZeroMem (In, sizeof (In));
+}
+
+STATIC BOOLEAN
+AesKeyUnwrap (
+  IN  CONST UINT8  *Kek,
+  IN  CONST UINT8  *In,
+  IN  UINTN        InLen,
+  OUT UINT8        *Out          // InLen - 8 bytes
+  )
+{
+  UINT8   A[8];
+  UINT8   B[16];
+  UINT8   Dec[16];
+  UINT8   Iv[16];
+  UINTN   N;
+  INTN    J;
+  UINTN   I;
+  UINT64  T;
+  UINTN   K;
+
+  if ((InLen < 24) || ((InLen % 8) != 0) || !AesInit (mAesCtx, Kek, 128)) {
+    return FALSE;
+  }
+
+  N = InLen / 8 - 1;
+  CopyMem (A, In, 8);
+  CopyMem (Out, In + 8, N * 8);
+  ZeroMem (Iv, sizeof (Iv));
+  for (J = 5; J >= 0; J--) {
+    for (I = N; I >= 1; I--) {
+      T = (UINT64)N * (UINT64)J + I;
+      for (K = 0; K < 8; K++) {
+        B[K] = A[K] ^ (UINT8)(T >> (8 * (7 - K)));
+      }
+
+      CopyMem (B + 8, Out + (I - 1) * 8, 8);
+      if (!AesCbcDecrypt (mAesCtx, B, 16, Iv, Dec)) {
+        return FALSE;
+      }
+
+      CopyMem (A, Dec, 8);
+      CopyMem (Out + (I - 1) * 8, Dec + 8, 8);
+    }
+  }
+
+  ZeroMem (B, sizeof (B));
+  ZeroMem (Dec, sizeof (Dec));
+  for (K = 0; K < 8; K++) {
+    if (A[K] != 0xA6) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+STATIC BOOLEAN
+HexEq (
+  IN CONST UINT8  *Got,
+  IN CONST CHAR8  *Hex,
+  IN UINTN        Len
+  )
+{
+  UINTN  I;
+  UINT8  V;
+  CHAR8  C;
+  UINTN  H;
+
+  for (I = 0; I < Len; I++) {
+    V = 0;
+    for (H = 0; H < 2; H++) {
+      C = Hex[2 * I + H];
+      V = (UINT8)((V << 4) | ((C <= '9') ? (C - '0') : ((C | 0x20) - 'a' + 10)));
+    }
+
+    if (Got[I] != V) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+//
+// Known-answer tests, run on the board before any network traffic: HMAC-SHA1 (RFC 2202 case 1), PBKDF2-SHA1 for
+// the WPA passphrase (802.11 "password"/"IEEE" vector), the PTK PRF (aic8800 crate vector), RFC 3394 unwrap (4.1).
+//
+STATIC BOOLEAN
+WpaSelfTest (
+  VOID
+  )
+{
+  UINT8                Key[20];
+  UINT8                Out[48];
+  UINT8                Aa[6]  = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
+  UINT8                Spa[6] = { 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB };
+  UINT8                An[32];
+  UINT8                Sn[32];
+  UINTN                I;
+  BOOLEAN              Ok[4];
+  STATIC CONST UINT8   Kek[16]     = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+  STATIC CONST UINT8   Wrapped[24] = {
+    0x1F, 0xA6, 0x8B, 0x0A, 0x81, 0x12, 0xB4, 0x47, 0xAE, 0xF3, 0x4B, 0xD8,
+    0xFB, 0x5A, 0x7B, 0x82, 0x9D, 0x3E, 0x86, 0x23, 0x71, 0xD2, 0xCF, 0xE5
+  };
+
+  SetMem (Key, sizeof (Key), 0x0B);
+  HmacSha1 (Key, 20, (CONST UINT8 *)"Hi There", 8, Out);
+  Ok[0] = HexEq (Out, "b617318655057264e28bc0b6fb378c8ef146be00", 20);
+  Ok[1] = Pkcs5HashPassword (8, "password", 4, (CONST UINT8 *)"IEEE", 4096, SHA1_DIGEST_SIZE, 32, Out) &&
+          HexEq (Out, "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e", 32);
+  for (I = 0; I < 32; I++) {
+    An[I] = (UINT8)I;
+    Sn[I] = (UINT8)(I + 32);
+  }
+
+  {
+    UINT8  Pmk[32];
+
+    CopyMem (Pmk, Out, 32);
+    WpaDerivePtk (Pmk, Aa, Spa, An, Sn, Out);
+    Ok[2] = HexEq (Out, "85c98eca56145629359ac8830bb66a59c5562d473fddcb4eee9ce4de54e1cb1a12cdd4448325c84079abcd76b1b89f8f", 48);
+  }
+
+  Ok[3] = AesKeyUnwrap (Kek, Wrapped, sizeof (Wrapped), Out) && HexEq (Out, "00112233445566778899aabbccddeeff", 16);
+  Print (L"  crypto self-test: HMAC-SHA1 %a, PBKDF2 %a, PTK PRF %a, AES unwrap %a\n",
+         Ok[0] ? "ok" : "FAIL", Ok[1] ? "ok" : "FAIL", Ok[2] ? "ok" : "FAIL", Ok[3] ? "ok" : "FAIL");
+  return (BOOLEAN)(Ok[0] && Ok[1] && Ok[2] && Ok[3]);
+}
+
+//
+// ---- The WPA2 4-way handshake (host side; the firmware hands EAPOL to the host). Messages 1 and 3 arrive as data
+//      frames with EtherType 0x888E; the replies go out the same way. Keys are installed by the caller afterwards.
+//
+#define KI_VER_MASK  0x0007
+#define KI_PAIRWISE  0x0008
+#define KI_INSTALL   0x0040
+#define KI_ACK       0x0080
+#define KI_MIC       0x0100
+#define KI_SECURE    0x0200
+#define KI_ENCDATA   0x1000
+
+STATIC CONST UINT8  mRsnIe[22] = {     // RSN v1, group CCMP, pairwise CCMP, AKM PSK, no capabilities
+  0x30, 20, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC, 2, 0, 0
+};
+
+STATIC UINT8    mOwnMac[6];
+STATIC UINT8    mPmk[32];
+STATIC UINT8    mPtk[48];
+STATIC UINT8    mANonce[32];
+STATIC UINT8    mSNonce[32];
+STATIC UINT8    mReplay[8];
+STATIC UINT8    mGtk[32];
+STATIC UINT8    mGtkLen;
+STATIC UINT8    mGtkIdx;
+STATIC UINTN    mWpaState;            // 0 waiting for M1, 1 sent M2, 2 sent M4 (keys ready), 9 failed
+STATIC UINT8    mPending[512];        // an EAPOL frame that arrived before SM_CONNECT_IND was processed
+STATIC UINTN    mPendingLen;
+STATIC UINTN    mArpReplies;
+
+STATIC VOID
+WpaSendKey (
+  IN UINT16       KeyInfo,
+  IN CONST UINT8  *Nonce,
+  IN CONST UINT8  *KeyData,
+  IN UINT16       KeyDataLen
+  )
+{
+  STATIC UINT8  Eth[14 + 99 + 64];
+  UINT8         *K;
+  UINT8         Mic[20];
+  EFI_STATUS    Status;
+
+  ZeroMem (Eth, sizeof (Eth));
+  CopyMem (Eth, mApMac, 6);
+  CopyMem (Eth + 6, mOwnMac, 6);
+  Eth[12] = 0x88;
+  Eth[13] = 0x8E;
+  K       = Eth + 14;
+  K[0]    = 1;                        // EAPOL version
+  K[1]    = 3;                        // EAPOL-Key
+  K[2]    = (UINT8)((95 + KeyDataLen) >> 8);
+  K[3]    = (UINT8)(95 + KeyDataLen);
+  K[4]    = 2;                        // RSN key descriptor
+  K[5]    = (UINT8)(KeyInfo >> 8);
+  K[6]    = (UINT8)KeyInfo;
+  CopyMem (K + 9, mReplay, 8);
+  if (Nonce != NULL) {
+    CopyMem (K + 17, Nonce, 32);
+  }
+
+  K[97] = (UINT8)(KeyDataLen >> 8);
+  K[98] = (UINT8)KeyDataLen;
+  if (KeyDataLen != 0) {
+    CopyMem (K + 99, KeyData, KeyDataLen);
+  }
+
+  HmacSha1 (mPtk, 16, K, 99 + KeyDataLen, Mic);      // KCK = PTK[0..15]
+  CopyMem (K + 81, Mic, 16);
+  Status = AicSendEthernet (Eth, 14 + 99 + KeyDataLen);
+  Print (L"    sent EAPOL-Key (key info %04x, %u data bytes): %r\n", KeyInfo, KeyDataLen, Status);
+}
+
+STATIC VOID
+WpaOnEapol (
+  IN CONST UINT8  *Src,
+  IN UINT8        *Pdu,
+  IN UINTN        Len
+  )
+{
+  UINT16  BodyLen;
+  UINT16  KeyInfo;
+  UINT16  KdLen;
+  UINT8   Mic[20];
+  UINT8   Got[16];
+  STATIC UINT8  Kd[256];
+  UINTN   O;
+
+  if ((Len < 99) || (Pdu[1] != 3)) {
+    return;
+  }
+
+  BodyLen = (UINT16)((Pdu[2] << 8) | Pdu[3]);
+  if ((4 + (UINTN)BodyLen > Len) || (Pdu[4] != 2)) {
+    Print (L"    EAPOL: body %u of %u bytes, descriptor %u: ignored\n", BodyLen, Len, Pdu[4]);
+    return;
+  }
+
+  Len     = 4 + BodyLen;
+  KeyInfo = (UINT16)((Pdu[5] << 8) | Pdu[6]);
+  KdLen   = (UINT16)((Pdu[97] << 8) | Pdu[98]);
+  if (99 + (UINTN)KdLen > Len) {
+    return;
+  }
+
+  if (!mConnIndSeen) {
+    if (Len <= sizeof (mPending)) {
+      CopyMem (mPending, Pdu, Len);
+      mPendingLen = Len;
+    }
+
+    return;
+  }
+
+  if ((KeyInfo & KI_VER_MASK) != 2) {
+    Print (L"    EAPOL-Key version %u (not HMAC-SHA1/AES): unsupported\n", KeyInfo & KI_VER_MASK);
+    mWpaState = 9;
+    return;
+  }
+
+  if ((KeyInfo & (KI_PAIRWISE | KI_ACK | KI_MIC)) == (KI_PAIRWISE | KI_ACK)) {
+    //
+    // Message 1: take ANonce and the replay counter (a retransmitted M1 normally carries a higher counter), derive
+    // the PTK, answer with M2 carrying SNonce and our RSN IE.
+    //
+    Print (L"    EAPOL M1 from %02x:%02x:%02x:%02x:%02x:%02x (key info %04x)\n", Src[0], Src[1], Src[2], Src[3], Src[4], Src[5], KeyInfo);
+    if (CompareMem (Src, mApMac, 6) != 0) {
+      Print (L"    (M1 source differs from the associated AP; using the source)\n");
+      CopyMem (mApMac, Src, 6);
+    }
+
+    if ((mWpaState >= 1) && (CompareMem (Pdu + 9, mReplay, 8) < 0)) {
+      Print (L"    M1 replay counter went backwards: ignored\n");
+      return;
+    }
+
+    CopyMem (mANonce, Pdu + 17, 32);
+    CopyMem (mReplay, Pdu + 9, 8);
+    WpaDerivePtk (mPmk, mApMac, mOwnMac, mANonce, mSNonce, mPtk);
+    WpaSendKey (2 | KI_PAIRWISE | KI_MIC, mSNonce, mRsnIe, sizeof (mRsnIe));
+    mWpaState = 1;
+    return;
+  }
+
+  if ((KeyInfo & (KI_PAIRWISE | KI_ACK | KI_MIC | KI_INSTALL)) == (KI_PAIRWISE | KI_ACK | KI_MIC | KI_INSTALL)) {
+    //
+    // Message 3: check replay counter, ANonce and MIC, unwrap the key data for the GTK KDE, answer with M4.
+    //
+    Print (L"    EAPOL M3 (key info %04x, %u key data bytes)\n", KeyInfo, KdLen);
+    if ((mWpaState < 1) || (CompareMem (Pdu + 9, mReplay, 8) <= 0) || (CompareMem (Pdu + 17, mANonce, 32) != 0)) {
+      Print (L"    M3 out of order, stale replay counter or different ANonce: ignored\n");
+      return;
+    }
+
+    CopyMem (Got, Pdu + 81, 16);
+    ZeroMem (Pdu + 81, 16);
+    HmacSha1 (mPtk, 16, Pdu, Len, Mic);
+    if (CompareMem (Got, Mic, 16) != 0) {
+      Print (L"    M3 MIC does not verify (wrong passphrase/PMK?)\n");
+      mWpaState = 9;
+      return;
+    }
+
+    mGtkLen = 0;
+    if (((KeyInfo & KI_ENCDATA) != 0) && (KdLen >= 24) && (KdLen - 8 <= sizeof (Kd)) &&
+        AesKeyUnwrap (mPtk + 16, Pdu + 99, KdLen, Kd)) {
+      for (O = 0; O + 2 <= (UINTN)KdLen - 8; ) {
+        if (Kd[O] == 0) {
+          break;                      // padding
+        }
+
+        if ((Kd[O] == 0xDD) && (Kd[O + 1] >= 6) && (Kd[O + 2] == 0x00) && (Kd[O + 3] == 0x0F) && (Kd[O + 4] == 0xAC) &&
+            (Kd[O + 5] == 0x01) && (Kd[O + 1] - 6 <= 32)) {
+          mGtkIdx = Kd[O + 6] & 3;
+          mGtkLen = (UINT8)(Kd[O + 1] - 6);
+          CopyMem (mGtk, Kd + O + 8, mGtkLen);
+        }
+
+        O += 2 + Kd[O + 1];
+      }
+
+      ZeroMem (Kd, sizeof (Kd));
+    }
+
+    if (mGtkLen == 0) {
+      Print (L"    M3 key data: no GTK found\n");
+      mWpaState = 9;
+      return;
+    }
+
+    CopyMem (mReplay, Pdu + 9, 8);
+    WpaSendKey (2 | KI_PAIRWISE | KI_MIC | KI_SECURE, NULL, NULL, 0);
+    Print (L"    group key: index %u, %u bytes\n", mGtkIdx, mGtkLen);
+    mWpaState = 2;
+    return;
+  }
+
+  Print (L"    EAPOL-Key with key info %04x: not handled\n", KeyInfo);
+}
+
+STATIC VOID
+AicOnEthernet (
+  IN UINT8  *Eth,
+  IN UINTN  Len
+  )
+{
+  UINT16  Type;
+
+  if (Len < 14) {
+    return;
+  }
+
+  Type = (UINT16)((Eth[12] << 8) | Eth[13]);
+  if (Type == 0x888E) {
+    WpaOnEapol (Eth + 6, Eth + 14, Len - 14);
+  } else if ((Type == 0x0806) && (Len >= 42) && (Eth[20] == 0) && (Eth[21] == 2) && (CompareMem (Eth, mOwnMac, 6) == 0)) {
+    mArpReplies++;
+    Print (L"    ARP reply: %u.%u.%u.%u is at %02x:%02x:%02x:%02x:%02x:%02x\n", Eth[28], Eth[29], Eth[30], Eth[31],
+           Eth[22], Eth[23], Eth[24], Eth[25], Eth[26], Eth[27]);
+  }
+}
+
+//
+// Print the RSN IE of the target and say whether this handshake can work with it: group and a pairwise cipher CCMP,
+// AKM 00-0F-AC:2 offered, management frame protection not required.
+//
+STATIC BOOLEAN
+RsnUsable (
+  IN CONST UINT8  *Ie,
+  IN UINTN        Len
+  )
+{
+  UINTN    O;
+  UINTN    N;
+  UINTN    I;
+  BOOLEAN  PairCcmp;
+  BOOLEAN  Psk;
+  UINT16   Caps;
+  UINT8    Group;
+
+  if ((Len < 8) || (Ie[0] != 48)) {
+    return FALSE;
+  }
+
+  Group    = Ie[7];
+  O        = 8;
+  N        = Ie[O] | (Ie[O + 1] << 8);
+  PairCcmp = FALSE;
+  Psk      = FALSE;
+  Print (L"  target RSN: group cipher %u, pairwise", Group);
+  for (I = 0, O += 2; (I < N) && (O + 4 <= Len); I++, O += 4) {
+    Print (L" %u", Ie[O + 3]);
+    PairCcmp |= (BOOLEAN)(Ie[O + 3] == 4);
+  }
+
+  N = (O + 2 <= Len) ? (Ie[O] | (Ie[O + 1] << 8)) : 0;
+  Print (L", AKM");
+  for (I = 0, O += 2; (I < N) && (O + 4 <= Len); I++, O += 4) {
+    Print (L" %u", Ie[O + 3]);
+    Psk |= (BOOLEAN)(Ie[O + 3] == 2);
+  }
+
+  Caps = (O + 2 <= Len) ? (UINT16)(Ie[O] | (Ie[O + 1] << 8)) : 0;
+  Print (L", capabilities %04x (MFP %a)\n", Caps, ((Caps & BIT6) != 0) ? "required" : (((Caps & BIT7) != 0) ? "capable" : "off"));
+  return (BOOLEAN)((Group == 4) && PairCcmp && Psk && ((Caps & BIT6) == 0));
 }
 
 //
@@ -1210,6 +1925,33 @@ SdioProbeMain (
         STATIC CONST UINT16  F5[]  = { 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825 };
 
         CopyMem (Mac, Out, 6);
+        CopyMem (mOwnMac, Mac, 6);
+        mSha1Ctx = AllocatePool (Sha1GetContextSize ());
+        mAesCtx  = AllocatePool (AesGetContextSize ());
+        if ((mSha1Ctx == NULL) || (mAesCtx == NULL) || !WpaSelfTest ()) {
+          return EFI_DEVICE_ERROR;
+        }
+
+        //
+        // The network to join: \aicfw\wifi.bin = SSID length, SSID (32 bytes), PMK (32 bytes). Derived on the board,
+        // never printed.
+        //
+        {
+          UINT8  *Wf;
+          UINTN  WfSize;
+
+          if (!EFI_ERROR (LoadEspFile (L"\\aicfw\\wifi.bin", &Wf, &WfSize)) && (WfSize == 65) && (Wf[0] >= 1) && (Wf[0] <= 32)) {
+            CopyMem (mTargetSsid, Wf + 1, Wf[0]);
+            mTargetSsid[Wf[0]] = 0;
+            CopyMem (mPmk, Wf + 33, 32);
+            ZeroMem (Wf, WfSize);
+            FreePool (Wf);
+            Print (L"  network to join: \"%a\" (key loaded)\n", mTargetSsid);
+          } else {
+            Print (L"  no \\aicfw\\wifi.bin: scan only\n");
+          }
+        }
+
         Status = AicCall (AIC_MM_RESET, AIC_TASK_MM, NULL, 0, AIC_MM_RESET + 1, NULL, 0, NULL, 3000);
         Print (L"  MM_RESET: %r\n", Status);
         ZeroMem (MeCfg, sizeof (MeCfg));
@@ -1283,6 +2025,186 @@ SdioProbeMain (
             Print (L"  scan finished in %lu ms: status %u, %u results, %u distinct BSSIDs listed\n",
                    DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter () - T0), 1000000), Out[1], Out[2], mSeenCount);
           }
+        }
+
+        //
+        // 9. Milestone 4: join the target network with WPA2-PSK. SM_CONNECT (control port to the host, EAPOL
+        //    ethertype, our RSN IE), wait for SM_CONNECT_IND, run the 4-way handshake, send M4, install the
+        //    pairwise and group keys, open the control port, then prove the encrypted data path with ARP probes to
+        //    the gateway (sender address 0.0.0.0, so no address is claimed).
+        //
+        if ((mTargetSsid[0] != 0) && (mTargetRsnLen != 0)) {
+          STATIC UINT8   Conn[320];
+          UINT8          Key[44];
+          UINT8          Port[2];
+          UINT8          Arp[42];
+          UINT16         Freq;
+          UINTN          Ms;
+          UINTN          Try;
+          EFI_RNG_PROTOCOL  *Rng;
+
+          Print (L"  target \"%a\": strongest %d dBm at %u MHz\n", mTargetSsid, mTargetRssi, mTargetFreq);
+          if (!RsnUsable (mTargetRsn, mTargetRsnLen)) {
+            Print (L"  the target's security settings are not WPA2-PSK/CCMP compatible; stopping\n");
+            return EFI_UNSUPPORTED;
+          }
+
+          if (!EFI_ERROR (gBS->LocateProtocol (&gEfiRngProtocolGuid, NULL, (VOID **)&Rng)) &&
+              !EFI_ERROR (Rng->GetRNG (Rng, NULL, sizeof (mSNonce), mSNonce))) {
+            Print (L"  SNonce from the RNG protocol\n");
+          } else {
+            UINT64  Seed[4];
+
+            Seed[0] = GetPerformanceCounter ();
+            Seed[1] = (UINT64)(UINTN)&Seed;
+            Seed[2] = GetPerformanceCounter () * 0x9E3779B97F4A7C15ULL;
+            Seed[3] = ReadUnaligned64 ((UINT64 *)mOwnMac);
+            Sha1HashAll (Seed, sizeof (Seed), mSNonce);
+            Seed[0] ^= GetPerformanceCounter ();
+            Sha1HashAll (Seed, sizeof (Seed), mSNonce + 12);
+            Print (L"  SNonce from timer entropy (no RNG protocol)\n");
+          }
+
+          mVif = Vif;
+          ZeroMem (Conn, sizeof (Conn));
+          Conn[0] = (UINT8)AsciiStrLen (mTargetSsid);
+          CopyMem (Conn + 1, mTargetSsid, Conn[0]);
+          SetMem (Conn + 34, 6, 0xFF);                    // any BSSID: the firmware picks from its scan
+          WriteUnaligned16 ((UINT16 *)(Conn + 40), 0xFFFF);  // channel unknown
+          WriteUnaligned32 ((UINT32 *)(Conn + 48), 0x0B); // control port to host | unencrypted control port | WPA/WPA2
+          Conn[52] = 0x88;                                // EAPOL ethertype, network order
+          Conn[53] = 0x8E;
+          WriteUnaligned16 ((UINT16 *)(Conn + 54), sizeof (mRsnIe));
+          Conn[59] = 0;                                   // open system authentication
+          Conn[61] = Vif;
+          CopyMem (Conn + 64, mRsnIe, sizeof (mRsnIe));
+          mConnIndSeen = FALSE;
+          mDiscSeen    = FALSE;
+          mWpaState    = 0;
+          mPendingLen  = 0;
+          ZeroMem (Out, sizeof (Out));
+          T0     = GetPerformanceCounter ();
+          Status = AicCall (0x1800, 6, Conn, sizeof (Conn), 0x1801, Out, sizeof (Out), &Len, 5000);
+          Print (L"  SM_CONNECT: %r, status %u\n", Status, Out[0]);
+          if (EFI_ERROR (Status) || (Out[0] != 0)) {
+            return EFI_DEVICE_ERROR;
+          }
+
+          for (Ms = 0; (Ms < 10000) && !mConnIndSeen && !mDiscSeen; Ms += 50) {
+            AicRecvFor (AIC_WAIT_ANY, 50, NULL, 0, NULL);
+          }
+
+          if (!mConnIndSeen) {
+            Print (L"  no SM_CONNECT_IND after %u ms\n", Ms);
+            return EFI_TIMEOUT;
+          }
+
+          Freq = ReadUnaligned16 ((UINT16 *)(mConnInd + 824));
+          CopyMem (mApMac, mConnInd + 2, 6);
+          mStaIdx = mConnInd[10];
+          Print (L"  SM_CONNECT_IND after %lu ms: 802.11 status %u, AP %02x:%02x:%02x:%02x:%02x:%02x, station %u, interface %u, AID %u, %u MHz\n",
+                 DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter () - T0), 1000000),
+                 ReadUnaligned16 ((UINT16 *)mConnInd), mApMac[0], mApMac[1], mApMac[2], mApMac[3], mApMac[4], mApMac[5],
+                 mStaIdx, mConnInd[9], ReadUnaligned16 ((UINT16 *)(mConnInd + 820)) & 0x3FFF, Freq);
+          {
+            UINT16  ReqLen = ReadUnaligned16 ((UINT16 *)(mConnInd + 14));
+            UINTN   O;
+
+            for (O = 0; (O + 2 <= ReqLen) && (20 + O + 2 <= mConnIndLen); O += 2 + mConnInd[20 + O + 1]) {
+              if (mConnInd[20 + O] == 48) {
+                Print (L"  association request RSN IE %a the one in M2\n",
+                       ((mConnInd[20 + O + 1] + 2 == sizeof (mRsnIe)) && (CompareMem (mConnInd + 20 + O, mRsnIe, sizeof (mRsnIe)) == 0)) ?
+                       "matches" : "DIFFERS from");
+              }
+            }
+          }
+
+          if (ReadUnaligned16 ((UINT16 *)mConnInd) != 0) {
+            return EFI_DEVICE_ERROR;
+          }
+
+          if (mPendingLen != 0) {
+            WpaOnEapol (mApMac, mPending, mPendingLen);
+          }
+
+          for (Ms = 0; (Ms < 10000) && (mWpaState != 2) && (mWpaState != 9) && !mDiscSeen; Ms += 20) {
+            AicRecvFor (AIC_WAIT_ANY, 20, NULL, 0, NULL);
+          }
+
+          if (mWpaState != 2) {
+            Print (L"  handshake did not complete (state %u, disconnect %a reason %u)\n", mWpaState, mDiscSeen ? "yes" : "no", mDiscReason);
+            return EFI_DEVICE_ERROR;
+          }
+
+          for (Ms = 0; (Ms < 200) && (mTxCfmCount < 2); Ms += 10) {
+            AicRecvFor (AIC_WAIT_ANY, 10, NULL, 0, NULL);
+          }
+
+          Print (L"  handshake complete in %lu ms; %u TX confirms (last status %08x)\n",
+                 DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter () - T0), 1000000), mTxCfmCount, mTxCfmStatus);
+          ZeroMem (Key, sizeof (Key));
+          Key[0]  = 0;
+          Key[1]  = mStaIdx;
+          Key[4]  = 16;
+          CopyMem (Key + 8, mPtk + 32, 16);               // TK
+          Key[40] = 2;                                    // CCMP
+          Key[41] = Vif;
+          Key[43] = 1;                                    // pairwise
+          ZeroMem (Out, sizeof (Out));
+          Status = AicCall (0x0024, AIC_TASK_MM, Key, sizeof (Key), 0x0025, Out, sizeof (Out), &Len, 3000);
+          Print (L"  MM_KEY_ADD pairwise: %r, status %u, hardware key %u\n", Status, Out[0], Out[1]);
+          ZeroMem (Key, sizeof (Key));
+          Key[0]  = mGtkIdx;
+          Key[1]  = 0xFF;
+          Key[4]  = mGtkLen;
+          CopyMem (Key + 8, mGtk, mGtkLen);
+          Key[40] = 2;
+          Key[41] = Vif;
+          ZeroMem (Out, sizeof (Out));
+          Status = AicCall (0x0024, AIC_TASK_MM, Key, sizeof (Key), 0x0025, Out, sizeof (Out), &Len, 3000);
+          Print (L"  MM_KEY_ADD group: %r, status %u, hardware key %u\n", Status, Out[0], Out[1]);
+          ZeroMem (Key, sizeof (Key));
+          Port[0] = mStaIdx;
+          Port[1] = 1;
+          ZeroMem (Out, sizeof (Out));
+          Status = AicCall (0x1404, AIC_TASK_ME, Port, 2, 0x1405, Out, sizeof (Out), &Len, 3000);
+          Print (L"  ME_SET_CONTROL_PORT open: %r (%u bytes back)\n", Status, Len);
+          //
+          // Encrypted data path: ARP probes for the gateway, and count decrypted frames received meanwhile.
+          //
+          ZeroMem (Arp, sizeof (Arp));
+          SetMem (Arp, 6, 0xFF);
+          CopyMem (Arp + 6, mOwnMac, 6);
+          Arp[12] = 0x08; Arp[13] = 0x06;
+          Arp[14] = 0x00; Arp[15] = 0x01; Arp[16] = 0x08; Arp[17] = 0x00; Arp[18] = 6; Arp[19] = 4;
+          Arp[20] = 0x00; Arp[21] = 0x01;                 // request
+          CopyMem (Arp + 22, mOwnMac, 6);                 // sender MAC, sender IP 0.0.0.0
+          Arp[38] = 192; Arp[39] = 168; Arp[40] = 0; Arp[41] = 1;
+          mRxDataCount = 0;
+          mRxDecrypted = 0;
+          for (Try = 0; (Try < 3) && (mArpReplies == 0); Try++) {
+            Status = AicSendEthernet (Arp, sizeof (Arp));
+            Print (L"  ARP probe for 192.168.0.1: %r\n", Status);
+            for (Ms = 0; (Ms < 1500) && (mArpReplies == 0); Ms += 20) {
+              AicRecvFor (AIC_WAIT_ANY, 20, NULL, 0, NULL);
+            }
+          }
+
+          for (Ms = 0; Ms < 2000; Ms += 20) {
+            AicRecvFor (AIC_WAIT_ANY, 20, NULL, 0, NULL);
+          }
+
+          Print (L"  data path: %u ARP replies; %u data frames received, %u of them decrypted by the chip; disconnect %a\n",
+                 mArpReplies, mRxDataCount, mRxDecrypted, mDiscSeen ? "SEEN" : "none");
+          ZeroMem (Out, sizeof (Out));
+          Port[0] = 3;                                    // reason: leaving
+          Key[0]  = 3; Key[1] = 0; Key[2] = Vif; Key[3] = 0;
+          Status = AicCall (0x1803, 6, Key, 4, 0x1804, Out, sizeof (Out), &Len, 3000);
+          Print (L"  SM_DISCONNECT: %r\n", Status);
+          ZeroMem (mPtk, sizeof (mPtk));
+          ZeroMem (mGtk, sizeof (mGtk));
+          ZeroMem (mPmk, sizeof (mPmk));
+          ZeroMem (Key, sizeof (Key));
         }
       }
     }
