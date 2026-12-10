@@ -11,7 +11,7 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ v0.7.1 for the Radxa Cubie A7A and Orange Pi Zero 4](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.1)**: **install Ubuntu straight from the firmware.** Press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it over Ethernet. Every install gets its own disk and filesystem IDs. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in. Orange Pi Zero 3W: v0.7.0-beta.2 from the [r4.1 release](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-images-2026.12.06-r4.1).
+**[⬇ v0.7.1 for the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.1)**: **install Ubuntu straight from the firmware.** Press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it over Ethernet. Every install gets its own disk and filesystem IDs. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in. Orange Pi Zero 3W: v0.7.1 too (no built-in Ethernet, so make an SD card with the card maker; the installer comes with Wi-Fi).
 
 **Orange Pi 4 Pro:** **[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
@@ -52,7 +52,7 @@ alt="Boot screen with a status bar along the bottom: ESC Setup, F11 Boot menu, I
 |---|---|---|---|
 | Radxa Cubie A7A | v0.7.1 | USB drive | XFCE from the public mirror in 11.5 min, firmware in SPI flash, no SD card |
 | Orange Pi Zero 4 | v0.7.1 | USB drive on the USB-C port (dock, hub or adapter) | XFCE in 12 min and GNOME in 18.5 min from the public mirror, then an unattended first boot |
-| Orange Pi Zero 3W | v0.7.0-beta.2 | (no Ethernet on the board) | Coming with Wi-Fi |
+| Orange Pi Zero 3W | v0.7.1 | (no Ethernet on the board) | Firmware v0.7.1 runs; the installer comes with Wi-Fi. Make an SD card with the card maker |
 | Orange Pi 4 Pro | v0.6.5 | (no installer yet) | Stays on v0.6.5 until a test board comes in |
 
 **How it stays safe**
