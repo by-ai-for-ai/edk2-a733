@@ -20,6 +20,8 @@ import argparse, hashlib, os, shutil, struct, subprocess, sys, tempfile
 SECTOR = 512
 SCAN = 64 * 1024 * 1024                       # boot0 and the boot package live in the first 64 MB of every vendor image
 RESERVED_END = 65536                          # the OS image's first partition must start at or after this sector
+SETTINGS_SECTOR = 64000                       # the firmware keeps its saved settings (UEFI variables) here:
+SETTINGS_SECTORS = 1040                       # 520 KB at the end of the reserved area (SunxiSdNv.h in the firmware)
 WIFI_PART_SECTORS = 131072                    # firmware-only card: 64 MB FAT32 partition for the Wi-Fi chip firmware
 
 BOARDS = {
@@ -242,6 +244,9 @@ def main():
                      'the board is running from, e.g. /dev/mmcblk0): rewrites only boot0 and the firmware in the first '
                      '32 MB, keeps every partition (the OS, the Wi-Fi files) as it is')
     ap.add_argument('--yes', action='store_true', help='do not ask before writing to --write')
+    ap.add_argument('--reset-settings', action='store_true',
+                    help='with --update: also reset the settings the firmware saved on the card (boot order, boot '
+                         'entries). Use it if a saved setting stops the board from starting.')
     ap.add_argument('--firmware-only', action='store_true',
                     help='a firmware card: boot0 + edk2-a733, no OS (on the Zero 3W / Zero 4 also a 64 MB FAT32 '
                          'partition with the Wi-Fi chip firmware from the vendor image). On boards that start their '
@@ -309,10 +314,10 @@ def main():
             make_spi(a, b, pkg, t)
             return
         if a.update:
-            update_device(a.update, b, boot0, pkg, a.yes)
+            update_device(a.update, b, boot0, pkg, a.yes, a.reset_settings)
             return
-        if b['package_sector'] * SECTOR + len(pkg) > RESERVED_END * SECTOR:
-            die('boot package does not fit before sector 65536')
+        if b['package_sector'] * SECTOR + len(pkg) > SETTINGS_SECTOR * SECTOR:
+            die('boot package does not fit before the settings area (sector 64000)')
 
         target = a.out or os.path.join(t, 'card.img')
         if a.firmware_only:
@@ -349,6 +354,7 @@ def main():
             f.write(bytes((RESERVED_END - 1) * SECTOR))          # clear the reserved area, keep the MBR
             f.seek(b['boot0_sector'] * SECTOR); f.write(boot0)
             f.seek(b['package_sector'] * SECTOR); f.write(pkg)
+            f.seek(SETTINGS_SECTOR * SECTOR); f.write(b'\xff' * (SETTINGS_SECTORS * SECTOR))   # blank settings
         with open(target, 'rb') as f:
             f.seek(b['boot0_sector'] * SECTOR)
             ok0 = f.read(len(boot0)) == boot0
@@ -396,7 +402,7 @@ def make_spi(a, b, pkg, tmp):
     print('  It boots from SPI when the SD card carries no boot0 (an edk2-a733 OS image written as is, not by this tool).')
 
 
-def update_device(dev, b, boot0, pkg, yes):
+def update_device(dev, b, boot0, pkg, yes, reset_settings=False):
     """Rewrite boot0 and the boot package in place. Only sectors below RESERVED_END are written, and only on a card
     that already starts this board's firmware and whose partitions all start at or after RESERVED_END."""
     name = os.path.basename(os.path.realpath(dev))
@@ -420,8 +426,8 @@ def update_device(dev, b, boot0, pkg, yes):
                 die(f'{dev}: partition {i + 1} starts at sector {start}, inside the firmware area; refusing')
     else:
         die(f'{dev}: no MBR partition table (a GPT card is not one this tool made); refusing')
-    if b['package_sector'] * SECTOR + len(pkg) > RESERVED_END * SECTOR:
-        die('boot package does not fit before sector 65536')
+    if b['package_sector'] * SECTOR + len(pkg) > SETTINGS_SECTOR * SECTOR:
+        die('boot package does not fit before the settings area (sector 64000)')
     if not yes:
         r = input(f'Update the firmware on {dev} (boot0 + boot package; partitions untouched)? [y/N] ')
         if r.strip().lower() != 'y':
@@ -429,6 +435,8 @@ def update_device(dev, b, boot0, pkg, yes):
     with open(dev, 'r+b', buffering=0) as f:
         f.seek(b['boot0_sector'] * SECTOR); f.write(boot0)
         f.seek(b['package_sector'] * SECTOR); f.write(pkg)
+        if reset_settings:
+            f.seek(SETTINGS_SECTOR * SECTOR); f.write(b'\xff' * (SETTINGS_SECTORS * SECTOR))
         os.fsync(f.fileno())
     with open(dev, 'rb') as f:
         f.seek(b['boot0_sector'] * SECTOR); ok0 = f.read(len(boot0)) == boot0
@@ -436,7 +444,9 @@ def update_device(dev, b, boot0, pkg, yes):
     if not (ok0 and okp):
         die('read-back of boot0 / boot package failed: do not restart the board; write the card again')
     print(f'Done: {dev} updated (boot0 sector {b["boot0_sector"]}, package sector {b["package_sector"]}, '
-          f'SHA-256 {hashlib.sha256(pkg).hexdigest()[:16]}...), read back. Restart the board.')
+          f'SHA-256 {hashlib.sha256(pkg).hexdigest()[:16]}...), read back. '
+          + ('Saved firmware settings were reset. ' if reset_settings else 'Saved firmware settings were kept. ')
+          + 'Restart the board.')
 
 
 def write_device(image, dev, yes):
