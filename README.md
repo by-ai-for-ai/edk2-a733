@@ -11,13 +11,13 @@ alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the 
 <p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
 and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
 
-**[⬇ v1.0.0 for the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.0.0)**: **install Ubuntu straight from the firmware, over Ethernet or Wi-Fi.** Press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and the firmware downloads the signed OS list, checks every piece of the image and writes it. **New in v1.0.0: Wi-Fi in the firmware** on the Orange Pi Zero 3W, so the board with no Ethernet port installs its OS with nothing but a USB drive and your Wi-Fi password. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in.
+**[⬇ v1.1.0 for the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.1.0)**: **virtual machines with KVM.** The firmware now starts Linux at EL2, and the r6 Ubuntu images come with QEMU ready to use: an Alpine Linux VM boots to its login prompt in about 12 seconds. As before, the firmware **installs Ubuntu by itself, over Ethernet or Wi-Fi**: press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and it downloads the signed OS list, checks every piece of the image and writes it. On the Orange Pi Zero 3W, which has no Ethernet port, that takes nothing but a USB drive and your Wi-Fi password. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in.
 
 **Orange Pi 4 Pro:** **[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
 firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
 checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**: it hands the NPU its SRAM at boot, as Orange Pi's U-Boot does. **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
-**[⬇ Ubuntu 26.04 images r5.4 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.7.1)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working**, no setup. Includes `a733-config`. Unofficial.
+**[⬇ Ubuntu 26.04 images r6 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.1.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working, and QEMU/KVM for virtual machines**, no setup. Includes `a733-config`. Unofficial.
 
 ### Install an OS straight from the firmware
 
@@ -79,9 +79,9 @@ card.
 
 | Board | Firmware | Install to | Tested |
 |---|---|---|---|
-| Orange Pi Zero 3W | v1.0.0 | USB drive on the USB-C port, **over Wi-Fi** | XFCE over Wi-Fi in 9 min 23 s, then the new system's first boot set Wi-Fi up offline: no cable at any point |
-| Orange Pi Zero 4 | v1.0.0 | USB drive on the USB-C port (dock, hub or adapter), over Ethernet (or Wi-Fi) | A firmware-only card from the v1.0.0 card maker: Wi-Fi joined from the firmware, the I key over Ethernet to the signed OS list, Ubuntu's Wi-Fi after the hand-off. v0.7.1: XFCE in 12 min and GNOME in 18.5 min from the public mirror |
-| Radxa Cubie A7A | v1.0.0 | USB drive, over Ethernet | v1.0.0 in SPI flash and on the SD card: the I key over Ethernet to the signed OS list. v0.7.1: XFCE from the public mirror in 11.5 min |
+| Orange Pi Zero 3W | v1.1.0 | USB drive on the USB-C port, **over Wi-Fi** | XFCE over Wi-Fi in 9 min 23 s, then the new system's first boot set Wi-Fi up offline: no cable at any point. v1.1.0: Linux at EL2 with KVM |
+| Orange Pi Zero 4 | v1.1.0 | USB drive on the USB-C port (dock, hub or adapter), over Ethernet (or Wi-Fi) | v1.1.0: Wi-Fi and the I key at EL2, five reboots in a row into Ubuntu on a USB drive behind a dock, an Alpine VM in 14 s. v0.7.1: XFCE in 12 min and GNOME in 18.5 min from the public mirror |
+| Radxa Cubie A7A | v1.1.0 | USB drive, over Ethernet | v1.1.0: r6 XFCE from the public mirror's list in 9 min 14 s at EL2, then an Alpine VM as the plain `ubuntu` user in 11 s |
 | Orange Pi 4 Pro | v0.6.5 | (no installer yet) | Stays on v0.6.5 until a test board comes in |
 
 **How it stays safe**
@@ -98,6 +98,24 @@ card.
 the firmware chip. The installer will not write an operating system onto that card: install to a USB drive on the
 USB-C port instead. Advanced users can lift this with `InstallOs --override` from the UEFI Shell, once SD-card
 writing is supported.
+
+### Virtual machines (KVM)
+
+From v1.1.0 the firmware starts at EL2 (the board makers' secure firmware has a call for it; the loader asks for it),
+so GRUB and Linux run at EL2 too and KVM works: `dmesg` shows `CPU: All CPU(s) started at EL2` and
+`kvm [1]: VHE mode initialized successfully`. The r6 images add the GIC's virtualization interrupt to the device
+trees (`kvm [1]: vgic interrupt IRQ18`), QEMU with its UEFI firmware, and the `ubuntu` user in the `kvm` group:
+
+    wget https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/alpine-virt-3.25.0-aarch64.iso
+    cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd
+    taskset -c 6,7 qemu-system-aarch64 -M virt,gic-version=3 -cpu host -enable-kvm -smp 2 -m 1024 \
+        -drive if=pflash,format=raw,readonly=on,file=/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd \
+        -drive if=pflash,format=raw,file=vars.fd -cdrom alpine-virt-3.25.0-aarch64.iso -nographic
+
+`taskset -c 6,7` keeps the VM on the two Cortex-A76 cores (CPUs 6 and 7; the other six are Cortex-A55); it also runs
+unpinned. An r5.4 install gets `/dev/kvm` with v1.1.0 alone; for VMs, copy your board's r6 `.dtb` from the release
+over the one in `/boot/efi/dtb/`, install `qemu-system-arm qemu-efi-aarch64`, add yourself to the `kvm` group and
+restart (or install r6 from the firmware menu).
 
 ### Update the firmware from Linux: `a733-config`
 
@@ -141,6 +159,7 @@ with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
 
 | Version | What became possible |
 |---|---|
+| **v1.1.0** (2026-12-11) | **Virtual machines (KVM)**: the loader asks the vendor BL31 to start the firmware at EL2 (a "run OS at EL2" call found in its SiP service), so Linux runs at EL2 and KVM works; Ubuntu r6 adds the GIC maintenance interrupt and QEMU. Also: a USB drive behind a USB-C dock that enumerates late now boots (it used to land in Setup), and `a733-make-card --update` updates the firmware on an existing card. |
 | **v1.0.0** (2026-12-10) | **Wi-Fi in the firmware**: a driver for the AIC8800D80 (SDIO) with the WPA2 handshake done in the firmware, so the Orange Pi Zero 3W, which has no Ethernet port, installs Ubuntu over Wi-Fi (about 3.8 MB/s, XFCE in about 11 minutes). The installer hands the Wi-Fi chip's firmware to the new system, and firmware-only cards carry it in a small FAT partition. |
 | **v0.7.1** (2026-12-10) | **Install an OS is on the main menu** (first item in Setup, **I** at the boot countdown), the **Orange Pi Zero 4**, a redesigned installer with a progress bar, USB-C docks and hubs, and **its own disk and filesystem IDs for every install**. |
 | **v0.7.0** (2026-12-09, Cubie A7A) | **Install an OS from the firmware**: a boot-menu entry downloads a signed list of operating systems over the firmware's own Ethernet, checks the signature with a key built into the firmware, and writes Ubuntu 26.04 (XFCE or GNOME) to a USB drive, checking every 24 MB piece before and after decompression and reading the whole drive back. Also: Ethernet and the crypto-engine TRNG in the firmware, and boot-countdown keys that work. |
