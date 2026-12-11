@@ -768,6 +768,65 @@ CountBlockIo (
   return Count;
 }
 
+//
+// Disks seen on the last boot. A USB drive behind a dock or hub can take a second or two to appear. If the boot
+// options are refreshed before it does, its saved option is deleted as "gone" and made again later at the end of the
+// list, so the user's boot order for it is lost on every boot (and the store is rewritten every boot). So remember how
+// many block devices the last boot ended with, and give them up to 3 seconds to show up before the first refresh.
+// The number is saved only when it changes.
+//
+#define KNOWN_DISKS_WAIT_MS  3000
+
+STATIC
+VOID
+WaitForKnownDisks (
+  VOID
+  )
+{
+  UINT32  Known;
+  UINTN   Size;
+  UINTN   Ms;
+  UINTN   Now;
+
+  Size = sizeof (Known);
+  if (EFI_ERROR (gRT->GetVariable (L"A733DiskCount", &mA733ProbeGuid, NULL, &Size, &Known)) || (Size != sizeof (Known))) {
+    return;
+  }
+
+  Now = CountBlockIo ();
+  for (Ms = 0; (Now < Known) && (Ms < KNOWN_DISKS_WAIT_MS); Ms += 100) {
+    gBS->Stall (100000);
+    Now = CountBlockIo ();
+  }
+
+  if (Ms != 0) {
+    DEBUG ((DEBUG_ERROR, "PlatformBds: waited %u ms for the disks of the last boot (%u of %u block devices)\n",
+            (UINT32)Ms, (UINT32)Now, Known));
+  }
+}
+
+STATIC
+VOID
+SaveKnownDisks (
+  IN UINTN  Count
+  )
+{
+  UINT32  Known;
+  UINT32  New;
+  UINTN   Size;
+
+  New  = (UINT32)Count;
+  Size = sizeof (Known);
+  if (!EFI_ERROR (gRT->GetVariable (L"A733DiskCount", &mA733ProbeGuid, NULL, &Size, &Known)) &&
+      (Size == sizeof (Known)) && (Known == New))
+  {
+    return;
+  }
+
+  gRT->SetVariable (L"A733DiskCount", &mA733ProbeGuid, EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
+         sizeof (New), &New);
+}
+
 
 //
 // Signal gEfiEndOfDxeEventGroupGuid. Without this, MdeModulePkg's
@@ -897,6 +956,7 @@ PlatformBootManagerAfterConsole (
   UsbWriteProbe ();
 #endif
   RenameStaleSdOptions ();
+  WaitForKnownDisks ();
   EfiBootManagerRefreshAllBootOption ();
   mBlockIoCount = CountBlockIo ();
 
@@ -1317,6 +1377,9 @@ PlatformBootManagerWaitCallback (
 
   DEBUG ((DEBUG_ERROR, "."));
   RefreshForLateDisks ();
+  if (TimeoutRemain == 0) {
+    SaveKnownDisks (mBlockIoCount);       // what this boot ended with: the next boot waits for as many
+  }
   //
   // BDS calls this once per second while it waits for the boot timeout, with the hot-keys live: show the key
   // hints and the countdown here, on the bottom line of the boot screen.
