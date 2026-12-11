@@ -26,3 +26,14 @@
   CacheMaintenanceLib
   ArmSmcLib
   ArmLib
+  MemoryAllocationLib
+  BaseLib
+  DebugLib
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
+  gEfiShellParametersProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Guids]
+  gEfiFileInfoGuid
