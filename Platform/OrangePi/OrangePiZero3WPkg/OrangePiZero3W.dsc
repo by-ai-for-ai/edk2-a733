@@ -285,7 +285,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi Zero 3W EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.1.0"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.2.0-beta.1"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -314,7 +314,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
   # FALSE = real NV store on SPI-NOR via SunxiNorFvbDxe (boot-time persistence).
-  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE   # Zero 3W: no SPI-NOR -> RAM-only variables (phase 1)
+  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|FALSE  # settings are kept on the firmware SD card (SunxiSdFvbDxe); RAM-only when there is no such card
 
   #
   # SimpleFB GOP — passes the framebuffer programmed by the previous boot
@@ -382,7 +382,12 @@
   # Memory / Variable Services
   #
   MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
-  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf   # Zero 3W: emulated (RAM) store, no NV-formatted depex
+  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
+    <LibraryClasses>
+      # Depex on gEdkiiNvVarStoreFormattedGuid: wait until SunxiSdFvbDxe has
+      # loaded (or formatted) the store before reading it.
+      NULL|EmbeddedPkg/Library/NvVarStoreFormattedLib/NvVarStoreFormattedLib.inf
+  }
   MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
   MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf {
     <LibraryClasses>
@@ -460,6 +465,7 @@
   # EDK2 can load the kernel/initrd/dtb from the SD directly — no USB stick.
   #
   Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiMmcDxe/SunxiMmcDxe.inf
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiSdFvbDxe/SunxiSdFvbDxe.inf
 
   #
   # SPI0 master + SPI-NOR probe (state-replay PIO). Read-only first step

@@ -155,6 +155,7 @@
 
   # SD card: SMHC0 state-replay BlockIo (PIO) so EDK2 reads /boot from SD.
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiMmcDxe/SunxiMmcDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiSdFvbDxe/SunxiSdFvbDxe.inf
 
   # SPI0 master + SPI-NOR probe (read-only): toward EDK2-owned flash + NV vars.
   INF  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
