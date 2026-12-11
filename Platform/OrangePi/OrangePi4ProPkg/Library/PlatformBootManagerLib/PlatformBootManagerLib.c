@@ -814,6 +814,12 @@ SignalEndOfDxe (
   BootCounterTick ();
 }
 
+STATIC
+VOID
+PutBuiltInAppsLast (
+  VOID
+  );
+
 VOID
 EFIAPI
 PlatformBootManagerAfterConsole (
@@ -926,6 +932,8 @@ PlatformBootManagerAfterConsole (
       RegisterFvBootOption (&InstallOsGuid, L"Install an OS (network)", LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP, (UINTN)-1);
     }
   }
+
+  PutBuiltInAppsLast ();
 
   //
   // Print what we found so the user can see USB/SD/NVMe detection over UART.
@@ -1188,49 +1196,50 @@ DrawStatusBar (
 // Linux, 3 boots out of 4). The countdown runs for several seconds anyway: when the number of block devices changes,
 // refresh the boot options again, and keep the UEFI Shell after the new disk so it is not started first.
 //
+//
+// Keep the firmware's own fall-backs (Enter Setup, the UEFI Shell, Install an OS) at the end of BootOrder, in that
+// order, behind every disk. A refresh appends new options to BootOrder, so a disk first seen after those entries were
+// created would be tried after Setup: BDS would open Setup instead of starting the disk. That happens when a disk shows
+// up late in one boot, and, now that BootOrder is saved on the card, whenever a disk is plugged in on a later day. The
+// options themselves stay as they are (the hot keys point at their numbers) and the order among the disks is the user's.
+// BootOrder is written only when it changes.
+//
 STATIC
 VOID
-RefreshForLateDisks (
+PutBuiltInAppsLast (
   VOID
   )
 {
   EFI_GUID                      ShellGuid = { 0x7C04A583, 0x9E3E, 0x4f1c, { 0xAD, 0x65, 0xE0, 0x52, 0x68, 0xD0, 0xB4, 0xD1 } };
   EFI_GUID                      UiAppGuid = { 0x462CAA21, 0x7614, 0x4503, { 0x83, 0x6E, 0x8A, 0xB6, 0xF4, 0x66, 0x23, 0x31 } };
+  EFI_GUID                      InstGuid  = { 0xA733E7E0, 0x6D2B, 0x4F5C, { 0x9A, 0x41, 0x0C, 0x0D, 0x00, 0x00, 0x00, 0x10 } };
+  CONST EFI_GUID                *Apps[3];
   EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
   UINTN                         Count;
   UINTN                         I;
   UINTN                         J;
   UINTN                         K;
-  UINTN                         Now;
+  UINTN                         A;
   EFI_GUID                      *G;
   UINT16                        *Order;
   UINT16                        *NewOrder;
   UINTN                         Size;
   UINTN                         N;
-  UINT16                        Last[2];
+  UINT16                        Last[3];
   UINTN                         LastCount;
 
-  Now = CountBlockIo ();
-  if (Now == mBlockIoCount) {
-    return;
-  }
-
-  DEBUG ((DEBUG_ERROR, "\nPlatformBds: %u block devices now (was %u): refreshing the boot options\n",
-          (UINT32)Now, (UINT32)mBlockIoCount));
-  mBlockIoCount = Now;
-  EfiBootManagerRefreshAllBootOption ();
-
-  //
-  // The refresh appends new options to BootOrder, behind "Enter Setup" (UiApp, a hidden but bootable option) and the
-  // UEFI Shell, so BDS would start Setup before the new disk. Move those two to the end of BootOrder; the options
-  // themselves stay as they are (the ESC/F2 hot key points at Setup's option number).
-  //
+  Apps[0]   = &UiAppGuid;
+  Apps[1]   = &ShellGuid;
+  Apps[2]   = &InstGuid;
   LastCount = 0;
   Opts      = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
-  for (I = 0; (I < Count) && (LastCount < 2); I++) {
-    G = FvFileGuidOf (Opts[I].FilePath);
-    if ((G != NULL) && (CompareGuid (G, &UiAppGuid) || CompareGuid (G, &ShellGuid))) {
-      Last[LastCount++] = (UINT16)Opts[I].OptionNumber;
+  for (A = 0; A < 3; A++) {
+    for (I = 0; I < Count; I++) {
+      G = FvFileGuidOf (Opts[I].FilePath);
+      if ((G != NULL) && CompareGuid (G, Apps[A])) {
+        Last[LastCount++] = (UINT16)Opts[I].OptionNumber;
+        break;
+      }
     }
   }
 
@@ -1259,19 +1268,41 @@ RefreshForLateDisks (
         }
       }
 
-      gRT->SetVariable (
-             L"BootOrder",
-             &gEfiGlobalVariableGuid,
-             EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
-             K * sizeof (UINT16),
-             NewOrder
-             );
+      if ((K != N) || (CompareMem (Order, NewOrder, Size) != 0)) {
+        DEBUG ((DEBUG_ERROR, "PlatformBds: BootOrder: Setup, Shell and Install an OS moved behind the disks\n"));
+        gRT->SetVariable (
+               L"BootOrder",
+               &gEfiGlobalVariableGuid,
+               EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+               K * sizeof (UINT16),
+               NewOrder
+               );
+      }
       FreePool (NewOrder);
     }
 
     FreePool (Order);
   }
+}
 
+STATIC
+VOID
+RefreshForLateDisks (
+  VOID
+  )
+{
+  UINTN  Now;
+
+  Now = CountBlockIo ();
+  if (Now == mBlockIoCount) {
+    return;
+  }
+
+  DEBUG ((DEBUG_ERROR, "\nPlatformBds: %u block devices now (was %u): refreshing the boot options\n",
+          (UINT32)Now, (UINT32)mBlockIoCount));
+  mBlockIoCount = Now;
+  EfiBootManagerRefreshAllBootOption ();
+  PutBuiltInAppsLast ();
   DumpBootOptions ();
 }
 
