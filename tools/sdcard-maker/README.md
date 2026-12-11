@@ -63,10 +63,20 @@ stay as they are. It works on a card in a reader and on the card the board is ru
     # on the board itself (Orange Pi Zero 3W shown; the card is /dev/mmcblk0 there)
     sudo ./a733-make-card --board orangepi-zero3w \
         --vendor-image Orangepizero3w_1.0.2_ubuntu_jammy_desktop_xfce_linux6.6.98.img \
-        --firmware edk2-a733-orangepi-zero3w-v1.1.0.fd --update /dev/mmcblk0
+        --firmware edk2-a733-orangepi-zero3w-v1.2.0.fd --update /dev/mmcblk0
 
 It refuses a disk without this board's boot0, or one with a partition inside the first 32 MB. Restart the board when
 it says `Done`.
+
+## Saved settings
+
+From v1.2.0 the firmware keeps its settings (boot order, boot entries) on the card, in sectors 64000 to 65039 of the
+reserved first 32 MB. A new card starts with that area blank, `--update` leaves it alone, and
+
+    sudo ./a733-make-card --board ... --vendor-image ... --firmware ... --update /dev/sdX --reset-settings
+
+also blanks it: use that from a PC if a saved setting ever stops the board from starting. The firmware makes a fresh
+store on the next start.
 
 ## Virtual machines: EL2
 
