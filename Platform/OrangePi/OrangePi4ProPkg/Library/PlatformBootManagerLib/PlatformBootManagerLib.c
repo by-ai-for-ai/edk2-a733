@@ -1273,7 +1273,8 @@ PutBuiltInAppsLast (
   EFI_GUID                      ShellGuid = { 0x7C04A583, 0x9E3E, 0x4f1c, { 0xAD, 0x65, 0xE0, 0x52, 0x68, 0xD0, 0xB4, 0xD1 } };
   EFI_GUID                      UiAppGuid = { 0x462CAA21, 0x7614, 0x4503, { 0x83, 0x6E, 0x8A, 0xB6, 0xF4, 0x66, 0x23, 0x31 } };
   EFI_GUID                      InstGuid  = { 0xA733E7E0, 0x6D2B, 0x4F5C, { 0x9A, 0x41, 0x0C, 0x0D, 0x00, 0x00, 0x00, 0x10 } };
-  CONST EFI_GUID                *Apps[3];
+  EFI_GUID                      DebGuid   = { 0x9E1D4A7B, 0x3C2F, 0x4B6E, { 0xA8, 0xD1, 0x5F, 0x0C, 0x9B, 0x2E, 0x7A, 0x34 } };
+  CONST EFI_GUID                *Apps[4];
   EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
   UINTN                         Count;
   UINTN                         I;
@@ -1285,15 +1286,19 @@ PutBuiltInAppsLast (
   UINT16                        *NewOrder;
   UINTN                         Size;
   UINTN                         N;
-  UINT16                        Last[3];
+  UINT16                        Last[4];
   UINTN                         LastCount;
 
-  Apps[0]   = &UiAppGuid;
-  Apps[1]   = &ShellGuid;
-  Apps[2]   = &InstGuid;
+  // The old "Debian (native EDK2 hand-off)" entry is registered at the front of BootOrder, and registered again
+  // after every firmware update (its device path holds the firmware volume's address). It only finds a kernel on a
+  // USB volume with \Image, so it goes behind the disks too, as the first of the fall-backs.
+  Apps[0]   = &DebGuid;
+  Apps[1]   = &UiAppGuid;
+  Apps[2]   = &ShellGuid;
+  Apps[3]   = &InstGuid;
   LastCount = 0;
   Opts      = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
-  for (A = 0; A < 3; A++) {
+  for (A = 0; A < 4; A++) {
     for (I = 0; I < Count; I++) {
       G = FvFileGuidOf (Opts[I].FilePath);
       if ((G != NULL) && CompareGuid (G, Apps[A])) {
@@ -1329,7 +1334,7 @@ PutBuiltInAppsLast (
       }
 
       if ((K != N) || (CompareMem (Order, NewOrder, Size) != 0)) {
-        DEBUG ((DEBUG_ERROR, "PlatformBds: BootOrder: Setup, Shell and Install an OS moved behind the disks\n"));
+        DEBUG ((DEBUG_ERROR, "PlatformBds: BootOrder: the built-in entries moved behind the disks\n"));
         gRT->SetVariable (
                L"BootOrder",
                &gEfiGlobalVariableGuid,
