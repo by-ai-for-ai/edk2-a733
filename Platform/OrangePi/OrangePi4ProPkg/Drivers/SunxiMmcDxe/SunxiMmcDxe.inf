@@ -24,6 +24,7 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
@@ -40,6 +41,7 @@
 [Protocols]
   gEfiBlockIoProtocolGuid          ## PRODUCES
   gEfiDevicePathProtocolGuid       ## PRODUCES
+  gSunxiSdNvProtocolGuid           ## PRODUCES
 
 [Depex]
   TRUE

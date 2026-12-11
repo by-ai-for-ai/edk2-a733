@@ -23,6 +23,7 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/BlockIo.h>
+#include <Protocol/SunxiSdNv.h>
 #include <Protocol/DevicePath.h>
 #include <Library/DevicePathLib.h>
 
@@ -105,6 +106,8 @@
 //
 #define MMC_CMD_READ_SINGLE_BLOCK   17
 #define MMC_CMD_READ_MULTIPLE_BLOCK 18
+#define MMC_CMD_WRITE_BLOCK          24
+#define MMC_CMD_WRITE_MULTIPLE_BLOCK 25
 
 #define MMC_BLOCK_SIZE              512
 
@@ -634,6 +637,248 @@ MmcReadRetry (
   return EFI_SUCCESS;
 }
 
+//
+// ---------------------------------------------------------------------------
+// The settings window (SUNXI_SD_NV_PROTOCOL).
+//
+// BlockIo stays read-only. The only sectors this driver will ever write are
+// the settings window in the gap before the first partition, and only on a
+// card that carries our firmware and has no partition in that gap. The window
+// bounds are checked in MmcWriteBurst itself, below every caller.
+// ---------------------------------------------------------------------------
+//
+STATIC_ASSERT (SUNXI_SD_NV_FIRST_SECTOR + SUNXI_SD_NV_SECTORS <= SUNXI_SD_FIRST_PARTITION, "settings window reaches the first partition");
+
+STATIC SUNXI_MMC_PRIVATE  *mNvPriv;
+
+STATIC
+EFI_STATUS
+MmcWaitReady (
+  IN SUNXI_MMC_PRIVATE  *Priv
+  )
+{
+  UINT32      Resp[4];
+  UINTN       Ms;
+  EFI_STATUS  Status;
+
+  // Programming can take hundreds of ms: wait for DAT0 to be released, then
+  // for the card to report "transfer state, ready for data" with no error.
+  for (Ms = 0; Ms < 3000; Ms++) {
+    if ((MmcRead (Priv, SMHC_STATUS) & SMHC_STATUS_CARD_BUSY) == 0) {
+      Status = MmcCommand (Priv, 13, Priv->Rca, R1, Resp);          // SEND_STATUS
+      if (!EFI_ERROR (Status)) {
+        if ((Resp[0] & 0xFDF90008U) != 0) {
+          DEBUG ((DEBUG_ERROR, "SunxiMmc: card status %08x after write\n", Resp[0]));
+          return EFI_DEVICE_ERROR;
+        }
+        if (((Resp[0] >> 9) & 0xF) == 4 && (Resp[0] & BIT8) != 0) {
+          return EFI_SUCCESS;
+        }
+      }
+    }
+    MicroSecondDelay (1000);
+  }
+  return EFI_TIMEOUT;
+}
+
+STATIC
+EFI_STATUS
+MmcWriteBurst (
+  IN SUNXI_MMC_PRIVATE  *Priv,
+  IN UINT64             Lba,
+  IN UINTN              BlockCount,
+  IN CONST UINT32       *Buffer
+  )
+{
+  UINT32   Cmd;
+  UINT32   Rint;
+  UINTN    TotalWords;
+  UINTN    Word;
+  UINTN    Us;
+  BOOLEAN  Multi;
+
+  if (BlockCount == 0 || BlockCount > SUNXI_SD_NV_MAX_WRITE) {
+    return EFI_INVALID_PARAMETER;
+  }
+  if (Lba < SUNXI_SD_NV_FIRST_SECTOR ||
+      Lba + BlockCount > SUNXI_SD_NV_FIRST_SECTOR + SUNXI_SD_NV_SECTORS) {
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: REFUSED write outside the settings window (LBA %lu x%u)\n", Lba, (UINT32)BlockCount));
+    return EFI_ACCESS_DENIED;
+  }
+  Multi      = (BOOLEAN)(BlockCount > 1);
+  TotalWords = (BlockCount * MMC_BLOCK_SIZE) / sizeof (UINT32);
+
+  MmcWrite (Priv, SMHC_GCTRL, MmcRead (Priv, SMHC_GCTRL) | SMHC_GCTRL_FIFO_RESET);
+  for (Us = 0; (MmcRead (Priv, SMHC_GCTRL) & SMHC_GCTRL_FIFO_RESET) != 0 && Us < 100000; Us += 10) {
+    MicroSecondDelay (10);
+  }
+  MmcWrite (Priv, SMHC_GCTRL, MmcRead (Priv, SMHC_GCTRL) | SMHC_GCTRL_ACCESS_BY_AHB);
+  MmcWrite (Priv, SMHC_BLKSZ, MMC_BLOCK_SIZE);
+  MmcWrite (Priv, SMHC_BYTECNT, (UINT32)(BlockCount * MMC_BLOCK_SIZE));
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  MmcWrite (Priv, SMHC_CARG, Priv->HighCapacity ? (UINT32)Lba : (UINT32)(Lba * MMC_BLOCK_SIZE));
+
+  Cmd = (Multi ? MMC_CMD_WRITE_MULTIPLE_BLOCK : MMC_CMD_WRITE_BLOCK)
+        | SMHC_CMD_RESP_EXPIRE | SMHC_CMD_CHECK_CRC | SMHC_CMD_DATA_EXPIRE
+        | SMHC_CMD_WRITE | SMHC_CMD_WAIT_PRE_OVER | SMHC_CMD_START;
+  if (Multi) {
+    Cmd |= SMHC_CMD_AUTO_STOP;
+  }
+  MmcWrite (Priv, SMHC_CMDR, Cmd);
+
+  for (Word = 0; Word < TotalWords; Word++) {
+    for (Us = 0; (MmcRead (Priv, SMHC_STATUS) & SMHC_STATUS_FIFO_FULL) != 0; Us++) {
+      Rint = MmcRead (Priv, SMHC_RINT);
+      if ((Rint & SMHC_RINT_ERROR_MASK) != 0) {
+        DEBUG ((DEBUG_ERROR, "SunxiMmc: write error LBA %lu RINT=0x%08x\n", Lba, Rint));
+        return EFI_DEVICE_ERROR;
+      }
+      if (Us >= 1000000) {
+        DEBUG ((DEBUG_ERROR, "SunxiMmc: write FIFO timeout LBA %lu word %u\n", Lba, (UINT32)Word));
+        return EFI_TIMEOUT;
+      }
+      MicroSecondDelay (1);
+    }
+    MmcWrite (Priv, SMHC_FIFO, Buffer[Word]);
+  }
+
+  for (Us = 0; ; Us += 10) {
+    Rint = MmcRead (Priv, SMHC_RINT);
+    if ((Rint & SMHC_RINT_ERROR_MASK) != 0) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: post-write error LBA %lu RINT=0x%08x\n", Lba, Rint));
+      return EFI_DEVICE_ERROR;
+    }
+    if ((Rint & SMHC_RINT_DATA_OVER) != 0 && (!Multi || (Rint & SMHC_RINT_AUTO_CMD_DONE) != 0)) {
+      break;
+    }
+    if (Us >= 3000000) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: write completion timeout LBA %lu RINT=0x%08x\n", Lba, Rint));
+      return EFI_TIMEOUT;
+    }
+    MicroSecondDelay (10);
+  }
+  MmcWrite (Priv, SMHC_RINT, 0xFFFFFFFF);
+  return MmcWaitReady (Priv);
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SdNvRead (
+  IN  SUNXI_SD_NV_PROTOCOL  *This,
+  IN  UINT32                Sector,
+  IN  UINT32                Count,
+  OUT VOID                  *Buffer
+  )
+{
+  if (!This->Usable || mNvPriv == NULL || Buffer == NULL || Count == 0 || Count > MAX_BLOCKS_PER_XFER ||
+      Sector >= SUNXI_SD_NV_SECTORS || Count > SUNXI_SD_NV_SECTORS - Sector) {
+    return EFI_INVALID_PARAMETER;
+  }
+  return MmcReadRetry (mNvPriv, (UINT64)SUNXI_SD_NV_FIRST_SECTOR + Sector, Count, (UINT32 *)Buffer);
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SdNvWrite (
+  IN SUNXI_SD_NV_PROTOCOL  *This,
+  IN UINT32                Sector,
+  IN UINT32                Count,
+  IN CONST VOID            *Buffer
+  )
+{
+  STATIC UINT32  Check[SUNXI_SD_NV_MAX_WRITE * MMC_BLOCK_SIZE / sizeof (UINT32)];
+  EFI_STATUS     Status;
+  UINTN          Try;
+  UINT64         Lba;
+
+  if (!This->Usable || mNvPriv == NULL || Buffer == NULL || Count == 0 || Count > SUNXI_SD_NV_MAX_WRITE ||
+      Sector >= SUNXI_SD_NV_SECTORS || Count > SUNXI_SD_NV_SECTORS - Sector) {
+    return EFI_INVALID_PARAMETER;
+  }
+  Lba    = (UINT64)SUNXI_SD_NV_FIRST_SECTOR + Sector;
+  Status = EFI_DEVICE_ERROR;
+  for (Try = 0; Try < 3; Try++) {
+    Status = MmcWriteBurst (mNvPriv, Lba, Count, (CONST UINT32 *)Buffer);
+    if (Status == EFI_ACCESS_DENIED) {
+      return Status;
+    }
+    if (EFI_ERROR (Status)) {
+      MmcRecover (mNvPriv);
+      continue;
+    }
+    Status = MmcReadRetry (mNvPriv, Lba, Count, Check);
+    if (!EFI_ERROR (Status) && CompareMem (Check, Buffer, (UINTN)Count * MMC_BLOCK_SIZE) == 0) {
+      return EFI_SUCCESS;
+    }
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: settings write at LBA %lu did not read back (try %u)\n", Lba, (UINT32)Try));
+    Status = EFI_DEVICE_ERROR;
+  }
+  return Status;
+}
+
+STATIC SUNXI_SD_NV_PROTOCOL  mSdNv = { FALSE, SdNvRead, SdNvWrite };
+
+/**
+  TRUE when the card carries our firmware (Allwinner boot0 at sector 16 or 256)
+  and its MBR has no partition below sector 65536, so the window is free.
+**/
+STATIC
+BOOLEAN
+MmcSettingsWindowFree (
+  IN SUNXI_MMC_PRIVATE  *Priv
+  )
+{
+  STATIC UINT32  Sec[MMC_BLOCK_SIZE / sizeof (UINT32)];
+  UINT8          *B;
+  UINTN          I;
+  UINT32         Start;
+  BOOLEAN        Boot0;
+
+  B = (UINT8 *)Sec;
+  if (Priv->Media.LastBlock < SUNXI_SD_FIRST_PARTITION) {
+    return FALSE;
+  }
+  if (EFI_ERROR (MmcReadRetry (Priv, 0, 1, Sec)) || B[510] != 0x55 || B[511] != 0xAA) {
+    return FALSE;
+  }
+  for (I = 0; I < 4; I++) {
+    UINT8  *E = B + 446 + I * 16;
+    Start = E[8] | ((UINT32)E[9] << 8) | ((UINT32)E[10] << 16) | ((UINT32)E[11] << 24);
+    if (E[4] == 0xEE) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: GPT card, settings stay in RAM\n"));
+      return FALSE;
+    }
+    if (E[4] != 0 && Start < SUNXI_SD_FIRST_PARTITION) {
+      DEBUG ((DEBUG_ERROR, "SunxiMmc: partition %u starts at sector %u, settings stay in RAM\n", (UINT32)I + 1, Start));
+      return FALSE;
+    }
+  }
+  Boot0 = FALSE;
+  if (!EFI_ERROR (MmcReadRetry (Priv, 16, 1, Sec)) && CompareMem (B + 4, "eGON.BT0", 8) == 0) {
+    Boot0 = TRUE;
+  }
+  if (!Boot0 && !EFI_ERROR (MmcReadRetry (Priv, 256, 1, Sec)) && CompareMem (B + 4, "eGON.BT0", 8) == 0) {
+    Boot0 = TRUE;
+  }
+  if (!Boot0) {
+    DEBUG ((DEBUG_ERROR, "SunxiMmc: not a firmware card, settings stay in RAM\n"));
+  }
+  return Boot0;
+}
+
+STATIC
+EFI_STATUS
+InstallSdNv (
+  VOID
+  )
+{
+  EFI_HANDLE  Handle = NULL;
+
+  return gBS->InstallMultipleProtocolInterfaces (&Handle, &gSunxiSdNvProtocolGuid, &mSdNv, NULL);
+}
+
 /**
   EFI_BLOCK_IO_PROTOCOL.ReadBlocks — chunk the request into bursts.
 **/
@@ -776,7 +1021,9 @@ SunxiMmcDxeEntry (
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_ERROR, "SunxiMmc: no usable SD card (%r)\n", Status));
     FreePool (Priv);
-    return Status;
+    // Stay loaded and say "no settings window", so the variable store driver
+    // (which waits for this protocol) starts RAM-only instead of never.
+    return InstallSdNv ();
   }
 
   //
@@ -794,7 +1041,7 @@ SunxiMmcDxeEntry (
     DEBUG ((DEBUG_ERROR, "SunxiMmc: block-0 self-test FAILED: %r\n", Status));
     FreePool (Probe);
     FreePool (Priv);
-    return Status;
+    return InstallSdNv ();
   }
   DEBUG ((DEBUG_ERROR,
     "SunxiMmc: block-0 read OK — MBR sig=0x%02x%02x (expect 0x55AA), "
@@ -842,5 +1089,10 @@ SunxiMmcDxeEntry (
 
   DEBUG ((DEBUG_ERROR, "SunxiMmc: BlockIo installed (handle %p)\n",
     Priv->Handle));
-  return EFI_SUCCESS;
+
+  mNvPriv      = Priv;
+  mSdNv.Usable = MmcSettingsWindowFree (Priv);
+  DEBUG ((DEBUG_ERROR, "SunxiMmc: settings window (sectors %u-%u): %a\n", SUNXI_SD_NV_FIRST_SECTOR,
+          SUNXI_SD_NV_FIRST_SECTOR + SUNXI_SD_NV_SECTORS - 1, mSdNv.Usable ? "usable" : "not used"));
+  return InstallSdNv ();
 }
