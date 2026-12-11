@@ -10,7 +10,12 @@
  *   1. prints "EDK2-STUB" on UART0 (0x02500000) as a progress marker,
  *   2. copies the unmodified EDK2 FD from item + 0x10000 to 0x41000000
  *      (the address the FD is built and validated for),
- *   3. jumps there with x0..x3 = 0 (no DTB; EDK2 uses its own memory map).
+ *   3. starts the SCP co-processor (SMC 0x8000ff10),
+ *   4. asks BL31 to enter the FD at EL2 (SMC 0x8000ff40), so EDK2 and the OS
+ *      it starts run at EL2 and Linux can use KVM; if BL31 returns from that
+ *      call, it jumps to the FD at EL1 as before. x0..x3 = 0 either way
+ *      (no DTB; EDK2 uses its own memory map). STUB_DEFSYM=STAY_EL1=1 builds
+ *      the old EL1-only stub.
  * MMU and caches are off on entry from BL31, so a plain copy followed by an
  * I-cache invalidate is enough.
  *
@@ -252,13 +257,14 @@ _start:
          * use its built-in memory PCDs. EDK2 never needs U-Boot's DTB: GRUB
          * loads the OS device tree itself.
          */
-.ifdef ENTER_EL2
+.ifndef STAY_EL1
         /*
          * Enter EDK2 at EL2 instead of EL1, so the OS it starts gets EL2 too (KVM). The vendor BL31 (TF-A v2.5,
          * sunxi SiP service) has a "run OS" call for this, next to the EL1 one U-Boot uses (0x8000ff04):
          * SMC32 0x8000ff40, x1 = entry (32-bit), x2 = x0 at the entry, x3 = 1 for AArch64. BL31 builds the
          * non-secure context with SPSR 0x3c9 (EL2h, DAIF masked) and erets there; it does not return.
-         * If it does return (another BL31 without the call), carry on at EL1 exactly as before.
+         * Present in the BL31 of the Orange Pi Zero 3W / Zero 4 images (v2.5 7dddb263a) and Radxa's Cubie A7A
+         * image (v2.5 5fc237a6a). If it does return (another BL31 without the call), carry on at EL1 as before.
          */
         ldr     x9, =0x02500000         /* "2" = asking BL31 for EL2 */
 11:     ldr     w12, [x9, #0x14]

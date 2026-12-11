@@ -171,6 +171,10 @@ chroot $R bash -euxc "
   locale-gen en_US.UTF-8; update-locale LANG=en_US.UTF-8
   useradd -m -s /bin/bash -G sudo,adm,audio,video,render,input,plugdev,netdev,bluetooth ubuntu || true
   echo ubuntu:ubuntu | chpasswd; chage -d 0 ubuntu          # must change at first login
+  # Virtual machines: edk2-a733 v1.1+ starts Linux at EL2, so KVM works. QEMU for arm64 guests, its UEFI firmware
+  # (qemu-efi-aarch64 = AAVMF), and the kvm group for the user (an SSH login does not get the desktop's ACL on /dev/kvm).
+  apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils
+  usermod -aG kvm ubuntu
   systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service a733-wifi-firmware.service
   systemctl set-default graphical.target
   apt-get clean; rm -rf /var/lib/apt/lists/*

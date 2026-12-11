@@ -238,6 +238,9 @@ def main():
     out.add_argument('--spi-out', metavar='spi.bin', help='write an SPI-flash image instead (Cubie A7A); flash it on '
                      'the board with: sudo flash_erase /dev/mtd0 0 0 && sudo flashcp spi.bin /dev/mtd0')
     out.add_argument('--write', metavar='/dev/sdX', help='write straight to a removable SD card')
+    out.add_argument('--update', metavar='/dev/sdX', help='update the firmware on a card made earlier (also the card '
+                     'the board is running from, e.g. /dev/mmcblk0): rewrites only boot0 and the firmware in the first '
+                     '32 MB, keeps every partition (the OS, the Wi-Fi files) as it is')
     ap.add_argument('--yes', action='store_true', help='do not ask before writing to --write')
     ap.add_argument('--firmware-only', action='store_true',
                     help='a firmware card: boot0 + edk2-a733, no OS (on the Zero 3W / Zero 4 also a 64 MB FAT32 '
@@ -275,6 +278,9 @@ def main():
     if a.spi_out:
         if 'spi' not in b:
             die(f'{b["name"]}: no SPI-flash layout known for this board')
+    elif a.update:
+        if a.os_image or a.firmware_only:
+            die('--update changes only the firmware: no --os-image or --firmware-only')
     elif a.firmware_only:
         if a.os_image:
             die('--firmware-only and --os-image exclude each other')
@@ -291,14 +297,19 @@ def main():
         stub = a.stub
         if stub is None and os.path.exists(os.path.join(here, 'stub.bin')):
             stub = os.path.join(here, 'stub.bin')      # the release kit ships the assembled stub (no cross assembler needed)
-        cmd = [sys.executable, mkpackage] + (['--stub', stub] if stub else []) + [vpkg, a.firmware, npkg]
+        stub_el1 = os.path.join(os.path.dirname(stub), 'stub-el1.bin') if stub else None
+        cmd = [sys.executable, mkpackage] + (['--stub', stub] if stub else []) + \
+              (['--stub-el1', stub_el1] if stub_el1 and os.path.exists(stub_el1) else []) + [vpkg, a.firmware, npkg]
         r = subprocess.run(cmd, capture_output=True, text=True)
-        print('\n'.join('  ' + l for l in r.stdout.splitlines() if 'Gate' in l or 'sha256' in l))
+        print('\n'.join('  ' + l for l in r.stdout.splitlines() if 'Gate' in l or 'sha256' in l or 'stub: EDK2' in l))
         if r.returncode != 0 or 'Gate A' not in r.stdout or 'Gate B' not in r.stdout or 'FAIL' in r.stdout:
             die('mkpackage did not pass Gate A and Gate B; nothing written\n' + r.stdout + r.stderr)
         pkg = open(npkg, 'rb').read()
         if a.spi_out:
             make_spi(a, b, pkg, t)
+            return
+        if a.update:
+            update_device(a.update, b, boot0, pkg, a.yes)
             return
         if b['package_sector'] * SECTOR + len(pkg) > RESERVED_END * SECTOR:
             die('boot package does not fit before sector 65536')
@@ -383,6 +394,49 @@ def make_spi(a, b, pkg, tmp):
     print(f'Done: {a.spi_out}  ({spi["size"] >> 20} MB, SHA-256 {sha256_file(a.spi_out)})')
     print('  On the board: sudo flash_erase /dev/mtd0 0 0 && sudo flashcp ' + os.path.basename(a.spi_out) + ' /dev/mtd0')
     print('  It boots from SPI when the SD card carries no boot0 (an edk2-a733 OS image written as is, not by this tool).')
+
+
+def update_device(dev, b, boot0, pkg, yes):
+    """Rewrite boot0 and the boot package in place. Only sectors below RESERVED_END are written, and only on a card
+    that already starts this board's firmware and whose partitions all start at or after RESERVED_END."""
+    name = os.path.basename(os.path.realpath(dev))
+    sysb = f'/sys/block/{name}'
+    if not os.path.isdir(sysb):
+        die(f'{dev}: not a whole disk (give /dev/sdX or /dev/mmcblkN, not a partition)')
+    removable = open(f'{sysb}/removable').read().strip() == '1'
+    if not (removable or 'usb' in os.path.realpath(sysb) or name.startswith('mmcblk')):
+        die(f'{dev}: not a removable / USB / SD device; refusing')
+    with open(dev, 'rb') as f:
+        mbr = f.read(SECTOR)
+        f.seek(b['boot0_sector'] * SECTOR)
+        old0 = f.read(SECTOR)
+    if old0[4:12] != b'eGON.BT0':
+        die(f'{dev}: no boot0 at sector {b["boot0_sector"]}, so it is not a firmware card for the {b["name"]}; '
+            'make one with --write')
+    if mbr[510:512] == b'\x55\xaa' and mbr[450] != 0xee:
+        for i in range(4):
+            ptype, start = mbr[446 + 16 * i + 4], struct.unpack_from('<I', mbr, 446 + 16 * i + 8)[0]
+            if ptype and start < RESERVED_END:
+                die(f'{dev}: partition {i + 1} starts at sector {start}, inside the firmware area; refusing')
+    else:
+        die(f'{dev}: no MBR partition table (a GPT card is not one this tool made); refusing')
+    if b['package_sector'] * SECTOR + len(pkg) > RESERVED_END * SECTOR:
+        die('boot package does not fit before sector 65536')
+    if not yes:
+        r = input(f'Update the firmware on {dev} (boot0 + boot package; partitions untouched)? [y/N] ')
+        if r.strip().lower() != 'y':
+            die('cancelled, nothing written')
+    with open(dev, 'r+b', buffering=0) as f:
+        f.seek(b['boot0_sector'] * SECTOR); f.write(boot0)
+        f.seek(b['package_sector'] * SECTOR); f.write(pkg)
+        os.fsync(f.fileno())
+    with open(dev, 'rb') as f:
+        f.seek(b['boot0_sector'] * SECTOR); ok0 = f.read(len(boot0)) == boot0
+        f.seek(b['package_sector'] * SECTOR); okp = f.read(len(pkg)) == pkg
+    if not (ok0 and okp):
+        die('read-back of boot0 / boot package failed: do not restart the board; write the card again')
+    print(f'Done: {dev} updated (boot0 sector {b["boot0_sector"]}, package sector {b["package_sector"]}, '
+          f'SHA-256 {hashlib.sha256(pkg).hexdigest()[:16]}...), read back. Restart the board.')
 
 
 def write_device(image, dev, yes):

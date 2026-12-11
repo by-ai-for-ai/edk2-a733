@@ -20,7 +20,8 @@ EDK2 item (loaded by boot0 to 0x4A000000, entered by BL31 in AArch64 EL1):
   +0x0000  `b +0x1000`  (BL31 only treats word 0 = 0x14xxxxxx as 64-bit)
   +0x0004  "uboot" header fields: checksum, align 0x4000, length x2,
            version strings, base 0x4a000000, two config words (+0xb0/+0xb4)
-  +0x1000  stub (stub.S): copy FD to 0x41000000, jump
+  +0x1000  stub (stub.S): copy FD to 0x41000000, start the SCP, enter the FD at EL2
+           through BL31 (SMC 0x8000ff40; EL1 jump if BL31 refuses)
   +0x10000 the EDK2 FD, unmodified
 """
 import hashlib, struct, subprocess, sys, os
@@ -80,10 +81,20 @@ def build_package(header, items):
 UBOOT_ITEM_OFFSET = 0x800   # first item's data offset in build_package()
 
 
-def assemble_stub():
+# Vendor BL31 (the package's "monitor" item) builds whose SiP service has the "run OS at EL2" call (0x8000ff40), each
+# disassembled and tested on hardware (El2Probe, then Linux at EL2 with KVM). Only these get the EL2 stub; any other
+# BL31 (e.g. the Orange Pi 4 Pro's, not checked yet) gets the EL1 stub, as before v1.1.0.
+EL2_BL31 = {
+    # Also the Orange Pi 4 Pro's (byte-identical in its boot package); EL2 tested on the Zero 3W and Zero 4.
+    '8af16b86ae8e2eff634a3ebca76a8cdf3c10b3540387573d46c3d785545b2632': 'TF-A v2.5 7dddb263a (Orange Pi)',
+    '6bce6f30c11ef47e89518989df64b8cf3b960fc50d67187b5bc765e8202f5fd1': 'TF-A v2.5 5fc237a6a (Radxa Cubie A7A)',
+}
+
+
+def assemble_stub(el1=False):
     obj = os.path.join(HERE, 'stub.o')
     binf = os.path.join(HERE, 'stub.bin')
-    defs = []
+    defs = ['--defsym', 'STAY_EL1=1'] if el1 else []
     for d in filter(None, os.environ.get('STUB_DEFSYM', '').split(',')):   # e.g. STUB_DEFSYM=DUMP_HEADER=1
         defs += ['--defsym', d]
     subprocess.run(['aarch64-linux-gnu-as'] + defs + ['-o', obj, os.path.join(HERE, 'stub.S')], check=True)
@@ -155,11 +166,15 @@ def selftest(ref_pkg):
 
 
 def main():
-    stub_bin = None
-    if '--stub' in sys.argv:                 # prebuilt stub.bin: no cross assembler needed
+    stub_bin = stub_el1_bin = None
+    if '--stub' in sys.argv:                 # prebuilt stub.bin (EL2 entry): no cross assembler needed
         i = sys.argv.index('--stub'); stub_bin = open(sys.argv[i + 1], 'rb').read(); del sys.argv[i:i + 2]
-    if '--dump-stub' in sys.argv:             # release builds: write the assembled stub
+    if '--stub-el1' in sys.argv:             # prebuilt stub-el1.bin, for a BL31 not on the EL2 list
+        i = sys.argv.index('--stub-el1'); stub_el1_bin = open(sys.argv[i + 1], 'rb').read(); del sys.argv[i:i + 2]
+    if '--dump-stub' in sys.argv:             # release builds: write the assembled stubs
         i = sys.argv.index('--dump-stub'); open(sys.argv[i + 1], 'wb').write(assemble_stub()); print('stub written'); return
+    if '--dump-stub-el1' in sys.argv:
+        i = sys.argv.index('--dump-stub-el1'); open(sys.argv[i + 1], 'wb').write(assemble_stub(el1=True)); print('stub written'); return
     if len(sys.argv) < 3:
         print('usage: mkpackage.py [--stub stub.bin] <vendor boot_package_a733_nvme.fex> <EDK2 .fd> [out.pkg]')
         sys.exit(2)
@@ -174,6 +189,14 @@ def main():
     # run patch-entry.py on it first.
     if struct.unpack_from('<I', fd, 4)[0] == 0x14000000:
         sys.exit('REFUSED: %s still has the entry placeholder "b ." at offset 4 - run tools/spi-release/patch-entry.py' % sys.argv[2])
+    bl31 = hashlib.sha256(items[1][2]).hexdigest()
+    if bl31 in EL2_BL31:
+        print('  stub: EDK2 entered at EL2 (KVM), vendor BL31 %s' % EL2_BL31[bl31])
+    else:
+        print('  stub: EDK2 entered at EL1, vendor BL31 %s... is not on the EL2 list' % bl31[:16])
+        if stub_bin is not None and stub_el1_bin is None:
+            sys.exit('REFUSED: this BL31 needs the EL1 stub: pass --stub-el1 stub-el1.bin (or no --stub, to assemble it)')
+        stub_bin = stub_el1_bin if stub_el1_bin is not None else assemble_stub(el1=True)
     edk2_item = build_edk2_item(fd, items[0][2], stub_bin)
     pkg = build_package(header, [(items[0][0], items[0][1], edk2_item), items[1], items[2]])
     # Gate B: parse back and re-verify every checksum
