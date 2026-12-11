@@ -340,6 +340,7 @@
   Platform/OrangePi/OrangePiZero3WPkg/Application/DpProbe/DpProbe.inf
   Platform/OrangePi/OrangePiZero3WPkg/Application/SdioProbe/SdioProbe.inf
   Platform/OrangePi/OrangePiZero3WPkg/Application/WifiTest/WifiTest.inf
+  Platform/OrangePi/OrangePiZero3WPkg/Application/El2Probe/El2Probe.inf   # bench: BL31 EL2 run-OS call
   #
   # SEC / PrePi — entry point from TF-A BL31, goes straight to DXE (no PEI).
   # ArmVirtPrePiUniCoreRelocatable is the standard EDK2 PrePi for BL33 payloads.

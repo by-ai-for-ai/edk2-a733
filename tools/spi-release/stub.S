@@ -252,6 +252,25 @@ _start:
          * use its built-in memory PCDs. EDK2 never needs U-Boot's DTB: GRUB
          * loads the OS device tree itself.
          */
+.ifdef ENTER_EL2
+        /*
+         * Enter EDK2 at EL2 instead of EL1, so the OS it starts gets EL2 too (KVM). The vendor BL31 (TF-A v2.5,
+         * sunxi SiP service) has a "run OS" call for this, next to the EL1 one U-Boot uses (0x8000ff04):
+         * SMC32 0x8000ff40, x1 = entry (32-bit), x2 = x0 at the entry, x3 = 1 for AArch64. BL31 builds the
+         * non-secure context with SPSR 0x3c9 (EL2h, DAIF masked) and erets there; it does not return.
+         * If it does return (another BL31 without the call), carry on at EL1 exactly as before.
+         */
+        ldr     x9, =0x02500000         /* "2" = asking BL31 for EL2 */
+11:     ldr     w12, [x9, #0x14]
+        tbz     w12, #5, 11b
+        mov     w11, #'2'
+        str     w11, [x9]
+        ldr     w0, =0x8000ff40
+        ldr     x1, =0x41000000
+        mov     x2, xzr
+        mov     x3, #1
+        smc     #0
+.endif
         mov     x0, xzr
         mov     x1, xzr
         mov     x2, xzr

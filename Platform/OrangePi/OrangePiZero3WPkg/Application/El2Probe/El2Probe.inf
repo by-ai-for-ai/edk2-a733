@@ -1,0 +1,28 @@
+## @file
+#  El2Probe: test the vendor BL31's "run OS at EL2" SiP call (0x8000ff40). Bench tool, not in the FV.
+#
+#  Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = El2Probe
+  FILE_GUID      = 5e2a9c41-7b3d-4f08-9a61-a7330d0c0e12
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = El2ProbeMain
+
+[Sources]
+  El2Probe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiLib
+  UefiBootServicesTableLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  ArmSmcLib
+  ArmLib
