@@ -749,6 +749,26 @@ DumpBootOptions (
   EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
 }
 
+STATIC UINTN  mBlockIoCount;
+
+STATIC
+UINTN
+CountBlockIo (
+  VOID
+  )
+{
+  EFI_HANDLE  *Handles;
+  UINTN       Count;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles))) {
+    return 0;
+  }
+
+  FreePool (Handles);
+  return Count;
+}
+
+
 //
 // Signal gEfiEndOfDxeEventGroupGuid. Without this, MdeModulePkg's
 // SecurityStubDxe Defer3rdPartyImageLoad() returns EFI_ACCESS_DENIED for every
@@ -872,6 +892,7 @@ PlatformBootManagerAfterConsole (
 #endif
   RenameStaleSdOptions ();
   EfiBootManagerRefreshAllBootOption ();
+  mBlockIoCount = CountBlockIo ();
 
   //
   // Always keep the embedded UEFI Shell available as a recovery option.
@@ -1160,6 +1181,100 @@ DrawStatusBar (
   }
 }
 
+//
+// Disks that show up during the countdown. A USB drive behind a USB-C dock or hub can enumerate a second or two after
+// the boot options were refreshed (the hub's port reset times out once, then succeeds), and then it had no boot
+// option: BDS found nothing to boot and opened Setup instead of the installed system (Orange Pi Zero 4, reboot from
+// Linux, 3 boots out of 4). The countdown runs for several seconds anyway: when the number of block devices changes,
+// refresh the boot options again, and keep the UEFI Shell after the new disk so it is not started first.
+//
+STATIC
+VOID
+RefreshForLateDisks (
+  VOID
+  )
+{
+  EFI_GUID                      ShellGuid = { 0x7C04A583, 0x9E3E, 0x4f1c, { 0xAD, 0x65, 0xE0, 0x52, 0x68, 0xD0, 0xB4, 0xD1 } };
+  EFI_GUID                      UiAppGuid = { 0x462CAA21, 0x7614, 0x4503, { 0x83, 0x6E, 0x8A, 0xB6, 0xF4, 0x66, 0x23, 0x31 } };
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+  UINTN                         Count;
+  UINTN                         I;
+  UINTN                         J;
+  UINTN                         K;
+  UINTN                         Now;
+  EFI_GUID                      *G;
+  UINT16                        *Order;
+  UINT16                        *NewOrder;
+  UINTN                         Size;
+  UINTN                         N;
+  UINT16                        Last[2];
+  UINTN                         LastCount;
+
+  Now = CountBlockIo ();
+  if (Now == mBlockIoCount) {
+    return;
+  }
+
+  DEBUG ((DEBUG_ERROR, "\nPlatformBds: %u block devices now (was %u): refreshing the boot options\n",
+          (UINT32)Now, (UINT32)mBlockIoCount));
+  mBlockIoCount = Now;
+  EfiBootManagerRefreshAllBootOption ();
+
+  //
+  // The refresh appends new options to BootOrder, behind "Enter Setup" (UiApp, a hidden but bootable option) and the
+  // UEFI Shell, so BDS would start Setup before the new disk. Move those two to the end of BootOrder; the options
+  // themselves stay as they are (the ESC/F2 hot key points at Setup's option number).
+  //
+  LastCount = 0;
+  Opts      = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  for (I = 0; (I < Count) && (LastCount < 2); I++) {
+    G = FvFileGuidOf (Opts[I].FilePath);
+    if ((G != NULL) && (CompareGuid (G, &UiAppGuid) || CompareGuid (G, &ShellGuid))) {
+      Last[LastCount++] = (UINT16)Opts[I].OptionNumber;
+    }
+  }
+
+  EfiBootManagerFreeLoadOptions (Opts, Count);
+  Order = NULL;
+  if (!EFI_ERROR (GetEfiGlobalVariable2 (L"BootOrder", (VOID **)&Order, &Size)) && (Order != NULL)) {
+    N        = Size / sizeof (UINT16);
+    NewOrder = AllocatePool (Size);
+    if (NewOrder != NULL) {
+      K = 0;
+      for (I = 0; I < N; I++) {
+        for (J = 0; (J < LastCount) && (Order[I] != Last[J]); J++) {
+        }
+
+        if (J == LastCount) {
+          NewOrder[K++] = Order[I];
+        }
+      }
+
+      for (J = 0; J < LastCount; J++) {
+        for (I = 0; I < N; I++) {
+          if (Order[I] == Last[J]) {
+            NewOrder[K++] = Last[J];
+            break;
+          }
+        }
+      }
+
+      gRT->SetVariable (
+             L"BootOrder",
+             &gEfiGlobalVariableGuid,
+             EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+             K * sizeof (UINT16),
+             NewOrder
+             );
+      FreePool (NewOrder);
+    }
+
+    FreePool (Order);
+  }
+
+  DumpBootOptions ();
+}
+
 VOID
 EFIAPI
 PlatformBootManagerWaitCallback (
@@ -1170,6 +1285,7 @@ PlatformBootManagerWaitCallback (
   UINTN  Rows;
 
   DEBUG ((DEBUG_ERROR, "."));
+  RefreshForLateDisks ();
   //
   // BDS calls this once per second while it waits for the boot timeout, with the hot-keys live: show the key
   // hints and the countdown here, on the bottom line of the boot screen.

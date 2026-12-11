@@ -55,6 +55,26 @@ On the Cubie A7A a firmware-only card is just the 32 MB. The installer never wri
 board's firmware chip); `InstallOs --override` from the UEFI Shell lifts that for advanced users, once SD-card
 writing is supported.
 
+## Update the firmware on a card you already have
+
+`--update` rewrites only boot0 and the firmware in the card's first 32 MB; the partitions (the OS, the Wi-Fi files)
+stay as they are. It works on a card in a reader and on the card the board is running from:
+
+    # on the board itself (Orange Pi Zero 3W shown; the card is /dev/mmcblk0 there)
+    sudo ./a733-make-card --board orangepi-zero3w \
+        --vendor-image Orangepizero3w_1.0.2_ubuntu_jammy_desktop_xfce_linux6.6.98.img \
+        --firmware edk2-a733-orangepi-zero3w-v1.1.0.fd --update /dev/mmcblk0
+
+It refuses a disk without this board's boot0, or one with a partition inside the first 32 MB. Restart the board when
+it says `Done`.
+
+## Virtual machines: EL2
+
+From v1.1.0 the loader stub asks the vendor BL31 to start the firmware at EL2, so Linux can use KVM. That BL31 call
+was checked by disassembly and on hardware for specific builds only, so the tool hashes the BL31 in your vendor image
+and prints which stub it used: `stub: EDK2 entered at EL2 (KVM)` for Orange Pi's TF-A v2.5 7dddb263a and Radxa's
+5fc237a6a, otherwise `stub: EDK2 entered at EL1` (the kit ships both stubs: `stub.bin` and `stub-el1.bin`).
+
 ## Cubie A7A: firmware in the SPI flash (optional)
 
 The A7A has an 8 MB SPI-NOR flash (Winbond 25Q64JW) that ships with only a factory test pattern. With the firmware
