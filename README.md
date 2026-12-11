@@ -117,6 +117,15 @@ unpinned. An r5.4 install gets `/dev/kvm` with v1.1.0 alone; for VMs, copy your 
 over the one in `/boot/efi/dtb/`, install `qemu-system-arm qemu-efi-aarch64`, add yourself to the `kvm` group and
 restart (or install r6 from the firmware menu).
 
+### NVMe on the Cubie A7A
+
+With a PCIe to M.2 board on the A7A's PCIe ribbon connector, v1.2.0 brings the link up at Gen3 in a tenth of a second
+and treats the NVMe drive like any other: it is in the boot list, and Install an OS offers it as a target. Tested with
+an iUniker "PCIe TO M.2 HAT" (INV101) and a SanDisk Optimus GX 7100 500 GB: Ubuntu r7 XFCE installed onto the NVMe in
+6 min 55 s, the board boots from it unattended once it is first in the boot order, and Linux reads it at about
+680 MB/s. Not every M.2 board works on this connector: a ZP511 board with its "RP15" ribbon never got a link, with
+Radxa's own software either.
+
 ### Saved settings
 
 From v1.2.0, a board that starts from an SD card keeps its UEFI settings on that card: the boot order, the boot
