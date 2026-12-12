@@ -346,6 +346,55 @@ ByaiGfxClose (
   }
 }
 
+#define OUTRO_UP_FRAMES    8
+#define OUTRO_DOWN_FRAMES  8
+
+VOID
+EFIAPI
+ByaiGfxOutro (
+  VOID
+  )
+{
+  BYAI_SURFACE  *S;
+  UINT32        *Start;
+  INT32         I;
+  INT32         N;
+  INT32         K;
+
+  S = &mSurface;
+  if (S->Px == NULL) {
+    return;
+  }
+
+  Start = AllocatePages (mPages);
+  if (Start != NULL) {
+    N = S->W * S->H;
+    CopyMem (Start, S->Px, (UINTN)N * sizeof (UINT32));
+    for (I = 1; I <= OUTRO_UP_FRAMES; I++) {
+      for (K = 0; K < N; K++) {
+        S->Px[K] = GfxMix (Start[K] & 0xFFFFFF, 0xFFFFFF, (UINT32)(I * 256 / OUTRO_UP_FRAMES));
+      }
+
+      S->Dx0 = 0;
+      S->Dy0 = 0;
+      S->Dx1 = S->W;
+      S->Dy1 = S->H;
+      ByaiGfxPresent ();
+      gBS->Stall (INTRO_FRAME_US);
+    }
+
+    FreePages (Start, mPages);
+  }
+
+  for (I = 1; I <= OUTRO_DOWN_FRAMES; I++) {
+    GfxFill (S, 0, 0, S->W, S->H, GfxMix (0xFFFFFF, 0x000000, (UINT32)(I * 256 / OUTRO_DOWN_FRAMES)), 255);
+    ByaiGfxPresent ();
+    gBS->Stall (INTRO_FRAME_US);
+  }
+
+  ByaiGfxClose (TRUE);
+}
+
 #pragma pack(1)
 typedef struct {
   UINT16    Type;

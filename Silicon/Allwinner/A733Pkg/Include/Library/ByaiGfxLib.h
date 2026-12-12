@@ -42,6 +42,16 @@ ByaiGfxIntroIn (
   );
 
 /**
+  The way out, before handing the display to a boot loader or an operating system: the screen fades up to white,
+  the white fades down to black, and the surface is freed with the text console cleared (as ByaiGfxClose (TRUE)).
+**/
+VOID
+EFIAPI
+ByaiGfxOutro (
+  VOID
+  );
+
+/**
   Copy the part of the surface that changed since the last call to the display.
 **/
 VOID

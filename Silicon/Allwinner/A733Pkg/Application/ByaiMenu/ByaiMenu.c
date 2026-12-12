@@ -466,7 +466,7 @@ StartFromDrive (
 
     if ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) && (Count > 0)) {
       ByaiGfxSerialWrite (L"\n");
-      ByaiGfxClose (TRUE);
+      ByaiGfxOutro ();                             // fade through white, then hand the display over
       EfiBootManagerBoot (&Options[Map[Sel]]);
       ByaiGfxOpen (&mS, &mChrome);                 // it came back: the option failed or returned
     }
@@ -551,7 +551,7 @@ ByaiMenuMain (
       ReadKey (&Key);
       if (Key.ScanCode == SCAN_ESC) {
         ByaiGfxSerialWrite (L"\n");
-        ByaiGfxClose (TRUE);
+        ByaiGfxOutro ();
         return EFI_SUCCESS;
       }
 
@@ -584,7 +584,7 @@ ByaiMenuMain (
         StartFromDrive ();
         break;
       case ActContinue:
-        ByaiGfxClose (TRUE);
+        ByaiGfxOutro ();
         return EFI_SUCCESS;
       case ActSetup:
         RunFvFile (&mSetupFile, FALSE);
