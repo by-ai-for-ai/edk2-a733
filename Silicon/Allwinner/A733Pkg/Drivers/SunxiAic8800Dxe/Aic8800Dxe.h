@@ -32,6 +32,8 @@
 #include <Protocol/A733Wifi.h>
 #include <Guid/FileInfo.h>
 
+#include "AicTransport.h"
+
 //
 // SDIO transport (function 1, V3 register map)
 //

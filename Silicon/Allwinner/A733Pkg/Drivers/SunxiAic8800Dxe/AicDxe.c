@@ -33,6 +33,7 @@ UINT8                  gAicApMac[6];
 BOOLEAN                gAicLinkUp;
 EFI_HANDLE             gAicNicHandle;
 CONST A733_BOARD_DESC  *gAicBoard;
+CONST AIC_TRANSPORT    *gAicBus = &gAicSdioBus;    // the only bus so far; the USB transport will choose at bind time
 
 STATIC EFI_HANDLE       mWifiHandle;
 STATIC EFI_EVENT        mPollTimer;

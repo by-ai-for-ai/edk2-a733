@@ -32,7 +32,6 @@ typedef struct {
 
 STATIC AIC_RX_SLOT  *mRxq;            // AIC_RXQ_DEPTH slots, allocated at bring-up
 STATIC UINTN        mRxDropped;
-STATIC UINTN        mOtherInts;
 UINTN               gAicStatReads;
 UINTN               gAicStatReadBytes;
 UINTN               gAicStatTx;
@@ -82,16 +81,20 @@ AicCommandFrame (
   UINT32  Len;
 
   WireLen = 4 + 8 + ParamLen;
-  Len     = (4 + 4 + 8 + ParamLen + 3) & ~3U;
-  if ((Len % AIC_BLOCK) != 0) {
-    Len = ((Len + 4) + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1);
+  if (gAicBus->BlockFramed) {
+    Len = (4 + 4 + 8 + ParamLen + 3) & ~3U;
+    if ((Len % AIC_BLOCK) != 0) {
+      Len = ((Len + 4) + AIC_BLOCK - 1) & ~(AIC_BLOCK - 1);
+    }
+  } else {
+    Len = 4 + 4 + 8 + ParamLen;                  // USB: exactly the frame, no padding
   }
 
-  ZeroMem (Frame, Len);
+  ZeroMem (Frame, (Len + 3) & ~3U);
   Frame[0] = (UINT8)WireLen;
   Frame[1] = (UINT8)((WireLen >> 8) & 0x0F);
   Frame[2] = AIC_TYPE_CMD_RSP;
-  Frame[3] = AicCrc8 (Frame, 3);
+  Frame[3] = gAicBus->BlockFramed ? AicCrc8 (Frame, 3) : 0;
   WriteUnaligned16 ((UINT16 *)(Frame + 8), MsgId);
   WriteUnaligned16 ((UINT16 *)(Frame + 10), Dest);
   WriteUnaligned16 ((UINT16 *)(Frame + 12), AIC_TASK_DRV);
@@ -567,9 +570,9 @@ AicRecvFor (
   OUT UINT16  *ParamLen  OPTIONAL
   )
 {
-  UINTN    Ticks;
-  UINT8    V;
-  UINT32   Bytes;
+  UINTN            Ticks;
+  AIC_RECV_RESULT  Result;
+  UINT32           Bytes;
   UINT8    *B;
   UINT8    *P;
   UINT32   Off;
@@ -581,55 +584,18 @@ AicRecvFor (
 
   Found = FALSE;
   for (Ticks = 0; ; Ticks++) {
-    V = AicRd52 (1, AIC_F1_MISC_INT);
-    if (V == 0) {
-      if (Ticks >= TimeoutMs * 5) {
-        break;
-      }
-
-      MicroSecondDelay (200);
-      continue;
-    }
-
-    if ((V & 0x80) != 0) {
-      //
-      // "Other interrupt": clear bit 0 of reg 0x01 (vendor handler). Bounded like every other path: if the flag
-      // does not clear, give up this poll rather than spin at TPL_CALLBACK.
-      //
-      AicCmd52 (1, AIC_F1_SLEEP, TRUE, (UINT8)(AicRd52 (1, AIC_F1_SLEEP) & ~1), NULL);
-      if ((++mOtherInts & 0x3FF) == 1) {
-        DEBUG ((DEBUG_INFO, "Aic8800: other-interrupt status %02x (%u so far)\n", V, mOtherInts));
-      }
-
-      if (Ticks >= TimeoutMs * 5) {
-        break;
-      }
-
-      MicroSecondDelay (200);
-      continue;
-    }
-
-    if ((V == 120) || ((V | 8) == 127)) {
-      Bytes = (UINT32)AicRd52 (1, AIC_F1_BYTE_LEN);
-      if ((Bytes == 0) || (Bytes > 128)) {
-        DEBUG ((DEBUG_ERROR, "Aic8800: byte-mode length %u units rejected\n", Bytes));
-        break;
-      }
-
-      Bytes *= 4;
-    } else if ((V | 8) > 120) {
-      Bytes = (V & 0x07) * AIC_BLOCK;
-    } else {
-      Bytes = (V & 0x7F) * AIC_BLOCK;
-    }
-
-    if ((Bytes == 0) || (Bytes > sizeof (mRx))) {
-      DEBUG ((DEBUG_ERROR, "Aic8800: receive status %02x (%u bytes) ignored\n", V, Bytes));
-      break;
-    }
-
-    if (EFI_ERROR (AicCmd53 (1, AIC_F1_RD_FIFO, FALSE, mRx, Bytes))) {
+    Result = gAicBus->Recv (mRx, sizeof (mRx), &Bytes);
+    if (Result == AicRecvError) {
       return FALSE;
+    }
+
+    if (Result == AicRecvNothing) {
+      if (Ticks >= TimeoutMs * 5) {
+        break;
+      }
+
+      MicroSecondDelay (gAicBus->PollGapUs);
+      continue;
     }
 
     gAicStatReads++;
@@ -670,7 +636,7 @@ AicRecvFor (
           }
         }
 
-        Off += (60 + PktLen + 3) & ~3U;
+        Off += gAicBus->RxDataAligned ? ((60 + PktLen + 3) & ~3U) : (60 + PktLen);
         continue;
       }
 
@@ -743,7 +709,7 @@ AicCall (
   UINTN       Try;
   EFI_STATUS  Status;
 
-  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) == 0) && (Try < 1000); Try++) {
+  for (Try = 0; !gAicBus->CommandRoom () && (Try < 1000); Try++) {
     MicroSecondDelay (1000);
   }
 
@@ -753,7 +719,7 @@ AicCall (
   }
 
   Len    = AicCommandFrame (Id, Dest, (CONST UINT8 *)In, InLen, mFrame);
-  Status = AicCmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mFrame, Len);
+  Status = gAicBus->Send (mFrame, Len, TRUE);
   if (EFI_ERROR (Status)) {
     return Status;
   }
@@ -836,12 +802,17 @@ AicSendEthernet (
   Payload = Len - 14;
   Adv     = 28 + Payload;
   Aligned = (4 + Adv + 3) & ~(UINTN)3;
-  Final   = ((Aligned % AIC_BLOCK) == 0) ? Aligned : ((Aligned + 4 + AIC_BLOCK - 1) & ~(UINTN)(AIC_BLOCK - 1));
+  if (gAicBus->BlockFramed) {
+    Final = ((Aligned % AIC_BLOCK) == 0) ? Aligned : ((Aligned + 4 + AIC_BLOCK - 1) & ~(UINTN)(AIC_BLOCK - 1));
+  } else {
+    Final = Aligned;
+  }
+
   ZeroMem (mTx, Final);
   mTx[0] = (UINT8)Adv;
   mTx[1] = (UINT8)((Adv >> 8) & 0x0F);
   mTx[2] = AIC_TYPE_DATA_TX;
-  mTx[3] = AicCrc8 (mTx, 3);
+  mTx[3] = gAicBus->BlockFramed ? AicCrc8 (mTx, 3) : 0;
   D      = mTx + 4;
   WriteUnaligned16 ((UINT16 *)D, (UINT16)Payload);
   if ((Eth[12] == 0x88) && (Eth[13] == 0x8E)) {
@@ -855,10 +826,9 @@ AicSendEthernet (
   D[25] = gAicStaIdx;
   CopyMem (mTx + 32, Eth + 14, Payload);
   //
-  // Data only goes out while the chip has more than 2 free buffers (vendor DATA_FLOW_CTRL_THRESH); each frame takes
-  // one. Commands keep the last two.
+  // Data only goes out while the bus says there is room for it (commands keep a reserve).
   //
-  for (Try = 0; (AicRd52 (1, AIC_F1_FLOW) <= 2) && (Try < 200); Try++) {
+  for (Try = 0; !gAicBus->DataRoom () && (Try < 200); Try++) {
     MicroSecondDelay (200);
   }
 
@@ -871,7 +841,7 @@ AicSendEthernet (
     return EFI_NOT_READY;
   }
 
-  return AicCmd53 (1, AIC_F1_WR_FIFO, TRUE, (UINT32 *)mTx, (UINT32)Final);
+  return gAicBus->Send (mTx, (UINT32)Final, FALSE);
 }
 
 /**
@@ -1008,21 +978,9 @@ AicChipBringUpAt (
 
   AicReorderReset ();
 
-  Status = AicSdioInit ();
+  Status = gAicBus->Up (Speed);
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_ERROR, "Aic8800: SDIO bring-up failed: %r\n", Status));
     return Status;
-  }
-
-  Speed = AicSdioSetSpeed (Speed);
-  DEBUG ((DEBUG_ERROR, "Aic8800: SDIO card clock %a\n", (Speed == 2) ? "50 MHz (high speed)" : (Speed == 1) ? "25 MHz" : "12 MHz"));
-
-  AicCmd52 (0, 0xF2, TRUE, 0x7F, NULL);
-  AicCmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
-  AicCmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
-  AicCmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
-  for (I = 0; (I < 100) && ((AicRd52 (1, AIC_F1_SLEEP) & 0x10) == 0); I++) {
-    MicroSecondDelay (10000);
   }
 
   Status = AicMemRead (AIC_CHIP_REV_ADDR, &Value);
@@ -1112,12 +1070,10 @@ AicChipBringUpAt (
     return Status;
   }
 
-  AicCmd52 (0, 0xF2, TRUE, 0x7F, NULL);
-  AicCmd52 (1, AIC_F1_BYTE_EN, TRUE, 1, NULL);
-  AicCmd52 (1, AIC_F1_WAKEUP, TRUE, AIC_WAKEUP_VALUE, NULL);
-  MicroSecondDelay (5000);
-  AicCmd52 (0, 0x04, TRUE, AIC_INTS_ENABLED, NULL);
-  AicCmd52 (1, AIC_F1_INT_ENABLE, TRUE, AIC_INTS_ENABLED, NULL);
+  Status = gAicBus->Started ();
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
 
   //
   // FullMAC configuration.

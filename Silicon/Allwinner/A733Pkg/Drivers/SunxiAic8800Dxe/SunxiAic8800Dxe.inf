@@ -18,6 +18,8 @@
   AicChip.c
   AicDxe.c
   AicSdio.c
+  AicSdioBus.c
+  AicTransport.h
   AicSnp.c
   AicWpa.c
 
