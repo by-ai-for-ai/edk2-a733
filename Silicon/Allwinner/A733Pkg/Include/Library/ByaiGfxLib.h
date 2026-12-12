@@ -28,11 +28,13 @@ ByaiGfxOpen (
   The opening transition, first half: the boot artwork, then light blooming out of its chip until the screen is
   white. Does nothing (and returns FALSE) when the firmware has no artwork. The caller then draws its first
   screen into the surface and calls ByaiGfxIntroIn, which fades the white into it.
+  The artwork is held for HoldMs milliseconds before the bloom starts; any key ends the hold early (the key is
+  used up, so it does not also act on the menu).
 **/
 BOOLEAN
 EFIAPI
 ByaiGfxIntroOut (
-  VOID
+  IN UINTN  HoldMs
   );
 
 VOID

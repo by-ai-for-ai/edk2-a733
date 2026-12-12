@@ -241,10 +241,12 @@ ByaiGfxPresent (
 BOOLEAN
 EFIAPI
 ByaiGfxIntroOut (
-  VOID
+  IN UINTN  HoldMs
   )
 {
-  BYAI_SURFACE  *S;
+  EFI_INPUT_KEY  Key;
+  UINTN          Waited;
+  BYAI_SURFACE   *S;
   INT32         Cx;
   INT32         Cy;
   INT32         Far;
@@ -263,6 +265,14 @@ ByaiGfxIntroOut (
   GfxBackdrop (S, mArt, mArtW, mArtH, 256);
   ByaiGfxPresent ();
   gBS->Stall (120000);
+  for (Waited = 0; Waited < HoldMs; Waited += 50) {
+    if (!EFI_ERROR (gBS->CheckEvent (gST->ConIn->WaitForKey))) {
+      gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
+      break;
+    }
+
+    gBS->Stall (50000);
+  }
 
   //
   // The chip sits a little below the middle of the artwork. The radius grows slowly at first and then fast

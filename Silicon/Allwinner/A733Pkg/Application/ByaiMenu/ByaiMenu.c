@@ -533,7 +533,7 @@ ByaiMenuMain (
   // The way in: light blooms out of the chip in the boot artwork until the screen is white, and the menu fades
   // in out of the white. Once, when the menu first opens.
   //
-  Intro = ByaiGfxIntroOut ();
+  Intro = ByaiGfxIntroOut (5000);                  // the artwork stays up for five seconds first (any key skips)
   Sel   = 0;
   for ( ; ; ) {
     BuildFacts ();
