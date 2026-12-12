@@ -149,6 +149,7 @@
   OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
   BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
   XzDecodeLib|Silicon/Allwinner/A733Pkg/Library/XzDecodeLib/XzDecodeLib.inf
+  ByaiGfxLib|Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib/ByaiGfxLib.inf
   TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
   CpuExceptionHandlerLib|ArmPkg/Library/ArmExceptionLib/ArmExceptionLib.inf
   ArmLib|MdePkg/Library/ArmLib/ArmBaseLib.inf
@@ -356,6 +357,7 @@
   Platform/Radxa/CubieA7APkg/Application/EthProbe/EthProbe.inf    # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/HttpProbe/HttpProbe.inf      # dev harness: HTTP fetch + SHA-256 into memory, not in the FD
+  Silicon/Allwinner/A733Pkg/Application/ByaiMenu/ByaiMenu.inf         # graphical main menu (preview: built, not yet in the FD)
 !if $(A733_INSTALLER) == TRUE
   #
   # InstallOs hashes every byte it writes and reads back (several GB): OpensslLibAccel brings OpenSSL's ARMv8

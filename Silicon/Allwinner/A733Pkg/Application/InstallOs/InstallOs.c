@@ -26,55 +26,6 @@
 #define MAX_TOKENS  32768        // ~21 tokens per image block; two 300-block images fit
 #define MAX_ENTRIES 32
 
-/**
-  Read one line from the console (echoed, Backspace edits). FALSE if Esc was pressed.
-**/
-STATIC
-BOOLEAN
-ReadLine (
-  OUT CHAR16  *Buf,
-  IN  UINTN   Max
-  )
-{
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-  UINTN          Len;
-
-  Len    = 0;
-  Buf[0] = L'\0';
-  for ( ; ; ) {
-    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
-    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
-      continue;
-    }
-
-    if (Key.ScanCode == SCAN_ESC) {
-      Print (L"\n");
-      return FALSE;
-    }
-
-    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
-      Print (L"\n");
-      return TRUE;
-    }
-
-    if (Key.UnicodeChar == CHAR_BACKSPACE) {
-      if (Len > 0) {
-        Buf[--Len] = L'\0';
-        Print (L"\b \b");
-      }
-
-      continue;
-    }
-
-    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
-      Buf[Len++] = Key.UnicodeChar;
-      Buf[Len]   = L'\0';
-      Print (L"%c", Key.UnicodeChar);
-    }
-  }
-}
-
 STATIC
 VOID
 PrintSize (
@@ -131,28 +82,6 @@ EntryStrings (
 
 STATIC
 VOID
-WaitForKey (
-  IN UINTN  Seconds
-  )
-{
-  EFI_EVENT      Events[2];
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-
-  Events[0] = gST->ConIn->WaitForKey;
-  if (EFI_ERROR (gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Events[1]))) {
-    return;
-  }
-
-  gBS->SetTimer (Events[1], TimerRelative, EFI_TIMER_PERIOD_SECONDS (Seconds));
-  gST->ConIn->Reset (gST->ConIn, FALSE);
-  gBS->WaitForEvent (2, Events, &Which);
-  gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
-  gBS->CloseEvent (Events[1]);
-}
-
-STATIC
-VOID
 Fail (
   IN CONST CHAR16  *Message,
   IN BOOLEAN       FromShell
@@ -161,10 +90,169 @@ Fail (
   UiColor (UiBad);
   Print (L"\n  %s\n", Message);
   UiColor (UiNormal);
+  UiResult (FALSE, Message, L"Nothing was written to any drive.", NULL, NULL, FromShell ? NULL : "Back to the boot menu");
   if (!FromShell) {
     Print (L"\n  Press any key to return to the boot menu.\n");
-    WaitForKey (300);
+    UiWaitKey (300);
   }
+}
+
+STATIC
+VOID
+SizeText (
+  OUT CHAR8   *Dst,
+  IN  UINTN   DstSize,
+  IN  UINT64  Bytes
+  )
+{
+  if (Bytes >= 1000000000ULL) {
+    AsciiSPrint (Dst, DstSize, "%lu.%lu GB", DivU64x32 (Bytes, 1000000000), DivU64x32 (Bytes % 1000000000, 100000000));
+  } else {
+    AsciiSPrint (Dst, DstSize, "%lu MB", DivU64x32 (Bytes, 1000000));
+  }
+}
+
+//
+// The rows of the two pickers (graphical mode shows them with a details pane; text mode prints the list).
+//
+typedef struct {
+  CHAR8           Title[128];
+  CHAR8           Detail[112];
+  CHAR8           Tag[20];
+  CHAR8           Info[420];
+  CHAR8           Value[5][160];
+  BYAI_UI_FACT    Fact[5];
+} PICK_ROW;
+
+STATIC PICK_ROW      mRow[MAX_ENTRIES];
+STATIC BYAI_UI_ITEM  mItem[MAX_ENTRIES];
+STATIC CHAR8         mNotice[400];
+
+STATIC
+VOID
+RowFact (
+  IN OUT BYAI_UI_ITEM  *It,
+  IN OUT PICK_ROW      *R,
+  IN CONST CHAR8       *Label
+  )
+{
+  R->Fact[It->FactCount].Label = Label;
+  R->Fact[It->FactCount].Value = R->Value[It->FactCount];
+  It->FactCount++;
+}
+
+/**
+  The picker row of OS entry E: name, a one-line summary and a longer description from the signed list (optional
+  "summary" and "description" strings; printable ASCII only), and the sizes.
+**/
+STATIC
+VOID
+OsRow (
+  IN  CONST CHAR8            *Js,
+  IN  CONST BYAI_JSON_TOKEN  *Tok,
+  IN  INTN                   Count,
+  IN  INTN                   E,
+  IN  UINTN                  Index
+  )
+{
+  PICK_ROW      *R;
+  BYAI_UI_ITEM  *It;
+  CHAR8         Id[96];
+  INTN          T;
+  UINT64        V;
+  UINTN         J;
+
+  R  = &mRow[Index];
+  It = &mItem[Index];
+  ZeroMem (R, sizeof (*R));
+  ZeroMem (It, sizeof (*It));
+  EntryStrings (Js, Tok, Count, E, Id, sizeof (Id), R->Title, sizeof (R->Title));
+  It->Title = R->Title;
+  It->Facts = R->Fact;
+  T         = ByaiJsonObjectGet (Js, Tok, Count, E, "summary");
+  if ((T < 0) || !ByaiJsonCopyString (Js, Tok, T, R->Detail, sizeof (R->Detail))) {
+    AsciiStrCpyS (R->Detail, sizeof (R->Detail), Id);
+  }
+
+  T = ByaiJsonObjectGet (Js, Tok, Count, E, "description");
+  if ((T < 0) || !ByaiJsonCopyString (Js, Tok, T, R->Info, sizeof (R->Info))) {
+    AsciiStrCpyS (R->Info, sizeof (R->Info), "Downloaded from the mirror, checked block by block against the signed list, then written to the drive you choose.");
+  }
+
+  for (J = 0; R->Detail[J] != '\0'; J++) {
+    if ((R->Detail[J] < 0x20) || (R->Detail[J] > 0x7E)) {
+      R->Detail[J] = '?';
+    }
+  }
+
+  for (J = 0; R->Info[J] != '\0'; J++) {
+    if ((R->Info[J] != '\n') && ((R->Info[J] < 0x20) || (R->Info[J] > 0x7E))) {
+      R->Info[J] = '?';
+    }
+  }
+
+  It->Detail = R->Detail;
+  It->Info   = R->Info;
+  T          = ByaiJsonObjectGet (Js, Tok, Count, E, "xz_size");
+  if ((T >= 0) && ByaiJsonToU64 (Js, Tok, T, &V)) {
+    SizeText (R->Value[It->FactCount], sizeof (R->Value[0]), V);
+    AsciiStrCpyS (R->Tag, sizeof (R->Tag), R->Value[It->FactCount]);
+    It->Tag = R->Tag;
+    RowFact (It, R, "Download");
+  }
+
+  T = ByaiJsonObjectGet (Js, Tok, Count, E, "raw_size");
+  if ((T >= 0) && ByaiJsonToU64 (Js, Tok, T, &V)) {
+    SizeText (R->Value[It->FactCount], sizeof (R->Value[0]), V);
+    RowFact (It, R, "On the drive");
+  }
+
+  AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), Id);
+  RowFact (It, R, "Listed as");
+}
+
+STATIC
+VOID
+DriveRow (
+  IN CONST INSTALL_TARGET  *T,
+  IN UINTN                 Index
+  )
+{
+  PICK_ROW      *R;
+  BYAI_UI_ITEM  *It;
+
+  R  = &mRow[Index];
+  It = &mItem[Index];
+  ZeroMem (R, sizeof (*R));
+  ZeroMem (It, sizeof (*It));
+  ToAscii (R->Title, sizeof (R->Title), T->Name);
+  SizeText (R->Tag, sizeof (R->Tag), T->Bytes);
+  AsciiSPrint (R->Detail, sizeof (R->Detail), "%s%a", TargetKindName (T->Kind), T->HasFirmware ? ", holds the board firmware (kept)" : "");
+  It->Title    = R->Title;
+  It->Tag      = R->Tag;
+  It->Detail   = R->Detail;
+  It->Facts    = R->Fact;
+  It->Disabled = (BOOLEAN)!T->Usable;
+  if (T->Usable) {
+    AsciiStrCpyS (R->Info, sizeof (R->Info), "Everything on this drive will be erased. You confirm on the next screen.");
+  } else {
+    AsciiSPrint (R->Info, sizeof (R->Info), "This drive cannot be used: %s.", T->Why);
+  }
+
+  It->Info = R->Info;
+  AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), R->Tag);
+  RowFact (It, R, "Size");
+  AsciiSPrint (R->Value[It->FactCount], sizeof (R->Value[0]), "%s", TargetKindName (T->Kind));
+  RowFact (It, R, "Connection");
+  if (T->HasPartTable) {
+    AsciiSPrint (R->Value[It->FactCount], sizeof (R->Value[0]), "%a, disk ID %08x", T->HasPartitions ? "partitions" : "empty partition table", T->DiskSig);
+  } else {
+    AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), "no partition table");
+  }
+
+  RowFact (It, R, "Now on it");
+  ToAscii (R->Value[It->FactCount], sizeof (R->Value[0]), (T->PathText != NULL) ? T->PathText : L"");
+  RowFact (It, R, "Path");
 }
 
 /**
@@ -253,6 +341,15 @@ ShowNotices (
 
     if (Shown == 0) {
       Print (L"\n");
+      mNotice[0] = '\0';
+    }
+
+    if (AsciiStrLen (mNotice) + AsciiStrLen (Text) + 2 < sizeof (mNotice)) {
+      if (mNotice[0] != '\0') {
+        AsciiStrCatS (mNotice, sizeof (mNotice), "\n");
+      }
+
+      AsciiStrCatS (mNotice, sizeof (mNotice), Text);
     }
 
     Print (L"  * ");
@@ -369,6 +466,13 @@ InstallOne (
     return;
   }
 
+  {
+    CHAR8  Title[160];
+
+    AsciiSPrint (Title, sizeof (Title), "Installing %a", Name);
+    UiProgressTitle (Title);
+  }
+
   Print (L"\n  Installing %a. The drive reads as blank until the very end.\n", Name);
   Sink.Write   = TargetWrite;
   Sink.Flush   = TargetFlush;
@@ -403,10 +507,18 @@ InstallOne (
     Print (L"\n  The install did NOT complete (%r). The drive was left without a partition table,\n", Status);
     UiColor (UiNormal);
     Print (L"  so it will not try to boot. The log above (and on the serial port) says which step failed.\n");
+    UiResult (
+      FALSE,
+      L"The install did not complete",
+      L"The drive was left without a partition table, so it will not try to start.",
+      L"The log on the serial port says which step failed.",
+      NULL,
+      FromShell ? NULL : "Back to the boot menu"
+      );
     if (!FromShell) {
       Print (L"\n  Press any key to return to the boot menu.\n");
       gST->ConIn->Reset (gST->ConIn, FALSE);
-      WaitForKey (3600);
+      UiWaitKey (3600);
     }
 
     return;
@@ -457,19 +569,40 @@ InstallOne (
     }
   }
 
+  {
+    CHAR16  L0[200];
+    CHAR16  L1[160];
+    CHAR16  L2[160];
+
+    UnicodeSPrint (L0, sizeof (L0), L"%a is installed on %s", Name, Target->Name);
+    UnicodeSPrint (L1, sizeof (L1), L"Checked byte for byte against the signed list. It took %lu min %02lu s.", DivU64x32 (Secs, 60), Secs % 60);
+    L2[0] = L'\0';
+    if (!EFI_ERROR (Status)) {
+      UnicodeSPrint (L2, sizeof (L2), L"The install log is on the drive in \\EFI\\byai\\install-%a.jsonl.", LogSid ());
+    }
+
+    UiResult (
+      TRUE,
+      L0,
+      L1,
+      L2,
+      Clash ? L"IMPORTANT: another drive has the same disk ID. Remove it before starting the new system." : NULL,
+      FromShell ? NULL : "Restart the board"
+      );
+  }
+
   if (!FromShell) {
     Print (L"\n  Press any key to restart the board.\n");
     gST->ConIn->Reset (gST->ConIn, FALSE);
-    WaitForKey (3600);
+    UiWaitKey (3600);
     gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
   }
 }
 
+STATIC
 EFI_STATUS
-EFIAPI
-InstallOsMain (
-  IN EFI_HANDLE        ImageHandle,
-  IN EFI_SYSTEM_TABLE  *SystemTable
+InstallOsRun (
+  IN EFI_HANDLE  ImageHandle
   )
 {
   EFI_STATUS                     Status;
@@ -506,7 +639,6 @@ InstallOsMain (
   UINTN                          UsableIdx[TARGET_MAX];
   BOOLEAN                        Preselected;
   BOOLEAN                        AllowFirmwareCard;
-  CHAR16                         Line[32];
   UINT64                         RawSize;
   UINT64                         FirstDataLba;
   INSTALL_TARGET                 Targets[TARGET_MAX];
@@ -514,6 +646,7 @@ InstallOsMain (
   INSTALL_TARGET                 *Target;
   UINTN                          Notices;
   BOOLEAN                        WifiTried;
+  BOOLEAN                        Erase;
 
   Manifest    = NULL;
   Preselected = FALSE;
@@ -539,6 +672,23 @@ InstallOsMain (
       if (StrCmp (Params->Argv[I], L"--override") == 0) {
         AllowFirmwareCard = TRUE;
       }
+    }
+
+    //
+    // --text: no graphical screens this run. --shots: save each screen as shot-NN-*.bmp next to this program.
+    //
+    {
+      BOOLEAN  TextOnly;
+      BOOLEAN  Shots;
+
+      TextOnly = FALSE;
+      Shots    = FALSE;
+      for (I = 1; I < (INTN)Params->Argc; I++) {
+        TextOnly |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--text") == 0);
+        Shots    |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--shots") == 0);
+      }
+
+      UiOptions (ImageHandle, TextOnly, Shots);
     }
   }
   Url[0]    = L'\0';
@@ -775,7 +925,9 @@ InstallOsMain (
   UiColor (UiDim);
   Print (L" (serial %lu, issued %a, key %a)\n", Serial, Issued, KeyId);
   UiColor (UiNormal);
-  Notices = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
+  mNotice[0] = '\0';
+  Notices    = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
+  UiStep (BYAI_UI_STEP_OS);
   UiHeading (L"Choose an operating system");
   UiColor (UiDim);
   Print (L"  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
@@ -788,6 +940,7 @@ InstallOsMain (
     }
 
     EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, E, Id, sizeof (Id), Name, sizeof (Name));
+    OsRow ((CONST CHAR8 *)Manifest, Tok, Count, E, Listed);
     Entries[Listed++] = E;
     UiColor (UiStrong);
     Print (L"    %u.", (UINT32)Listed);
@@ -832,9 +985,19 @@ InstallOsMain (
     }
 
     if (StrCmp (Params->Argv[2], L"--dry-run") == 0) {
-      Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
-      Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, Entries[Choice - 1], NULL);
-      Print (L"  Dry run %a: %r\n", Id, Status);
+      {
+        CHAR8   Title[160];
+        CHAR16  L1[120];
+
+        AsciiSPrint (Title, sizeof (Title), "Checking %a (dry run)", Name);
+        UiProgressTitle (Title);
+        Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
+        Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, Entries[Choice - 1], NULL);
+        Print (L"  Dry run %a: %r\n", Id, Status);
+        UnicodeSPrint (L1, sizeof (L1), L"Every block was downloaded, checked and decoded. Nothing was written (%r).", Status);
+        UiResult ((BOOLEAN)!EFI_ERROR (Status), EFI_ERROR (Status) ? L"The dry run failed" : L"The dry run passed", L1, NULL, NULL, NULL);
+      }
+
       goto Exit;
     }
 
@@ -846,13 +1009,17 @@ InstallOsMain (
     // 1. Which OS.
     //
     if (!Preselected) {
+      CHAR8    Sub[120];
+      UI_PICK  Picked;
+
+      AsciiSPrint (Sub, sizeof (Sub), "List verified: serial %lu, issued %a, key %a", Serial, Issued, KeyId);
       Print (L"\n  Type the number of the OS to install, then Enter (Esc to leave): ");
-      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+      Picked = UiPick (BYAI_UI_STEP_OS, "Choose an operating system", Sub, mItem, Listed, FALSE, mNotice, &Choice);
+      if (Picked == UiPickEsc) {
         break;
       }
 
-      Choice = StrDecimalToUintn (Line);
-      if ((Choice < 1) || (Choice > Listed)) {
+      if (Picked != UiPickChosen) {
         Print (L"  Please type a number from 1 to %u.\n", (UINT32)Listed);
         continue;
       }
@@ -909,26 +1076,34 @@ InstallOsMain (
         Print (L"\n  No drive can take this image (it needs ");
         PrintSize (RawSize);
         Print (L"). Plug in a USB drive, then press Enter to look again (Esc to go back): ");
-        if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+      } else {
+        Print (L"\n  Type the number of the drive to install to, R to look again, or Esc to go back: ");
+      }
+
+      {
+        CHAR8    Sub[200];
+        CHAR8    Need[24];
+        UI_PICK  Picked;
+
+        for (I = 0; I < (INTN)TargetCount; I++) {
+          DriveRow (&Targets[I], (UINTN)I);
+        }
+
+        SizeText (Need, sizeof (Need), RawSize);
+        AsciiSPrint (Sub, sizeof (Sub), (Usable == 0) ? "No drive can take %a (it needs %a). Plug one in, then press Enter" : "%a needs %a", Name, Need);
+        Picked = UiPick (BYAI_UI_STEP_STORAGE, "Choose storage", Sub, mItem, TargetCount, TRUE, NULL, &Pick);
+        if (Picked == UiPickEsc) {
           break;
         }
 
-        continue;
-      }
+        if (Picked == UiPickRescan) {
+          continue;
+        }
 
-      Print (L"\n  Type the number of the drive to install to, R to look again, or Esc to go back: ");
-      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
-        break;
-      }
-
-      if ((Line[0] == L'r') || (Line[0] == L'R')) {
-        continue;
-      }
-
-      Pick = StrDecimalToUintn (Line);
-      if ((Pick < 1) || (Pick > Usable)) {
-        Print (L"  Please type a number from 1 to %u.\n", (UINT32)Usable);
-        continue;
+        if (Picked != UiPickChosen) {
+          Print (L"  Please type a number from 1 to %u.\n", (UINT32)Usable);
+          continue;
+        }
       }
 
       Target = &Targets[UsableIdx[Pick - 1]];
@@ -962,7 +1137,23 @@ InstallOsMain (
     Print (L"  and install:                    %a\n\n", Name);
     UiColor (UiNormal);
     Print (L"  Type ERASE and press Enter to continue (anything else cancels): ");
-    if (!ReadLine (Line, ARRAY_SIZE (Line)) || (StrCmp (Line, L"ERASE") != 0)) {
+    {
+      CHAR8  Drive[120];
+      CHAR8  Detail[220];
+      CHAR8  Size[24];
+
+      SizeText (Size, sizeof (Size), Target->Bytes);
+      AsciiSPrint (Drive, sizeof (Drive), "%s, %a (%s)", Target->Name, Size, TargetKindName (Target->Kind));
+      if (Target->HasPartTable) {
+        AsciiSPrint (Detail, sizeof (Detail), "%s   disk ID now %08x", (Target->PathText != NULL) ? Target->PathText : L"", Target->DiskSig);
+      } else {
+        AsciiSPrint (Detail, sizeof (Detail), "%s", (Target->PathText != NULL) ? Target->PathText : L"");
+      }
+
+      Erase = UiConfirmErase (Drive, Detail, Name, Target->HasFirmware ? "The board firmware on this drive is kept." : NULL);
+    }
+
+    if (!Erase) {
       Print (L"  Cancelled. Nothing was written.\n");
       if (Preselected) {
         break;
@@ -990,4 +1181,18 @@ Exit:
   }
 
   return EFI_SUCCESS;
+}
+
+EFI_STATUS
+EFIAPI
+InstallOsMain (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  EFI_STATUS  Status;
+
+  Status = InstallOsRun (ImageHandle);
+  UiEnd ();                                        // give the display back to the text console
+  return Status;
 }

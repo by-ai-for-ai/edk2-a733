@@ -155,6 +155,7 @@
   OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
   BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
   XzDecodeLib|Silicon/Allwinner/A733Pkg/Library/XzDecodeLib/XzDecodeLib.inf
+  ByaiGfxLib|Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib/ByaiGfxLib.inf
   SortLib|MdeModulePkg/Library/UefiSortLib/UefiSortLib.inf
   UefiUsbLib|MdePkg/Library/UefiUsbLib/UefiUsbLib.inf
   NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf

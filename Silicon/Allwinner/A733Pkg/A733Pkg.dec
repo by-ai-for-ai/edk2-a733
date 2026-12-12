@@ -17,6 +17,8 @@
 [LibraryClasses]
   ## @libraryclass  Decode one LZMA2 .xz block (XZ Embedded, 0BSD).
   XzDecodeLib|Include/Library/XzDecodeLib.h
+  ##  @libraryclass  Software renderer and screens for the graphical main menu and installer.
+  ByaiGfxLib|Include/Library/ByaiGfxLib.h
   ##  @libraryclass  Drive A733 GPIOs (main PIO + R_PIO).
   A733GpioLib|Include/Library/A733GpioLib.h
   ##  @libraryclass  Per-board description table (pins/switches the shared drivers touch).

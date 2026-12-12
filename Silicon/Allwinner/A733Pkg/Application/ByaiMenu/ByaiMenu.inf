@@ -1,0 +1,42 @@
+## @file
+#  ByaiMenu - the firmware's graphical main menu (ByaiGfxLib), in the look of the boot artwork.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = ByaiMenu
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000021
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = ByaiMenuMain
+
+[Sources]
+  ByaiMenu.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ShellPkg/ShellPkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  ByaiGfxLib
+  DevicePathLib
+  MemoryAllocationLib
+  PrintLib
+  UefiApplicationEntryPoint
+  UefiBootManagerLib
+  UefiBootServicesTableLib
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid               ## CONSUMES
+  gEfiFirmwareVolume2ProtocolGuid       ## CONSUMES
+  gEfiShellParametersProtocolGuid       ## SOMETIMES_CONSUMES
+  gEfiSimpleNetworkProtocolGuid         ## SOMETIMES_CONSUMES
