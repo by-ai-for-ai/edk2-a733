@@ -125,8 +125,10 @@ typedef struct {
   BYAI_UI_FACT    Fact[5];
 } PICK_ROW;
 
-STATIC PICK_ROW      mRow[MAX_ENTRIES];
+STATIC PICK_ROW      mRow[MAX_ENTRIES];            // the OS list
 STATIC BYAI_UI_ITEM  mItem[MAX_ENTRIES];
+STATIC PICK_ROW      mDriveRow[TARGET_MAX];        // the drive list (its own table: the OS list is shown again on "back")
+STATIC BYAI_UI_ITEM  mDriveItem[TARGET_MAX];
 STATIC CHAR8         mNotice[400];
 
 STATIC
@@ -222,8 +224,8 @@ DriveRow (
   PICK_ROW      *R;
   BYAI_UI_ITEM  *It;
 
-  R  = &mRow[Index];
-  It = &mItem[Index];
+  R  = &mDriveRow[Index];
+  It = &mDriveItem[Index];
   ZeroMem (R, sizeof (*R));
   ZeroMem (It, sizeof (*It));
   ToAscii (R->Title, sizeof (R->Title), T->Name);
@@ -1124,7 +1126,7 @@ InstallOsRun (
 
         SizeText (Need, sizeof (Need), RawSize);
         AsciiSPrint (Sub, sizeof (Sub), (Usable == 0) ? "No drive can take %a (it needs %a). Plug one in, then press Enter" : "%a needs %a", Name, Need);
-        Picked = UiPick (BYAI_UI_STEP_STORAGE, "Choose storage", Sub, mItem, TargetCount, TRUE, NULL, &Pick);
+        Picked = UiPick (BYAI_UI_STEP_STORAGE, "Choose storage", Sub, mDriveItem, TargetCount, TRUE, NULL, &Pick);
         if (Picked == UiPickEsc) {
           break;
         }
