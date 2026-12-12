@@ -154,7 +154,7 @@ STATIC CONST CHAR8 *CONST  mComing[][2] = {
   { "Android", "Android"        },
   { "Gaming",  "Batocera Linux" },
   { "Gaming",  "RetroPie"       },
-  { "Gaming",  "Bazzite"        }
+  { "Gaming",  "Lakka"          }
 };
 
 STATIC

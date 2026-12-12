@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     static const BYAI_UI_ITEM retro[] = {
       { "Batocera Linux", "Console and arcade emulation, ready for a TV", "1.9 GB", "Starts straight into a game library made for a TV and a controller. Add your own game files over the network or from a USB drive.", r1, 4, 0 },
       { "RetroPie", "Coming soon", NULL, "Not available for this board yet.", NULL, 0, 1 },
-      { "Bazzite", "Coming soon", NULL, "Not available for this board yet.", NULL, 0, 1 } };
+      { "Lakka", "Coming soon", NULL, "Not available for this board yet.", NULL, 0, 1 } };
     UiDrawCatalog(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 9, issued 2026-12-20, key 5f3a9c1e77b0d2a4", tabs, 6, 0, os, 3, 0, NULL, NULL, th, 4); save(out, "8-catalog-ubuntu");
     UiDrawCatalog(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 9, issued 2026-12-20, key 5f3a9c1e77b0d2a4", tabs, 6, 4, retro, 3, 0, NULL, NULL, th, 4); save(out, "8b-catalog-gaming");
   }
