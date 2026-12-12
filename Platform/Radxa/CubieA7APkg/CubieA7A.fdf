@@ -165,6 +165,7 @@
 !endif
 !if $(A733_TEST_TIMER_RNG) == FALSE
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf
 !else
   INF  Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf
 !endif

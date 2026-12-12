@@ -303,7 +303,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Radxa Cubie A7A EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.3.0-beta.4"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.3.0-beta.5"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -526,7 +526,7 @@
 !include NetworkPkg/NetworkComponents.dsc.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE
   Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
-  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf # Wi-Fi: AIC8800D80 on USB here; built, not in the FV yet (bench: load from the Shell)
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf # Wi-Fi: AIC8800D80 on USB here (a69c:8d80 behind the on-board hub), SNP + A733_WIFI_PROTOCOL
   Platform/OrangePi/OrangePiZero3WPkg/Application/WifiTest/WifiTest.inf # bench test (not in the FV)
 !else
   Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf {
