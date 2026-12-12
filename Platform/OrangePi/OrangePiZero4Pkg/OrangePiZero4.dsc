@@ -283,7 +283,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Orange Pi Zero 4 EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.2.0"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.3.0-beta.4"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -334,6 +334,7 @@
 
 ################################################################################
 [Components.AARCH64]
+  Silicon/Allwinner/A733Pkg/Application/ByaiMenu/ByaiMenu.inf         # graphical main menu (in the FD with the installer)
   # Development harness (not in the FD): started from GRUB over serial, watchdog-guarded
   Platform/OrangePi/OrangePiZero3WPkg/Application/DpProbe/DpProbe.inf
   #

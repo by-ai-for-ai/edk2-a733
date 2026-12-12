@@ -149,6 +149,7 @@
   INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf
 !if $(A733_INSTALLER) == TRUE
   INF  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
+  INF  Silicon/Allwinner/A733Pkg/Application/ByaiMenu/ByaiMenu.inf      # graphical main menu: Esc/F2 at the countdown
 !endif
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPmicDxe/SunxiPmicDxe.inf
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSocHandoffDxe/SunxiSocHandoffDxe.inf
