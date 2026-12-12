@@ -1087,6 +1087,10 @@ InstallOsRun (
       if (StrCmp (Params->Argv[I], L"--override") == 0) {
         AllowFirmwareCard = TRUE;
       }
+
+      if (StrCmp (Params->Argv[I], L"--wifi") == 0) {
+        NetChoose (NET_USE_WIFI, &mAddressing);              // bench: use the Wi-Fi link though a cable is plugged in
+      }
     }
 
     //

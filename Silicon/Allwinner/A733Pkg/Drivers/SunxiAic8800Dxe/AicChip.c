@@ -705,6 +705,18 @@ AicRecvFor (
       Off += 4 + ((PktLen + 3) & ~3U);
     }
 
+    //
+    // A bus that delivers one frame per read (USB): a background poll keeps reading while frames keep coming, so
+    // a download is not held to one frame per call from the network stack.
+    //
+    //
+    // USB hands over one frame per read, and a read that is cancelled while a frame is arriving loses that frame.
+    // So when nothing particular is awaited, return with the first read instead of probing for more.
+    //
+    if (!Found && (Want == AIC_WAIT_ANY) && !gAicBus->BlockFramed) {
+      break;
+    }
+
     if (Found || (GetTimeInNanoSecond (GetPerformanceCounter ()) >= Deadline)) {
       break;
     }
@@ -1001,7 +1013,8 @@ AicChipBringUpAt (
   };
   STATIC CONST UINT32  UsbPairs[3][2] = {
     { 0x00B4, 0xF3010001 },     // the vendor's USB build sets the 5 GHz bit
-    { 0x0170, 0x0001000A },     // receive aggregation counter, USB layout
+    { 0x0170, 0x00010001 },     // receive aggregation counter 1: hand each frame over at once (the vendor's
+                                // default of 10 holds frames back ~10 ms, which starves a TCP download here)
     { 0x0188, 0x00000001 }
   };
   CONST UINT32         (*Pair)[2];
@@ -1537,6 +1550,7 @@ AicPoll (
 
   STATIC UINT64   LastChipPoll;
   STATIC BOOLEAN  LastHadData;
+  BOOLEAN         Busy;
 
   T0 = GetTimeInNanoSecond (GetPerformanceCounter ());
   StatPolls++;
@@ -1544,12 +1558,17 @@ AicPoll (
   // The network stack calls Receive/GetStatus tens of thousands of times a second; asking the chip each time (one
   // CMD52) took half the CPU. Ask at most every 100 us: one read then brings everything that arrived meanwhile.
   //
-  if ((AicRxPeekLen () == 0) && (LastHadData || (T0 - LastChipPoll >= gAicBus->IdleGapNs))) {
+  //
+  // A bus whose empty poll is costly (USB) keeps an idle gap between polls, but not while traffic is flowing: then
+  // the poll itself waits on the chip (up to 50 ms), which returns the moment a frame arrives.
+  //
+  Busy = (BOOLEAN)(!gAicBus->BlockFramed && gAicLinkUp && (T0 >= mLastTraffic) && (T0 - mLastTraffic < 300000000ULL));
+  if ((AicRxPeekLen () == 0) && (LastHadData || Busy || (T0 - LastChipPoll >= gAicBus->IdleGapNs))) {
     UINTN  Reads;
 
     LastChipPoll = T0;
     Reads        = gAicStatReads;
-    AicRecvFor (AIC_WAIT_ANY, 0, NULL, 0, NULL);
+    AicRecvFor (AIC_WAIT_ANY, Busy ? 50 : 0, NULL, 0, NULL);
     LastHadData  = (BOOLEAN)(gAicStatReads != Reads);      // more may be waiting: do not sit out the idle gap
   }
 

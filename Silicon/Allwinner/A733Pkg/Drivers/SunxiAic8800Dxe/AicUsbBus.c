@@ -20,7 +20,7 @@
 #define AIC_USB_ROM          0x8D80        // boot ROM
 #define AIC_USB_RUNNING      0x8D81        // firmware running (three interfaces; Wi-Fi is the vendor-class one)
 #define AIC_USB_RX_REQUEST   4096          // one bulk-IN request: a multiple of the 512-byte packet size
-#define AIC_USB_RX_WAIT_MS   20            // the longest one poll blocks
+#define AIC_USB_RX_WAIT_MS   50            // the longest one poll blocks
 #define AIC_USB_TX_WAIT_MS   1000
 
 STATIC EFI_USB_IO_PROTOCOL  *mUsbIo;
@@ -28,7 +28,41 @@ STATIC UINT8                mEpOut;       // data out (boot ROM: the only OUT en
 STATIC UINT8                mEpIn;        // data in  (boot ROM: the only IN endpoint)
 STATIC UINT8                mEpMsgOut;    // running firmware: messages out, 0 in the boot ROM
 STATIC UINT8                mEpMsgIn;     // running firmware: messages in
-STATIC BOOLEAN              mPollData;    // which IN endpoint the next poll starts with
+STATIC UINT64               mLastMsgPoll; // ns of the last look at the message endpoint
+
+//
+// Development timing, printed every 2 s while transfers happen: where the time on the bus goes.
+//
+STATIC UINT64  mStatStart;
+STATIC UINT64  mStatInOkNs, mStatInEmptyNs, mStatOutNs;
+STATIC UINT32  mStatInOk, mStatInEmpty, mStatOut, mStatInBytes;
+
+STATIC
+VOID
+UsbStat (
+  VOID
+  )
+{
+  UINT64  Now;
+
+  Now = GetTimeInNanoSecond (GetPerformanceCounter ());
+  if (mStatStart == 0) {
+    mStatStart = Now;
+  }
+
+  if (Now - mStatStart >= 2000000000ULL) {
+    if (mStatInOk + mStatOut > 20) {
+      DEBUG ((DEBUG_INFO, "Aic8800 usb 2s: in ok %u (%u KB, %u us each), in empty %u (%u us each), out %u (%u us each)\n",
+              mStatInOk, mStatInBytes / 1024, (UINT32)DivU64x32 (mStatInOkNs, MAX (mStatInOk, 1) * 1000),
+              mStatInEmpty, (UINT32)DivU64x32 (mStatInEmptyNs, MAX (mStatInEmpty, 1) * 1000),
+              mStatOut, (UINT32)DivU64x32 (mStatOutNs, MAX (mStatOut, 1) * 1000)));
+    }
+
+    mStatStart  = Now;
+    mStatInOkNs = mStatInEmptyNs = mStatOutNs = 0;
+    mStatInOk   = mStatInEmpty = mStatOut = mStatInBytes = 0;
+  }
+}
 STATIC UINT16               mProduct;
 
 /**
@@ -246,7 +280,10 @@ UsbSend (
   }
 
   N      = Len;
+  mStatOutNs -= GetTimeInNanoSecond (GetPerformanceCounter ());
   Status = mUsbIo->UsbBulkTransfer (mUsbIo, (Command && (mEpMsgOut != 0)) ? mEpMsgOut : mEpOut, Frame, &N, AIC_USB_TX_WAIT_MS, &UsbStatus);
+  mStatOutNs += GetTimeInNanoSecond (GetPerformanceCounter ());
+  mStatOut++;
   if (EFI_ERROR (Status) || (N != Len)) {
     DEBUG ((DEBUG_ERROR, "Aic8800: USB send %u bytes: %r, sent %u, usb status %x\n", Len, Status, (UINT32)N, UsbStatus));
     return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
@@ -273,6 +310,8 @@ UsbRecv (
   EFI_STATUS  Status;
   UINT8       Ep[2];
   UINTN       Wait[2];
+  UINT64      T0;
+  UINT64      Now;
   UINTN       I;
   UINTN       Count;
 
@@ -284,7 +323,9 @@ UsbRecv (
   // How long each endpoint may block. A transfer that times out costs the controller a stop-endpoint round trip,
   // so background polls (WaitMs 0) use the shortest timeout there is. Never 0: that waits forever.
   //
-  WaitMs = MIN (MAX (WaitMs, 1), AIC_USB_RX_WAIT_MS);
+  UsbStat ();
+  WaitMs     = MIN (MAX (WaitMs, 1), AIC_USB_RX_WAIT_MS);
+  Now        = GetTimeInNanoSecond (GetPerformanceCounter ());
   if (mEpMsgIn == 0) {
     Ep[0]   = mEpIn;
     Wait[0] = WaitMs;
@@ -296,20 +337,44 @@ UsbRecv (
     Wait[1] = 1;
     Count   = 2;
   } else {
-    Ep[0]     = mPollData ? mEpIn : mEpMsgIn;
-    Ep[1]     = mPollData ? mEpMsgIn : mEpIn;
-    Wait[0]   = MAX (WaitMs / 2, 1);
-    Wait[1]   = Wait[0];
-    Count     = 2;
-    mPollData = (BOOLEAN)!mPollData;
+    //
+    // Not waiting for a reply: this is where downloads happen. The chip hands over one frame per transfer, so the
+    // data endpoint goes first and may block for WaitMs; the message endpoint is only looked at now and then (an
+    // empty look costs a timed-out transfer). Every 200 ms it goes first, so a busy data endpoint cannot starve it.
+    //
+    if (Now - mLastMsgPoll >= 200000000ULL) {
+      Ep[0]   = mEpMsgIn;
+      Wait[0] = 1;
+      Ep[1]   = mEpIn;
+      Wait[1] = WaitMs;
+      Count   = 2;
+    } else {
+      Ep[0]   = mEpIn;
+      Wait[0] = WaitMs;
+      Ep[1]   = mEpMsgIn;
+      Wait[1] = 1;
+      Count   = (Now - mLastMsgPoll >= 50000000ULL) ? 2 : 1;
+    }
   }
 
   for (I = 0; I < Count; I++) {
+    if (Ep[I] == mEpMsgIn) {
+      mLastMsgPoll = Now;
+    }
+
     N      = MIN (Max, AIC_USB_RX_REQUEST);
+    T0     = GetTimeInNanoSecond (GetPerformanceCounter ());
     Status = mUsbIo->UsbBulkTransfer (mUsbIo, Ep[I], Buffer, &N, Wait[I], &UsbStatus);
+    T0     = GetTimeInNanoSecond (GetPerformanceCounter ()) - T0;
     if (Status == EFI_TIMEOUT) {
+      mStatInEmptyNs += T0;
+      mStatInEmpty++;
       continue;
     }
+
+    mStatInOkNs += T0;
+    mStatInOk++;
+    mStatInBytes += (UINT32)N;
 
     if (EFI_ERROR (Status)) {
       DEBUG ((DEBUG_ERROR, "Aic8800: USB receive on %02x: %r, usb status %x\n", Ep[I], Status, UsbStatus));
