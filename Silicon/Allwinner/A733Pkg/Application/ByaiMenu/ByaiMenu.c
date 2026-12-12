@@ -52,6 +52,9 @@ typedef enum {
 #define MENU_MAX   8
 #define DRIVE_MAX  12
 
+STATIC EFI_GUID        mFxGuid = BYAI_FX_VARIABLE_GUID;
+STATIC BOOLEAN         mFromShell;
+
 STATIC BYAI_SURFACE    *mS;
 STATIC BYAI_UI_CHROME  mChrome;
 STATIC EFI_HANDLE      mImage;
@@ -89,6 +92,35 @@ Shot (
     UnicodeSPrint (Name, sizeof (Name), L"menu-%02u-%a.bmp", (UINT32)++mShotNo, What);
     ByaiGfxScreenshot (mImage, Name);
   }
+}
+
+/**
+  Set (or clear) one of the volatile flags shared with the boot manager.
+**/
+STATIC
+VOID
+Flag (
+  IN CHAR16   *Name,
+  IN BOOLEAN  On
+  )
+{
+  UINT8  One;
+
+  One = 1;
+  gRT->SetVariable (Name, &mFxGuid, EFI_VARIABLE_BOOTSERVICE_ACCESS, On ? sizeof (One) : 0, On ? &One : NULL);
+}
+
+STATIC
+BOOLEAN
+FlagIsSet (
+  IN CHAR16  *Name
+  )
+{
+  UINT8  One;
+  UINTN  Size;
+
+  Size = sizeof (One);
+  return (BOOLEAN)!EFI_ERROR (gRT->GetVariable (Name, &mFxGuid, NULL, &Size, &One));
 }
 
 /**
@@ -467,7 +499,9 @@ StartFromDrive (
     if ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) && (Count > 0)) {
       ByaiGfxSerialWrite (L"\n");
       ByaiGfxOutro ();                             // fade through white, then hand the display over
+      Flag (BYAI_FX_DONE_NAME, TRUE);              // so the boot manager does not play its own transition as well
       EfiBootManagerBoot (&Options[Map[Sel]]);
+      Flag (BYAI_FX_DONE_NAME, FALSE);
       ByaiGfxOpen (&mS, &mChrome);                 // it came back: the option failed or returned
     }
   }
@@ -492,6 +526,7 @@ ByaiMenuMain (
 
   mImage = ImageHandle;
   if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiShellParametersProtocolGuid, (VOID **)&Params))) {
+    mFromShell = TRUE;
     for (I = 1; I < Params->Argc; I++) {
       mShots |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--shots") == 0);
       if ((StrCmp (Params->Argv[I], L"--installer") == 0) && (I + 1 < Params->Argc)) {
@@ -533,7 +568,11 @@ ByaiMenuMain (
   // The way in: light blooms out of the chip in the boot artwork until the screen is white, and the menu fades
   // in out of the white. Once, when the menu first opens.
   //
-  Intro = ByaiGfxIntroOut (5000);                  // the artwork stays up for five seconds first (any key skips)
+  //
+  // Opened with Esc during the boot countdown, the artwork has been on screen all along: bloom at once. Started
+  // from the Shell there was no artwork before, so it is held for five seconds first (any key skips).
+  //
+  Intro = ByaiGfxIntroOut (mFromShell ? 5000 : 0);
   Sel   = 0;
   for ( ; ; ) {
     BuildFacts ();
@@ -552,6 +591,7 @@ ByaiMenuMain (
       if (Key.ScanCode == SCAN_ESC) {
         ByaiGfxSerialWrite (L"\n");
         ByaiGfxOutro ();
+        Flag (BYAI_FX_DONE_NAME, TRUE);
         return EFI_SUCCESS;
       }
 
@@ -585,9 +625,19 @@ ByaiMenuMain (
         break;
       case ActContinue:
         ByaiGfxOutro ();
+        Flag (BYAI_FX_DONE_NAME, TRUE);
         return EFI_SUCCESS;
       case ActSetup:
-        RunFvFile (&mSetupFile, FALSE);
+        //
+        // The settings program cannot run twice at once: if this menu was itself opened from inside it (through
+        // its Boot Manager page or the Shell), do nothing rather than freeze the board.
+        //
+        if (!FlagIsSet (BYAI_SETUP_OPEN_NAME)) {
+          Flag (BYAI_SETUP_OPEN_NAME, TRUE);
+          RunFvFile (&mSetupFile, FALSE);
+          Flag (BYAI_SETUP_OPEN_NAME, FALSE);
+        }
+
         break;
       case ActShell:
         RunFvFile (&mShellFile, FALSE);

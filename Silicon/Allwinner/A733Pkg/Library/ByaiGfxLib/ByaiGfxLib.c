@@ -405,6 +405,26 @@ ByaiGfxOutro (
   ByaiGfxClose (TRUE);
 }
 
+VOID
+EFIAPI
+ByaiGfxBootFx (
+  VOID
+  )
+{
+  BYAI_SURFACE    *S;
+  BYAI_UI_CHROME  Chrome;
+
+  if (EFI_ERROR (ByaiGfxOpen (&S, &Chrome))) {
+    return;
+  }
+
+  if (ByaiGfxIntroOut (0)) {
+    ByaiGfxOutro ();
+  } else {
+    ByaiGfxClose (FALSE);
+  }
+}
+
 #pragma pack(1)
 typedef struct {
   UINT16    Type;

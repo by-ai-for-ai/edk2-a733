@@ -113,6 +113,7 @@
   RealTimeClockLib|EmbeddedPkg/Library/VirtualRealTimeClockLib/VirtualRealTimeClockLib.inf
   UefiBootManagerLib|MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
   PlatformBootManagerLib|Platform/OrangePi/OrangePi4ProPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
+  ByaiGfxLib|Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib/ByaiGfxLib.inf
   BootLogoLib|MdeModulePkg/Library/BootLogoLib/BootLogoLib.inf
   CustomizedDisplayLib|MdeModulePkg/Library/CustomizedDisplayLib/CustomizedDisplayLib.inf
   FileHandleLib|MdePkg/Library/UefiFileHandleLib/UefiFileHandleLib.inf
