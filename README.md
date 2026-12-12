@@ -1,23 +1,90 @@
-# edk2-a733 — UEFI/EDK2 firmware for Allwinner A733 (Orange Pi 4 Pro)
+# edk2-a733 — UEFI/EDK2 firmware for Allwinner A733 boards
 
-**The first UEFI firmware for the Allwinner A733, written entirely by AI.** A working
-**EDK2 (TianoCore)** port for the **Orange Pi 4 Pro** that now boots **straight from the board's own
-SPI flash**. There is no SD card and no U-Boot in the chain:
+**UEFI firmware (EDK2 / TianoCore) for boards built on the Allwinner A733: the Orange Pi 4 Pro, the Radxa Cubie A7A,
+and the Orange Pi Zero 4 and Zero 3W.** It starts standard distributions the way a PC does (UEFI, GRUB, a stock
+EFI boot path), runs Linux at EL2 so KVM works, keeps its settings, and can install an operating system by itself,
+over Ethernet or Wi-Fi, with no other computer involved. Written entirely by AI.
 
-    Boot ROM -> boot0 (vendor) -> ATF / BL31 (vendor) -> EDK2 UEFI -> GRUB -> Ubuntu 26.04.1 desktop
+<p align="center"><img src="docs/images/v1.3-splash.png" width="820"
+alt="The boot artwork: a glowing chip labelled A733 EDK2 at the centre of a circuit board, by-ai-for-ai.com in the corner"></p>
 
-<p align="center"><img src="docs/photos/v0.6-native-spi-boot-no-sd.jpg" width="720"
-alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the monitor behind it"></p>
-<p align="center"><sub>v0.6, 2026-11-29: the board in hand with the <b>SD slot empty</b>. GNOME Disks lists only the NVMe
-and the 17 MB SPI-NOR the firmware runs from. (Background removed; nothing else edited.)</sub></p>
+## New: a graphical firmware (v1.3.0 beta)
 
-**[⬇ v1.2.0 for the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)**: **the firmware remembers its settings.** On a board that starts from an SD card, the boot order and boot entries are now kept on that card and survive a power cut. **Virtual machines with KVM** (since v1.1.0): the firmware starts Linux at EL2, and the Ubuntu images come with QEMU ready to use: an Alpine Linux VM boots to its login prompt in about 12 seconds. As before, the firmware **installs Ubuntu by itself, over Ethernet or Wi-Fi**: press **I** at power-on (or pick **Install an OS** at the top of Setup), choose Ubuntu 26.04 XFCE or GNOME and a USB drive, and it downloads the signed OS list, checks every piece of the image and writes it. On the Orange Pi Zero 3W, which has no Ethernet port, that takes nothing but a USB drive and your Wi-Fi password. Orange Pi 4 Pro: stays on v0.6.5 (below) until a test board comes in.
+**[⬇ v1.3.0-beta.8 (pre-release)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8)** for the
+Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W. The firmware now has its own graphical main menu and a
+graphical installer, drawn in the same style as the boot artwork and driven from the keyboard (arrows and Enter, or
+the number keys). Over a serial console everything still works as numbered text menus. On the Cubie A7A, the
+installer can now download over **Wi-Fi, using the board's USB Wi-Fi chip**. This is a **beta**: see the
+[release notes](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) for what was tested on which board.
 
-**Orange Pi 4 Pro:** **[⬇ Download v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** — an install kit that puts the
-firmware into the SPI flash from the vendor Orange Pi Debian, with a one-command restore. It ships no vendor binaries,
-checks pinned SHA-256s, and never touches boot0 or the UEFI variable store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**: it hands the NPU its SRAM at boot, as Orange Pi's U-Boot does. **Kernels newer than Orange Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
+**Stable: [⬇ v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)** (Cubie A7A, Zero 4, Zero 3W)
+is still the recommended download if you want the tested release. Orange Pi 4 Pro: stays on
+**[v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** until a test board comes in.
+
+<table>
+<tr>
+<td><img src="docs/images/v1.3-main-menu.png" alt="Main menu: Install an OS, Start from a drive, Continue starting, Settings, UEFI Shell, Restart, Power off; a panel on the right shows the board, firmware, memory, drives, network and display"></td>
+<td><img src="docs/images/v1.3-start-from-a-drive.png" alt="Start from a drive: the SD card, a USB drive and an NVMe drive (serial numbers blurred)"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Main menu.</b> Esc or F2 during the countdown. The right-hand panel describes the board it runs on.</sub></td>
+<td align="center"><sub><b>Start from a drive</b>, once, without changing the boot order (serials blurred).</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/v1.3-network.png" alt="Choose a network, Ethernet tab: Use the network cable (cable connected) and Address settings (automatic DHCP)"></td>
+<td><img src="docs/images/v1.3-wifi-networks.png" alt="Choose a network, Wi-Fi tab: nearby networks with security, band and signal bars (names blurred)"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Network</b>: cable or Wi-Fi, as tabs. A connected cable is taken after 5 s.</sub></td>
+<td align="center"><sub><b>Wi-Fi</b>: WPA2, 2.4 and 5 GHz, with signal strength (names blurred).</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/v1.3-address-settings.png" alt="Address settings form: Addressing Manual, Address, Netmask, Router, Name server, with help text"></td>
+<td><img src="docs/images/v1.3-choose-os.png" alt="Choose an operating system: tabs Ubuntu, Debian, OpenWrt, Android, Gaming; Ubuntu 26.04 XFCE and GNOME, list verified with its serial and key"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Address settings</b>: DHCP, or a fixed address for networks without one.</sub></td>
+<td align="center"><sub><b>Choose an OS</b> from the signed list, by family. Ubuntu today; more families are planned.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/v1.3-choose-storage.png" alt="Choose storage: the SD card greyed out because it holds the firmware, a USB drive and an NVMe drive; details of the selected drive on the right"></td>
+<td><img src="docs/images/v1.3-confirm-erase.png" alt="Confirmation: this erases everything on the NVMe drive and installs Ubuntu 26.04 GNOME; type ERASE, then press Enter (device ID blurred)"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Choose storage.</b> The card the firmware runs from is never offered.</sub></td>
+<td align="center"><sub>Nothing is erased until you <b>type ERASE</b>.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/v1.3-installing.png" alt="Installing Ubuntu 26.04 GNOME desktop: 18 percent, 1258 of 6735 MB, 7.3 MB/s, about 12 minutes left, 50 of 268 blocks checked"></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><sub><b>Installing</b>: every block is checked against the signed list as it is written, then the drive is read back.</sub></td>
+</tr>
+</table>
+
+<sub>Screens captured from the Cubie A7A's HDMI output during the v1.3.0 betas (the version in the corner is the beta that was
+running). On the Zero 3W this beta has the graphical installer, but its main menu is still the classic Setup.</sub>
+
+### Downloads at a glance
+
+| Board | Stable | Beta (graphical) | Notes |
+|---|---|---|---|
+| Radxa Cubie A7A | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta tested on hardware; USB Wi-Fi in the installer |
+| Orange Pi Zero 4 | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta boots Ubuntu (checked on hardware); installer and Wi-Fi not re-tested on this build |
+| Orange Pi Zero 3W | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta built, **not tested on hardware**: stay on v1.2.0 unless you can recover the card |
+| Orange Pi 4 Pro | [v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5) | — | Install kit for the SPI flash; no beta until a test board comes in |
 
 **[⬇ Ubuntu 26.04 images r7 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working, and QEMU/KVM for virtual machines**, no setup. Includes `a733-config`. Unofficial.
+
+**Orange Pi 4 Pro:** the v0.6.5 kit puts the firmware into the SPI flash from the vendor Orange Pi Debian, with a
+one-command restore. It ships no vendor binaries, checks pinned SHA-256s, and never touches boot0 or the UEFI variable
+store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**, and **kernels newer than Orange
+Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
+
+<p align="center"><img src="docs/photos/v0.6-native-spi-boot-no-sd.jpg" width="620"
+alt="Orange Pi 4 Pro held in hand with the SD slot empty, Ubuntu running on the monitor behind it"></p>
+<p align="center"><sub>v0.6, 2026-11-29: the Orange Pi 4 Pro booting from its own SPI flash with the <b>SD slot empty</b>:
+boot ROM -> boot0 -> ATF -> EDK2 -> GRUB -> Ubuntu 26.04 desktop, no U-Boot.</sub></p>
 
 ### Install an OS straight from the firmware
 
@@ -83,6 +150,12 @@ card.
 | Orange Pi Zero 4 | v1.2.0 | USB drive on the USB-C port (dock, hub or adapter), over Ethernet (or Wi-Fi) | v1.1.0: Wi-Fi and the I key at EL2, five reboots in a row into Ubuntu on a USB drive behind a dock, an Alpine VM in 14 s. v0.7.1: XFCE in 12 min and GNOME in 18.5 min from the public mirror |
 | Radxa Cubie A7A | v1.2.0 | USB drive, over Ethernet | v1.1.0: r6 XFCE from the public mirror's list in 9 min 14 s at EL2, then an Alpine VM as the plain `ubuntu` user in 11 s |
 | Orange Pi 4 Pro | v0.6.5 | (no installer yet) | Stays on v0.6.5 until a test board comes in |
+
+**v1.3.0 beta, Cubie A7A over Wi-Fi:** the A7A's Wi-Fi is the same AIC8800D80 chip on USB instead of SDIO, and the
+beta's driver handles both. Joining a WPA2 network from the installer works on the board; downloads run at about
+1.4 MB/s for now (Ethernet is much faster). The chip's USB firmware files are not on the card maker's list yet: put
+them in `\aic8800d80-usb\` on a FAT partition the firmware can read (they come from Radxa's own image for the A7A).
+Ubuntu r7 does not yet set up this USB Wi-Fi after the install.
 
 **How it stays safe**
 - The list of operating systems is **signed** (RSA-3072). The firmware checks the signature with a key built into it
@@ -184,6 +257,7 @@ with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
 
 | Version | What became possible |
 |---|---|
+| **v1.3.0-beta.8** (2026-12-12, pre-release) | **A graphical firmware**: a main menu and a graphical installer (network tabs for cable or Wi-Fi, address settings, OS families from the signed list, storage, a typed ERASE confirmation, progress), drawn by a small renderer written for this project; serial consoles keep the text menus. **Wi-Fi on the Cubie A7A** through its USB-attached AIC8800D80. |
 | **v1.2.0** (2026-12-11) | **Saved settings on SD-card boards**: a UEFI variable store in the gap before the first partition of the firmware SD card (the SD driver can write there and nowhere else), so the boot order and boot entries survive power cuts on the Zero 3W, Zero 4 and an A7A started from SD. Ubuntu r7 fixes the Cubie A7A's SD slot (3.3 V only, 50 MHz). |
 | **v1.1.0** (2026-12-11) | **Virtual machines (KVM)**: the loader asks the vendor BL31 to start the firmware at EL2 (a "run OS at EL2" call found in its SiP service), so Linux runs at EL2 and KVM works; Ubuntu r6 adds the GIC maintenance interrupt and QEMU. Also: a USB drive behind a USB-C dock that enumerates late now boots (it used to land in Setup), and `a733-make-card --update` updates the firmware on an existing card. |
 | **v1.0.0** (2026-12-10) | **Wi-Fi in the firmware**: a driver for the AIC8800D80 (SDIO) with the WPA2 handshake done in the firmware, so the Orange Pi Zero 3W, which has no Ethernet port, installs Ubuntu over Wi-Fi (about 3.8 MB/s, XFCE in about 11 minutes). The installer hands the Wi-Fi chip's firmware to the new system, and firmware-only cards carry it in a small FAT partition. |
