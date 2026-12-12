@@ -325,6 +325,26 @@ ReadKey (
 }
 
 /**
+  TRUE if Path names a file inside a firmware volume (the Shell, the settings pages, the installer...).
+**/
+STATIC
+BOOLEAN
+InFirmware (
+  IN EFI_DEVICE_PATH_PROTOCOL  *Path
+  )
+{
+  for ( ; !IsDevicePathEnd (Path); Path = NextDevicePathNode (Path)) {
+    if ((DevicePathType (Path) == MEDIA_DEVICE_PATH) &&
+        ((DevicePathSubType (Path) == MEDIA_PIWG_FW_FILE_DP) || (DevicePathSubType (Path) == MEDIA_PIWG_FW_VOL_DP)))
+    {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
   "Start from a drive": the boot options that are not programs inside the firmware, as a picker. Starts the chosen
   one; comes back here only if it returns or fails.
 **/
@@ -352,7 +372,7 @@ StartFromDrive (
   Count   = 0;
   ZeroMem (Item, sizeof (Item));
   for (I = 0; (I < OptionCount) && (Count < DRIVE_MAX); I++) {
-    if ((DevicePathType (Options[I].FilePath) == MEDIA_DEVICE_PATH) && (DevicePathSubType (Options[I].FilePath) == MEDIA_PIWG_FW_VOL_DP)) {
+    if (InFirmware (Options[I].FilePath)) {
       continue;                                    // a program inside the firmware, not a drive
     }
 

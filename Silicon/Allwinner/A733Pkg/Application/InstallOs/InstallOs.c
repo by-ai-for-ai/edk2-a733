@@ -227,7 +227,14 @@ DriveRow (
   ZeroMem (It, sizeof (*It));
   ToAscii (R->Title, sizeof (R->Title), T->Name);
   SizeText (R->Tag, sizeof (R->Tag), T->Bytes);
-  AsciiSPrint (R->Detail, sizeof (R->Detail), "%s%a", TargetKindName (T->Kind), T->HasFirmware ? ", holds the board firmware (kept)" : "");
+  if (!T->Usable) {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "%s", T->Why);
+  } else if (T->HasFirmware) {
+    AsciiStrCpyS (R->Detail, sizeof (R->Detail), "holds the board firmware (kept)");
+  } else {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "%s", TargetKindName (T->Kind));
+  }
+
   It->Title    = R->Title;
   It->Tag      = R->Tag;
   It->Detail   = R->Detail;

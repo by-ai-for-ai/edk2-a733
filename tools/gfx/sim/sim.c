@@ -68,8 +68,8 @@ int main(int argc, char **argv) {
   UiDrawConfirm(&S, &C, "SanDisk GX 7100, 500.1 GB (NVMe)", "PciRoot(0x0)/Pci(0x0,0x0)/NVMe(0x1,00-1B-44-8B-4A-33-1D-0A)   disk ID now 5c1e09aa", "Ubuntu 26.04 LTS - XFCE desktop", NULL, "ERA", ch, 2); save(out, "4-confirm");
 
   static const BYAI_UI_FACT pf[] = { { "Downloaded", "412 of 868 MB" }, { "Written", "2.6 of 5.4 GB" }, { "Speed", "11.3 MB/s" }, { "Time left", "about 3 min 20 s" }, { "Blocks verified", "114 of 240" } };
-  UiDrawProgress(&S, &C, "Installing Ubuntu 26.04 LTS - XFCE desktop", "Downloading, checking and writing", 475, pf, 5, 1); save(out, "5-progress");
-  UiDrawProgress(&S, &C, "Installing Ubuntu 26.04 LTS - XFCE desktop", "Reading the drive back to check it", 930, pf, 5, 1); save(out, "5b-progress-93");
+  UiDrawProgress(&S, &C, "Installing Ubuntu 26.04 LTS - XFCE desktop", "Downloading, checking and writing", 475, pf, 5, "Keep the power on. The drive reads as blank until the last step.", 1); save(out, "5-progress");
+  UiDrawProgress(&S, &C, "Installing Ubuntu 26.04 LTS - XFCE desktop", "Reading the drive back to check it", 930, pf, 5, "Keep the power on. The drive reads as blank until the last step.", 1); save(out, "5b-progress-93");
 
   static BYAI_UI_LINE cl[] = { { "Wi-Fi", 1 }, { "  Looking for networks...", 0 }, { "    1. HomeNet            -48 dBm  WPA2", 6 }, { "    2. HomeNet-5G         -55 dBm  WPA2", 6 }, { "    3. Neighbour          -81 dBm  WPA2", 5 }, { "", 0 }, { "  Type the number of the network, then Enter (Esc to use a cable): 1", 0 }, { "  Password for HomeNet: ********", 0 }, { "  Joined HomeNet.", 2 }, { "  Connecting to the network...", 0 } };
   static const BYAI_UI_HINT kh[] = { { "Esc", "Back" } };

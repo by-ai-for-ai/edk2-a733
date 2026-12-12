@@ -115,6 +115,7 @@ UiDrawProgress (
   IN UINT32                    Permille,
   IN CONST BYAI_UI_FACT        *Facts,
   IN UINTN                     FactCount,
+  IN CONST CHAR8               *Note,
   IN BOOLEAN                   Full
   );
 

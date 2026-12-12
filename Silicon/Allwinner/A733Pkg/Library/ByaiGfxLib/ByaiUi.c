@@ -433,6 +433,7 @@ UiDrawProgress (
   IN UINT32                    Permille,
   IN CONST BYAI_UI_FACT        *Facts,
   IN UINTN                     FactCount,
+  IN CONST CHAR8               *Note,
   IN BOOLEAN                   Full
   )
 {
@@ -464,7 +465,7 @@ UiDrawProgress (
   //
   // Everything below is redrawn on each update, over its own cleared ground, so only these boxes get copied out.
   //
-  GfxFill (S, Cx - 210, Cy - 210, 420, 420, BYAI_NAVY, 255);
+  GfxFill (S, Cx - 224, Cy - 224, 448, 448, BYAI_NAVY, 255);      // covers the chip and its whole halo
   GfxChip (S, Cx, Cy, 330, 96 + Permille * 160 / 1000);
   P      = Permille / 10;
   I      = 0;
@@ -497,7 +498,9 @@ UiDrawProgress (
   }
 
   FactTable (S, Facts, FactCount, X + 36, Y + 196, W - 72, 260);
-  GfxTextClip (S, &gByaiFontMono, X, Y + 524, W, "Keep the power on. The drive reads as blank until the last step.", BYAI_TEAL);
+  if (Full) {
+    GfxTextClip (S, &gByaiFontMono, X, Y + 524, W, Note, BYAI_TEAL);
+  }
 }
 
 VOID

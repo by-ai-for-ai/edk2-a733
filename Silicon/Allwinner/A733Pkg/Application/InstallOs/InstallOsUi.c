@@ -661,6 +661,7 @@ UiProgress (
   UINT64        Left;
   UINT64        Rate;
   BOOLEAN       Full;
+  BOOLEAN       DryRun;
 
   if (!mGfx || (Total == 0)) {
     return;
@@ -696,7 +697,10 @@ UiProgress (
   Facts[3].Label = "Blocks checked";
   Facts[3].Value = V[3];
   UnicodeStrToAsciiStrS (What, Phase, sizeof (Phase));
-  if (StrCmp (What, L"Installing") == 0) {
+  DryRun = (BOOLEAN)(StrCmp (What, L"Checking (dry run)") == 0);
+  if (DryRun) {
+    AsciiStrCpyS (Phase, sizeof (Phase), "Downloading and checking");
+  } else if (StrCmp (What, L"Installing") == 0) {
     AsciiStrCpyS (Phase, sizeof (Phase), "Downloading, checking and writing");
   } else if (StrCmp (What, L"Checking the drive") == 0) {
     AsciiStrCpyS (Phase, sizeof (Phase), "Reading the drive back to check it");
@@ -710,6 +714,7 @@ UiProgress (
     (UINT32)DivU64x64Remainder (MultU64x32 (Done, 1000), Total, NULL),
     Facts,
     ARRAY_SIZE (Facts),
+    DryRun ? "A dry run: nothing is written to any drive." : "Keep the power on. The drive reads as blank until the last step.",
     Full
     );
   ByaiGfxPresent ();
