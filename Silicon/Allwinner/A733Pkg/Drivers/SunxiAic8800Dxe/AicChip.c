@@ -511,6 +511,17 @@ AicScanResult (
 
   FrameLen = ReadUnaligned16 ((UINT16 *)P);
   F        = P + 12;
+  {
+    UINT16  Fq;
+
+    Fq = ReadUnaligned16 ((UINT16 *)(P + 4));
+    if (!(((Fq >= 2412) && (Fq <= 2484)) || ((Fq >= 5160) && (Fq <= 5885)))) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: scan result with frequency %u dropped: plen %u, %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x | %02x %02x %02x %02x\n",
+              Fq, Plen, P[0], P[1], P[2], P[3], P[4], P[5], P[6], P[7], P[8], P[9], P[10], P[11], F[0], F[1], F[2], F[3]));
+      return;
+    }
+  }
+
   if ((FrameLen < 36) || (12 + (UINTN)FrameLen > Plen)) {
     FrameLen = (UINT16)(Plen - 12);
   }

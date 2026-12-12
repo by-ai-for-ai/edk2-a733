@@ -549,6 +549,16 @@ UiPickCatalog (
   OUT    UINTN         *Number
   );
 
+//
+// What the side pane says while a field of a form is highlighted: a short explanation and up to three
+// label/value lines (examples, the usual value).
+//
+typedef struct {
+  CONST CHAR8     *Help;
+  BYAI_UI_FACT    Fact[3];
+  UINTN           FactCount;
+} UI_FIELD_HELP;
+
 /**
   Graphical mode only: edit a column of short text fields (addresses). Field 0 is a two-way switch (Left/Right)
   between Choice[0] and Choice[1]; while *Second is FALSE the other fields are shown but cannot be edited.
@@ -563,7 +573,7 @@ UiEditFields (
   IN     UINTN               Count,
   IN     CONST CHAR8 *CONST  *Choice,
   IN OUT BOOLEAN             *Second,
-  IN     CONST CHAR8         *PaneInfo
+  IN     CONST UI_FIELD_HELP *Help
   );
 
 /**

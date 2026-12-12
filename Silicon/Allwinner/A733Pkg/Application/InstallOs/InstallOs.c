@@ -609,6 +609,20 @@ EditAddressing (
 {
   STATIC CONST CHAR8 *CONST  Labels[] = { "Addressing", "Address", "Netmask", "Router", "Name server" };
   STATIC CONST CHAR8 *CONST  Choice[] = { "Automatic (DHCP)", "Manual" };
+  STATIC CONST UI_FIELD_HELP  Help[] = {
+    { "Automatic asks the router for an address (DHCP). That is right for almost every network. Choose Manual only when "
+      "the network has no DHCP, or you were given fixed values to use. The choice applies to the cable and to Wi-Fi, "
+      "until the board restarts.",
+      { { "Automatic", "nothing to type" }, { "Manual", "fill in the four fields below" } }, 2 },
+    { "The address this board will use. It must be in the same range as the router, and no other device may be using it.",
+      { { "Example", "192.168.0.50" }, { "Written as", "four numbers from 0 to 255, with dots" } }, 2 },
+    { "Says which part of the address names the network. Home and small office networks almost always use 255.255.255.0.",
+      { { "Usual", "255.255.255.0" }, { "Larger networks", "255.255.0.0" } }, 2 },
+    { "The router's own address, also called the gateway. Everything bound for the internet goes through it.",
+      { { "Examples", "192.168.0.1 or 192.168.1.1" }, { "Where to find it", "often printed on the router" } }, 2 },
+    { "Turns names such as images.by-ai-for-ai.com into addresses (DNS). The router's address usually works.",
+      { { "Usual", "the same as Router" }, { "Public servers", "1.1.1.1 or 8.8.8.8" } }, 2 }
+  };
   CONST CHAR8                *Sub;
   BOOLEAN                    Manual;
   NET_ADDRESSING             New;
@@ -624,7 +638,7 @@ EditAddressing (
            ARRAY_SIZE (Labels),
            Choice,
            &Manual,
-           "Used for the cable and for Wi-Fi, until the board restarts. Manual needs all four values, each written like 192.168.0.10."
+           Help
            ))
     {
       return;                                      // Esc: nothing changes

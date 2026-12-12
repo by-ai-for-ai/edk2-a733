@@ -63,6 +63,7 @@
   gEfiHttpProtocolGuid                  ## CONSUMES
   gEfiIp4Config2ProtocolGuid            ## CONSUMES
   gEfiSimpleNetworkProtocolGuid         ## CONSUMES
+  gEfiSimpleTextInputExProtocolGuid     ## SOMETIMES_CONSUMES (lock-key state for the password prompt)
   gEfiShellParametersProtocolGuid       ## SOMETIMES_CONSUMES
   gEfiRngProtocolGuid                   ## SOMETIMES_CONSUMES
   gEfiBlockIoProtocolGuid               ## CONSUMES

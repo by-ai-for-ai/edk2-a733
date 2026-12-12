@@ -364,19 +364,89 @@ UiBar (
   UiColor (UiNormal);
 }
 
+//
+// Keys come through the extended input protocol when the console has one, because that is where a keyboard
+// reports its lock keys. mToggle is the last lock state a keyboard reported (a serial terminal reports none).
+// With mPartialKeys set, a lock key pressed by itself is returned too, as a key with no character.
+//
+STATIC EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL  *mInEx;
+STATIC BOOLEAN                            mInExTried;
+STATIC EFI_KEY_TOGGLE_STATE               mToggle;
+STATIC BOOLEAN                            mPartialKeys;
+
 STATIC
 VOID
 ReadKey (
   OUT EFI_INPUT_KEY  *Key
   )
 {
-  UINTN  Which;
+  UINTN         Which;
+  EFI_KEY_DATA  Data;
+
+  if (!mInExTried) {
+    mInExTried = TRUE;
+    if (EFI_ERROR (gBS->HandleProtocol (gST->ConsoleInHandle, &gEfiSimpleTextInputExProtocolGuid, (VOID **)&mInEx))) {
+      mInEx = NULL;
+    }
+  }
 
   for ( ; ; ) {
-    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
-    if (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, Key))) {
-      return;
+    if (mInEx == NULL) {
+      gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
+      if (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, Key))) {
+        return;
+      }
+
+      continue;
     }
+
+    gBS->WaitForEvent (1, &mInEx->WaitForKeyEx, &Which);
+    ZeroMem (&Data, sizeof (Data));
+    if (EFI_ERROR (mInEx->ReadKeyStrokeEx (mInEx, &Data))) {
+      continue;
+    }
+
+    if ((Data.KeyState.KeyToggleState & EFI_TOGGLE_STATE_VALID) != 0) {
+      mToggle = Data.KeyState.KeyToggleState;
+    }
+
+    if ((Data.Key.ScanCode == SCAN_NULL) && (Data.Key.UnicodeChar == 0) && !mPartialKeys) {
+      continue;
+    }
+
+    *Key = Data.Key;
+    return;
+  }
+}
+
+STATIC
+BOOLEAN
+CapsLockOn (
+  VOID
+  )
+{
+  return (BOOLEAN)(((mToggle & EFI_TOGGLE_STATE_VALID) != 0) && ((mToggle & EFI_CAPS_LOCK_ACTIVE) != 0));
+}
+
+//
+// Ask the keyboard to report lock keys as they are pressed (On), or stop (Off). Only when its lock state is
+// known, because the same call sets that state and must not change it.
+//
+STATIC
+VOID
+LockKeyReports (
+  IN BOOLEAN  On
+  )
+{
+  EFI_KEY_TOGGLE_STATE  State;
+
+  if ((mInEx == NULL) || ((mToggle & EFI_TOGGLE_STATE_VALID) == 0)) {
+    return;
+  }
+
+  State = (EFI_KEY_TOGGLE_STATE)((mToggle & ~EFI_KEY_STATE_EXPOSED) | (On ? EFI_KEY_STATE_EXPOSED : 0));
+  if (!EFI_ERROR (mInEx->SetState (mInEx, &State))) {
+    mPartialKeys = On;
   }
 }
 
@@ -795,7 +865,7 @@ UiEditFields (
   IN     UINTN               Count,
   IN     CONST CHAR8 *CONST  *Choice,
   IN OUT BOOLEAN             *Second,
-  IN     CONST CHAR8         *PaneInfo
+  IN     CONST UI_FIELD_HELP *Help
   )
 {
   STATIC CONST BYAI_UI_HINT  Hint[] = { { "Up/Down", "Field" }, { "Left/Right", "Change" }, { "Enter", "Apply" }, { "Esc", "Back" } };
@@ -821,7 +891,7 @@ UiEditFields (
       Field[I].ReadOnly = (BOOLEAN)((I != 0) && !*Second);
     }
 
-    UiDrawForm (mS, &mChrome, BYAI_UI_STEP_NETWORK, Heading, Sub, Field, Count, Sel, "Address settings", PaneInfo, NULL, 0, Hint, ARRAY_SIZE (Hint));
+    UiDrawForm (mS, &mChrome, BYAI_UI_STEP_NETWORK, Heading, Sub, Field, Count, Sel, Labels[Sel], Help[Sel].Help, Help[Sel].Fact, Help[Sel].FactCount, Hint, ARRAY_SIZE (Hint));
     ByaiGfxPresent ();
     if (First) {
       Shot ("address");
@@ -888,6 +958,7 @@ UiAskSecret (
   BOOLEAN                    Reveal;
   BOOLEAN                    First;
   BOOLEAN                    Done;
+  BOOLEAN                    Caps;
 
   Len    = 0;
   Buf[0] = '\0';
@@ -898,7 +969,9 @@ UiAskSecret (
     mWidget = TRUE;
   }
 
+  LockKeyReports (TRUE);
   for ( ; ; ) {
+    Caps = CapsLockOn ();
     if (mGfx) {
       for (I = 0; (I < Len) && (I + 1 < sizeof (Shown)); I++) {
         Shown[I] = Reveal ? Buf[I] : '*';
@@ -913,8 +986,8 @@ UiAskSecret (
         Sub,
         "PASSWORD",
         Shown,
-        Done ? Busy : Status,
-        (UINT8)((!Done && StatusBad) ? BYAI_UI_KIND_BAD : BYAI_UI_KIND_ACCENT),
+        Done ? Busy : (Caps ? "Caps Lock is on." : Status),
+        (UINT8)((!Done && (StatusBad || Caps)) ? BYAI_UI_KIND_BAD : BYAI_UI_KIND_ACCENT),
         About->Title,
         "The password is kept only until the board restarts. It is not saved on a drive or sent anywhere.",
         About->Facts,
@@ -930,6 +1003,7 @@ UiAskSecret (
     }
 
     if (Done) {
+      LockKeyReports (FALSE);
       return TRUE;
     }
 
@@ -937,6 +1011,7 @@ UiAskSecret (
     if (Key.ScanCode == SCAN_ESC) {
       ZeroMem (Buf, Max);
       UiPrint (L"\n");
+      LockKeyReports (FALSE);
       return FALSE;
     }
 

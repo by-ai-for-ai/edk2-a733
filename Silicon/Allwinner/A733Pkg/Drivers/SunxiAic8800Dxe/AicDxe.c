@@ -434,12 +434,19 @@ AicWifiConnect (
       if (Pmk != NULL) {
         CopyMem (Key, Pmk, 32);
       } else if ((Passphrase == NULL) || !AicDerivePmk (Passphrase, Ssid, Key)) {
+        DEBUG ((DEBUG_ERROR, "Aic8800: no key could be made from the password (%u characters)\n", (Passphrase == NULL) ? 0 : (UINT32)AsciiStrLen (Passphrase)));
         Status = EFI_INVALID_PARAMETER;      // a WPA2 network needs a passphrase of 8-63 characters
         break;
       }
     }
 
     Status = AicJoin (&gAicBss[Best], (Sec == A733_WIFI_SECURITY_WPA2_PSK) ? Key : NULL);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: join attempt %u via %02x:%02x:%02x:%02x:%02x:%02x (%u MHz, %d dBm, %a): %r\n",
+              (UINT32)Pass + 1, gAicBss[Best].Net.Bssid[0], gAicBss[Best].Net.Bssid[1], gAicBss[Best].Net.Bssid[2],
+              gAicBss[Best].Net.Bssid[3], gAicBss[Best].Net.Bssid[4], gAicBss[Best].Net.Bssid[5],
+              gAicBss[Best].Net.FreqMhz, (INT32)gAicBss[Best].Net.Rssi, (Pmk != NULL) ? "key given" : "password typed", Status));
+    }
     if (EFI_ERROR (Status)) {
       ZeroMem (Key, sizeof (Key));
     }

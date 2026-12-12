@@ -29,14 +29,15 @@ STATIC EFI_STATUS
 ReadKeyFile (
   IN  EFI_HANDLE  Image,
   OUT CHAR8       *Ssid,
-  OUT UINT8       *Pmk
+  OUT UINT8       *Pmk,
+  OUT CHAR8       *Pass
   )
 {
   EFI_LOADED_IMAGE_PROTOCOL        *Li;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
   EFI_FILE_PROTOCOL                *Root;
   EFI_FILE_PROTOCOL                *File;
-  UINT8                            Buf[65];
+  UINT8                            Buf[130];
   UINTN                            Size;
   EFI_STATUS                       Status;
 
@@ -62,8 +63,17 @@ ReadKeyFile (
   Size   = sizeof (Buf);
   Status = File->Read (File, &Size, Buf);
   File->Close (File);
-  if (EFI_ERROR (Status) || (Size != 65) || (Buf[0] < 1) || (Buf[0] > 32)) {
+  if (EFI_ERROR (Status) || (Size < 65) || (Buf[0] < 1) || (Buf[0] > 32)) {
     return EFI_VOLUME_CORRUPTED;
+  }
+
+  //
+  // Optional tail: [length][password]. Then the join goes through the driver's password path, as the installer's does.
+  //
+  Pass[0] = 0;
+  if ((Size > 66) && (Buf[65] >= 8) && (Buf[65] <= 63) && (Size == 66 + (UINTN)Buf[65])) {
+    CopyMem (Pass, Buf + 66, Buf[65]);
+    Pass[Buf[65]] = 0;
   }
 
   CopyMem (Ssid, Buf + 1, Buf[0]);
@@ -86,6 +96,7 @@ WifiTestMain (
   UINTN                        I;
   CHAR8                        Ssid[33];
   UINT8                        Pmk[32];
+  CHAR8                        Pass[64];
   EFI_STATUS                   Status;
   UINT64                       T0;
   BOOLEAN                      Up;
@@ -107,16 +118,52 @@ WifiTestMain (
     Print (L"  %4d dBm %4u MHz  %-11a %a\n", List[I].Rssi, List[I].FreqMhz, Sec[List[I].Security % 3], List[I].Ssid);
   }
 
-  Status = ReadKeyFile (ImageHandle, Ssid, Pmk);
+  Status = ReadKeyFile (ImageHandle, Ssid, Pmk, Pass);
   if (EFI_ERROR (Status)) {
     Print (L"WifiTest: no \\aicfw\\wifi.bin (%r): scan only\n", Status);
     return EFI_SUCCESS;
   }
 
+  //
+  // "WifiTest.efi 45": wait that many seconds between the scan and the join, as a person typing a password does.
+  //
+  {
+    EFI_LOADED_IMAGE_PROTOCOL  *Li;
+    CHAR16                     *O;
+    UINTN                      N;
+    UINTN                      Wait;
+
+    Wait = 0;
+    if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) && (Li->LoadOptions != NULL)) {
+      O = (CHAR16 *)Li->LoadOptions;
+      N = Li->LoadOptionsSize / sizeof (CHAR16);
+      while ((N > 0) && ((O[N - 1] == 0) || (O[N - 1] == L' '))) {
+        N--;
+      }
+
+      for (I = N; (I > 0) && (O[I - 1] >= L'0') && (O[I - 1] <= L'9'); I--) {
+      }
+
+      if ((I > 0) && (I < N) && (O[I - 1] == L' ')) {
+        for ( ; I < N; I++) {
+          Wait = Wait * 10 + (O[I] - L'0');
+        }
+      }
+    }
+
+    if (Wait != 0) {
+      Print (L"WifiTest: waiting %u s before the join\n", (UINT32)Wait);
+      for (I = 0; I < Wait; I++) {
+        gBS->Stall (1000000);
+      }
+    }
+  }
+
   T0     = Ms ();
-  Status = Wifi->Connect (Wifi, Ssid, NULL, Pmk);
+  Status = (Pass[0] != 0) ? Wifi->Connect (Wifi, Ssid, Pass, NULL) : Wifi->Connect (Wifi, Ssid, NULL, Pmk);
+  Print (L"WifiTest: connect \"%a\" (%a): %r in %lu ms\n", Ssid, (Pass[0] != 0) ? "password" : "key", Status, Ms () - T0);
   ZeroMem (Pmk, sizeof (Pmk));
-  Print (L"WifiTest: connect \"%a\": %r in %lu ms\n", Ssid, Status, Ms () - T0);
+  ZeroMem (Pass, sizeof (Pass));
   Wifi->GetStatus (Wifi, &Up, &Nic, NULL);
   if ((Nic != NULL) && !EFI_ERROR (gBS->HandleProtocol (Nic, &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp))) {
     Print (L"WifiTest: link %a, interface MAC %02x:%02x:%02x:%02x:%02x:%02x, MediaPresent %u, SNP state %u\n",
