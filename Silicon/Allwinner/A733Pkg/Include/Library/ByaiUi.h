@@ -34,6 +34,7 @@ typedef struct {
   CONST BYAI_UI_FACT    *Facts;        // table for the side pane (optional)
   UINTN                 FactCount;
   BOOLEAN               Disabled;      // shown, cannot be chosen
+  UINTN                 Number;        // the number shown and typed for this row (0: count the rows that can be chosen)
 } BYAI_UI_ITEM;
 
 typedef struct {

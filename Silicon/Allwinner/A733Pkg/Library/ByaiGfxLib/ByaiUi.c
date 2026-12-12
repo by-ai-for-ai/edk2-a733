@@ -385,7 +385,7 @@ UiDrawCatalog (
 
   for (I = First; (I < Count) && (I < First + Fit); I++) {
     N += Items[I].Disabled ? 0 : 1;
-    Row (S, &Items[I], Items[I].Disabled ? 10 : N, MARGIN + 16, Y, ListW, 86, (BOOLEAN)(I == Sel), FALSE);
+    Row (S, &Items[I], Items[I].Disabled ? 10 : (Items[I].Number != 0) ? Items[I].Number : N, MARGIN + 16, Y, ListW, 86, (BOOLEAN)(I == Sel), FALSE);
     Y += 100;
   }
 

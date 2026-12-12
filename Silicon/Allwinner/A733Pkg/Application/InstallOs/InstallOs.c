@@ -131,6 +131,98 @@ STATIC PICK_ROW      mDriveRow[TARGET_MAX];        // the drive list (its own ta
 STATIC BYAI_UI_ITEM  mDriveItem[TARGET_MAX];
 STATIC CHAR8         mNotice[400];
 
+//
+// The catalogue: one tab per operating system family. Entries from the signed list are grouped by their "family"
+// string (or, without one, the first word of their name). Families we mean to offer but have no image for yet
+// get a tab with one placeholder row, so the screen already has its final shape.
+//
+#define TAB_MAX  8
+
+STATIC CHAR8         mTabName[TAB_MAX][32];
+STATIC BYAI_UI_ITEM  mTabItem[TAB_MAX][MAX_ENTRIES];
+STATIC UI_TAB        mTab[TAB_MAX];
+STATIC UINTN         mTabCount;
+
+STATIC CONST CHAR8 *CONST  mComingFamily[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Retro gaming" };
+
+STATIC
+UINTN
+TabFor (
+  IN CONST CHAR8  *Family
+  )
+{
+  UINTN  I;
+
+  for (I = 0; I < mTabCount; I++) {
+    if (AsciiStriCmp (mTabName[I], Family) == 0) {
+      return I;
+    }
+  }
+
+  if (mTabCount == TAB_MAX) {
+    return TAB_MAX - 1;                            // more families than tabs: they share the last one
+  }
+
+  AsciiStrCpyS (mTabName[mTabCount], sizeof (mTabName[0]), Family);
+  mTab[mTabCount].Name  = mTabName[mTabCount];
+  mTab[mTabCount].Items = mTabItem[mTabCount];
+  mTab[mTabCount].Count = 0;
+  return mTabCount++;
+}
+
+STATIC
+VOID
+BuildCatalog (
+  IN CONST CHAR8            *Js,
+  IN CONST BYAI_JSON_TOKEN  *Tok,
+  IN INTN                   Count,
+  IN CONST INTN             *Entries,
+  IN UINTN                  Listed
+  )
+{
+  CHAR8  Family[32];
+  UINTN  I;
+  UINTN  J;
+  UINTN  T;
+  INTN   F;
+
+  mTabCount = 0;
+  for (I = 0; I < Listed; I++) {
+    F = ByaiJsonObjectGet (Js, Tok, Count, Entries[I], "family");
+    if ((F < 0) || !ByaiJsonCopyString (Js, Tok, F, Family, sizeof (Family)) || (Family[0] == '\0')) {
+      for (J = 0; (mRow[I].Title[J] != '\0') && (mRow[I].Title[J] != ' ') && (J + 1 < sizeof (Family)); J++) {
+        Family[J] = mRow[I].Title[J];
+      }
+
+      Family[J] = '\0';
+    }
+
+    for (J = 0; Family[J] != '\0'; J++) {
+      if ((Family[J] < 0x20) || (Family[J] > 0x7E)) {
+        Family[J] = '?';
+      }
+    }
+
+    T               = TabFor (Family);
+    mItem[I].Number = I + 1;
+    if (mTab[T].Count < MAX_ENTRIES) {
+      mTabItem[T][mTab[T].Count++] = mItem[I];
+    }
+  }
+
+  for (I = 0; I < ARRAY_SIZE (mComingFamily); I++) {
+    T = TabFor (mComingFamily[I]);
+    if (mTab[T].Count == 0) {
+      ZeroMem (&mTabItem[T][0], sizeof (mTabItem[T][0]));
+      mTabItem[T][0].Title    = mComingFamily[I];
+      mTabItem[T][0].Detail   = "Coming soon";
+      mTabItem[T][0].Info     = "Not available for this board yet. It will appear here when an image is ready and has been added to the signed list.";
+      mTabItem[T][0].Disabled = TRUE;
+      mTab[T].Count           = 1;
+    }
+  }
+}
+
 STATIC
 VOID
 RowFact (
@@ -1049,7 +1141,8 @@ InstallOsRun (
 
       AsciiSPrint (Sub, sizeof (Sub), "List verified: serial %lu, issued %a, key %a", Serial, Issued, KeyId);
       Print (L"\n  Type the number of the OS to install, then Enter (Esc to leave): ");
-      Picked = UiPick (BYAI_UI_STEP_OS, "Choose an operating system", Sub, mItem, Listed, FALSE, mNotice, &Choice);
+      BuildCatalog ((CONST CHAR8 *)Manifest, Tok, Count, Entries, Listed);
+      Picked = UiPickCatalog ("Choose an operating system", Sub, mTab, mTabCount, Listed, mNotice, &Choice);
       if (Picked == UiPickEsc) {
         break;
       }

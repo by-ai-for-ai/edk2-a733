@@ -468,6 +468,31 @@ UiPick (
   OUT UINTN               *Number
   );
 
+//
+// One tab of the operating system catalogue: a family name and its rows. A row's Number is what the user types
+// for it (the number on the serial list); rows with Disabled set are placeholders.
+//
+typedef struct {
+  CONST CHAR8           *Name;
+  CONST BYAI_UI_ITEM    *Items;
+  UINTN                 Count;
+} UI_TAB;
+
+/**
+  Choose an operating system from a catalogue with one tab per family. Text mode and the serial port: a number,
+  as before. Graphical mode adds Left/Right for the family and Up/Down for the row. Total is the highest number.
+**/
+UI_PICK
+UiPickCatalog (
+  IN  CONST CHAR8   *Heading,
+  IN  CONST CHAR8   *Sub,
+  IN  CONST UI_TAB  *Tabs,
+  IN  UINTN         TabCount,
+  IN  UINTN         Total,
+  IN  CONST CHAR8   *Notice   OPTIONAL,
+  OUT UINTN         *Number
+  );
+
 /**
   The "type ERASE" confirmation. TRUE only if exactly ERASE was typed and Enter pressed.
 **/

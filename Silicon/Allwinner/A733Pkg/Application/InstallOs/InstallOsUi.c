@@ -574,6 +574,120 @@ UiPick (
   return ((*Number >= 1) && (*Number <= Usable)) ? UiPickChosen : UiPickInvalid;
 }
 
+UI_PICK
+UiPickCatalog (
+  IN  CONST CHAR8   *Heading,
+  IN  CONST CHAR8   *Sub,
+  IN  CONST UI_TAB  *Tabs,
+  IN  UINTN         TabCount,
+  IN  UINTN         Total,
+  IN  CONST CHAR8   *Notice   OPTIONAL,
+  OUT UINTN         *Number
+  )
+{
+  STATIC CONST BYAI_UI_HINT  Hint[] = { { "Left/Right", "Family" }, { "Up/Down", "Select" }, { "Enter", "Choose" }, { "Esc", "Back" } };
+  STATIC UINTN               TabSel;               // the tab stays where it was when the user comes back
+  CONST CHAR8                *Names[8];
+  EFI_INPUT_KEY              Key;
+  CHAR16                     Line[16];
+  CHAR8                      Typed[16];
+  UINTN                      Len;
+  UINTN                      Sel;
+  UINTN                      I;
+  BOOLEAN                    First;
+
+  mStep = BYAI_UI_STEP_OS;
+  if (!mGfx) {
+    if (!UiReadLine (Line, ARRAY_SIZE (Line))) {
+      return UiPickEsc;
+    }
+  } else {
+    if (TabCount > ARRAY_SIZE (Names)) {
+      TabCount = ARRAY_SIZE (Names);
+    }
+
+    for (I = 0; I < TabCount; I++) {
+      Names[I] = Tabs[I].Name;
+    }
+
+    if (TabSel >= TabCount) {
+      TabSel = 0;
+    }
+
+    if (!mWidget) {
+      Shot ("log");
+    }
+
+    mWidget = TRUE;
+    Len     = 0;
+    Line[0] = L'\0';
+    Sel     = 0;
+    First   = TRUE;
+    for ( ; ; ) {
+      UnicodeStrToAsciiStrS (Line, Typed, sizeof (Typed));
+      UiDrawCatalog (mS, &mChrome, BYAI_UI_STEP_OS, Heading, Sub, Names, TabCount, TabSel, Tabs[TabSel].Items, Tabs[TabSel].Count, Sel, Typed, Notice, Hint, ARRAY_SIZE (Hint));
+      ByaiGfxPresent ();
+      if (First) {
+        Shot ("os");
+        First = FALSE;
+      }
+
+      ReadKey (&Key);
+      if (Key.ScanCode == SCAN_ESC) {
+        UiPrint (L"\n");
+        return UiPickEsc;
+      }
+
+      if ((Key.ScanCode == SCAN_RIGHT) || (Key.ScanCode == SCAN_LEFT)) {
+        TabSel = (Key.ScanCode == SCAN_RIGHT) ? (TabSel + 1) % TabCount : (TabSel + TabCount - 1) % TabCount;
+        Sel    = 0;
+        continue;
+      }
+
+      if ((Key.ScanCode == SCAN_UP) || (Key.ScanCode == SCAN_DOWN)) {
+        if (Tabs[TabSel].Count > 0) {
+          Sel = (Key.ScanCode == SCAN_DOWN) ? (Sel + 1) % Tabs[TabSel].Count : (Sel + Tabs[TabSel].Count - 1) % Tabs[TabSel].Count;
+        }
+
+        continue;
+      }
+
+      if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
+        if (Len == 0) {
+          if ((Sel >= Tabs[TabSel].Count) || Tabs[TabSel].Items[Sel].Disabled) {
+            continue;                              // a placeholder: nothing to choose
+          }
+
+          UiPrint (L"\n");
+          *Number = Tabs[TabSel].Items[Sel].Number;
+          return UiPickChosen;
+        }
+
+        UiPrint (L"\n");
+        break;
+      }
+
+      if (Key.UnicodeChar == CHAR_BACKSPACE) {
+        if (Len > 0) {
+          Line[--Len] = L'\0';
+          UiPrint (L"\b \b");
+        }
+
+        continue;
+      }
+
+      if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < ARRAY_SIZE (Line))) {
+        Line[Len++] = Key.UnicodeChar;
+        Line[Len]   = L'\0';
+        UiPrint (L"%c", Key.UnicodeChar);
+      }
+    }
+  }
+
+  *Number = StrDecimalToUintn (Line);
+  return ((*Number >= 1) && (*Number <= Total)) ? UiPickChosen : UiPickInvalid;
+}
+
 BOOLEAN
 UiConfirmErase (
   IN CONST CHAR8  *Drive,
