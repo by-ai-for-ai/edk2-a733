@@ -24,104 +24,6 @@ WifiAvailable (
   return (BOOLEAN)!EFI_ERROR (gBS->LocateProtocol (&gA733WifiProtocolGuid, NULL, (VOID **)&Wifi));
 }
 
-/**
-  Read a password: printable ASCII, shown as '*', Backspace edits. FALSE if Esc was pressed.
-**/
-STATIC
-BOOLEAN
-ReadSecret (
-  OUT CHAR8  *Buf,
-  IN  UINTN  Max
-  )
-{
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-  UINTN          Len;
-
-  Len    = 0;
-  Buf[0] = '\0';
-  for ( ; ; ) {
-    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
-    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
-      continue;
-    }
-
-    if (Key.ScanCode == SCAN_ESC) {
-      ZeroMem (Buf, Max);
-      Print (L"\n");
-      return FALSE;
-    }
-
-    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
-      Print (L"\n");
-      return TRUE;
-    }
-
-    if (Key.UnicodeChar == CHAR_BACKSPACE) {
-      if (Len > 0) {
-        Buf[--Len] = '\0';
-        Print (L"\b \b");
-      }
-
-      continue;
-    }
-
-    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
-      Buf[Len++] = (CHAR8)Key.UnicodeChar;
-      Buf[Len]   = '\0';
-      Print (L"*");
-    }
-
-    Key.UnicodeChar = 0;
-  }
-}
-
-STATIC
-BOOLEAN
-ReadLineA (
-  OUT CHAR16  *Buf,
-  IN  UINTN   Max
-  )
-{
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-  UINTN          Len;
-
-  Len    = 0;
-  Buf[0] = L'\0';
-  for ( ; ; ) {
-    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
-    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
-      continue;
-    }
-
-    if (Key.ScanCode == SCAN_ESC) {
-      Print (L"\n");
-      return FALSE;
-    }
-
-    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
-      Print (L"\n");
-      return TRUE;
-    }
-
-    if (Key.UnicodeChar == CHAR_BACKSPACE) {
-      if (Len > 0) {
-        Buf[--Len] = L'\0';
-        Print (L"\b \b");
-      }
-
-      continue;
-    }
-
-    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
-      Buf[Len++] = Key.UnicodeChar;
-      Buf[Len]   = L'\0';
-      Print (L"%c", Key.UnicodeChar);
-    }
-  }
-}
-
 STATIC
 CONST CHAR16 *
 SignalBars (
@@ -129,6 +31,90 @@ SignalBars (
   )
 {
   return (Rssi >= -55) ? L"[####]" : (Rssi >= -67) ? L"[### ]" : (Rssi >= -75) ? L"[##  ]" : L"[#   ]";
+}
+
+//
+// The rows of the network list for the graphical picker (a details pane per network).
+//
+typedef struct {
+  CHAR8           Detail[72];
+  CHAR8           Value[4][48];
+  BYAI_UI_FACT    Fact[4];
+} WIFI_ROW;
+
+STATIC WIFI_ROW      mWifiRow[WIFI_LIST_MAX];
+STATIC BYAI_UI_ITEM  mWifiItem[WIFI_LIST_MAX];
+
+STATIC
+VOID
+WifiRow (
+  IN CONST A733_WIFI_NETWORK  *Net,
+  IN UINTN                    Index
+  )
+{
+  WIFI_ROW      *R;
+  BYAI_UI_ITEM  *It;
+  UINTN         Channel;
+  CONST CHAR8   *Band;
+  CONST CHAR8   *Sec;
+
+  R  = &mWifiRow[Index];
+  It = &mWifiItem[Index];
+  ZeroMem (R, sizeof (*R));
+  ZeroMem (It, sizeof (*It));
+  if (Net->FreqMhz >= 5000) {
+    Band    = "5 GHz";
+    Channel = (UINTN)(Net->FreqMhz - 5000) / 5;
+  } else {
+    Band    = "2.4 GHz";
+    Channel = (Net->FreqMhz == 2484) ? 14 : (UINTN)(Net->FreqMhz - 2407) / 5;
+  }
+
+  Sec = (Net->Security == A733_WIFI_SECURITY_OPEN) ? "Open" :
+        (Net->Security == A733_WIFI_SECURITY_WPA2_PSK) ? "WPA2" : "WPA3 only, enterprise or WEP";
+  It->Title  = Net->Ssid;
+  It->Number = Index + 1;
+  It->Bars   = (UINT8)((Net->Rssi >= -55) ? 5 : (Net->Rssi >= -67) ? 4 : (Net->Rssi >= -75) ? 3 : 2);
+  if (Net->Security == A733_WIFI_SECURITY_UNSUPPORTED) {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "%a: the firmware cannot join it", Sec);
+    It->Info = "This network uses a kind of security the firmware cannot join. It joins WPA2 and WPA2/WPA3 networks, and open ones.";
+  } else if (Net->Security == A733_WIFI_SECURITY_OPEN) {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "Open, %a", Band);
+    It->Info = "An open network: no password, and nothing sent over it is private. The download is still checked against the signed list.";
+  } else {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "WPA2, %a", Band);
+    It->Info = "Secured with WPA2. You type the password on the next screen.";
+  }
+
+  It->Detail = R->Detail;
+  It->Facts  = R->Fact;
+  AsciiSPrint (
+    R->Value[0],
+    sizeof (R->Value[0]),
+    "%d dBm, %a",
+    (INT32)Net->Rssi,
+    (Net->Rssi >= -55) ? "strong" : (Net->Rssi >= -67) ? "good" : (Net->Rssi >= -75) ? "fair" : "weak"
+    );
+  AsciiSPrint (R->Value[1], sizeof (R->Value[1]), "%a, channel %u", Band, (UINT32)Channel);
+  AsciiSPrint (R->Value[2], sizeof (R->Value[2]), "%a", Sec);
+  AsciiSPrint (
+    R->Value[3],
+    sizeof (R->Value[3]),
+    "%02x:%02x:%02x:%02x:%02x:%02x",
+    Net->Bssid[0],
+    Net->Bssid[1],
+    Net->Bssid[2],
+    Net->Bssid[3],
+    Net->Bssid[4],
+    Net->Bssid[5]
+    );
+  R->Fact[0].Label = "Signal";
+  R->Fact[1].Label = "Band";
+  R->Fact[2].Label = "Security";
+  R->Fact[3].Label = "Access point";
+  for (It->FactCount = 0; It->FactCount < 4; It->FactCount++) {
+    R->Fact[It->FactCount].Value = R->Value[It->FactCount];
+  }
 }
 
 /**
@@ -148,8 +134,12 @@ WifiJoinInteractive (
   UINTN                     Count;
   UINTN                     I;
   UINTN                     Choice;
-  CHAR16                    Line[16];
   CHAR8                     Pass[64];
+  CHAR8                     Sub[120];
+  CHAR8                     Heading[80];
+  CHAR8                     Why[120];
+  CHAR8                     Busy[80];
+  UI_PICK                   Picked;
   EFI_STATUS                Status;
   UINT64                    Start;
   INSTALLOS_CTX             Ctx;
@@ -196,28 +186,32 @@ WifiJoinInteractive (
                (List[I].Security == A733_WIFI_SECURITY_OPEN) ? "open" :
                (List[I].Security == A733_WIFI_SECURITY_WPA2_PSK) ? "" : "not supported");
         UiColor (UiNormal);
+        WifiRow (&List[I], I);
       }
 
       if (Count == 0) {
         Print (L"    (no networks found)\n");
+        AsciiStrCpyS (Sub, sizeof (Sub), "No networks found. Press R to look again, or Esc to use a cable.");
+      } else {
+        AsciiSPrint (Sub, sizeof (Sub), "No network cable is connected. %u network%a found.", (UINT32)Count, (Count == 1) ? "" : "s");
       }
 
       Rescan = FALSE;
     }
 
     Print (L"\n  Type the number of your network, R to look again, or Esc to use a cable instead: ");
-    if (!ReadLineA (Line, ARRAY_SIZE (Line))) {
+    Picked = UiPick (BYAI_UI_STEP_NETWORK, "Connect to Wi-Fi", Sub, mWifiItem, Count, TRUE, NULL, &Choice);
+    if (Picked == UiPickEsc) {
       LogEvent ("WIFI_JOIN", "CANCELLED", EFI_ABORTED, NULL);
       return EFI_ABORTED;
     }
 
-    if ((Line[0] == L'R') || (Line[0] == L'r')) {
+    if (Picked == UiPickRescan) {
       Rescan = TRUE;
       continue;
     }
 
-    Choice = StrDecimalToUintn (Line);
-    if ((Choice < 1) || (Choice > Count)) {
+    if (Picked != UiPickChosen) {
       Print (L"  Please type a number from 1 to %u.\n", (UINT32)Count);
       continue;
     }
@@ -225,20 +219,26 @@ WifiJoinInteractive (
     Net = &List[Choice - 1];
     if (Net->Security == A733_WIFI_SECURITY_UNSUPPORTED) {
       Print (L"  This network uses a security type the firmware cannot join (WPA3-only, enterprise or WEP).\n");
+      AsciiSPrint (Sub, sizeof (Sub), "The firmware cannot join \"%a\" (its security type). Pick another.", Net->Ssid);
       continue;
     }
+
+    AsciiSPrint (Heading, sizeof (Heading), "Connect to %a", Net->Ssid);
+    AsciiSPrint (Busy, sizeof (Busy), "Connecting to %a...", Net->Ssid);
+    Why[0] = '\0';
 
     for (BackToList = FALSE; !BackToList; ) {
       Pass[0] = '\0';
       if (Net->Security == A733_WIFI_SECURITY_WPA2_PSK) {
         Print (L"  Password for \"%a\" (Esc to go back): ", Net->Ssid);
-        if (!ReadSecret (Pass, sizeof (Pass))) {
+        if (!UiAskSecret (Heading, "WPA2 Personal. A password has 8 to 63 characters.", Why, (BOOLEAN)(Why[0] != '\0'), Busy, &mWifiItem[Choice - 1], Pass, sizeof (Pass))) {
           break;
         }
 
         if ((AsciiStrLen (Pass) < 8) || (AsciiStrLen (Pass) > 63)) {
           ZeroMem (Pass, sizeof (Pass));
           Print (L"  A Wi-Fi password has 8 to 63 characters.\n");
+          AsciiStrCpyS (Why, sizeof (Why), "A Wi-Fi password has 8 to 63 characters.");
           continue;
         }
       }
@@ -268,10 +268,12 @@ WifiJoinInteractive (
       if (Status == EFI_ACCESS_DENIED) {
         Print (L"  The network did not accept that password. Please try again.\n");
         UiColor (UiNormal);
+        AsciiStrCpyS (Why, sizeof (Why), "The network did not accept that password. Check it and try again.");
         continue;
       }
 
       Print (L"  Could not connect (%r). Move closer to the router, or pick the network again.\n", Status);
+      AsciiSPrint (Sub, sizeof (Sub), "Could not connect to \"%a\". Move closer to the router, or pick it again.", Net->Ssid);
       UiColor (UiNormal);
       BackToList = TRUE;
     }

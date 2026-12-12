@@ -494,6 +494,23 @@ UiPickCatalog (
   );
 
 /**
+  Ask for a secret (the Wi-Fi password): printable ASCII, shown as '*' (Tab shows or hides it on the display),
+  Backspace edits. FALSE if Esc was pressed. Status is a line under the box (why the last try failed), StatusBad
+  colours it as an error. In graphical mode the box stays up, saying Busy, while the caller acts on the answer.
+**/
+BOOLEAN
+UiAskSecret (
+  IN  CONST CHAR8         *Heading,
+  IN  CONST CHAR8         *Sub,
+  IN  CONST CHAR8         *Status     OPTIONAL,
+  IN  BOOLEAN             StatusBad,
+  IN  CONST CHAR8         *Busy,
+  IN  CONST BYAI_UI_ITEM  *About,
+  OUT CHAR8               *Buf,
+  IN  UINTN               Max
+  );
+
+/**
   The "type ERASE" confirmation. TRUE only if exactly ERASE was typed and Enter pressed.
 **/
 BOOLEAN

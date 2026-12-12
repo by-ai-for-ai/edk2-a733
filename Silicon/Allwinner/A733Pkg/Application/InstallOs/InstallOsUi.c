@@ -689,6 +689,106 @@ UiPickCatalog (
 }
 
 BOOLEAN
+UiAskSecret (
+  IN  CONST CHAR8         *Heading,
+  IN  CONST CHAR8         *Sub,
+  IN  CONST CHAR8         *Status     OPTIONAL,
+  IN  BOOLEAN             StatusBad,
+  IN  CONST CHAR8         *Busy,
+  IN  CONST BYAI_UI_ITEM  *About,
+  OUT CHAR8               *Buf,
+  IN  UINTN               Max
+  )
+{
+  STATIC CONST BYAI_UI_HINT  Hint[] = { { "Enter", "Connect" }, { "Tab", "Show or hide" }, { "Esc", "Back" } };
+  EFI_INPUT_KEY              Key;
+  CHAR8                      Shown[72];
+  UINTN                      Len;
+  UINTN                      I;
+  BOOLEAN                    Reveal;
+  BOOLEAN                    First;
+  BOOLEAN                    Done;
+
+  Len    = 0;
+  Buf[0] = '\0';
+  Reveal = FALSE;
+  First  = TRUE;
+  Done   = FALSE;
+  if (mGfx) {
+    mWidget = TRUE;
+  }
+
+  for ( ; ; ) {
+    if (mGfx) {
+      for (I = 0; (I < Len) && (I + 1 < sizeof (Shown)); I++) {
+        Shown[I] = Reveal ? Buf[I] : '*';
+      }
+
+      Shown[I] = '\0';
+      UiDrawInput (
+        mS,
+        &mChrome,
+        BYAI_UI_STEP_NETWORK,
+        Heading,
+        Sub,
+        "PASSWORD",
+        Shown,
+        Done ? Busy : Status,
+        (UINT8)((!Done && StatusBad) ? BYAI_UI_KIND_BAD : BYAI_UI_KIND_ACCENT),
+        About->Title,
+        "The password is kept only until the board restarts. It is not saved on a drive or sent anywhere.",
+        About->Facts,
+        About->FactCount,
+        Hint,
+        ARRAY_SIZE (Hint)
+        );
+      ByaiGfxPresent ();
+      if (First) {
+        Shot ("wifi-password");
+        First = FALSE;
+      }
+    }
+
+    if (Done) {
+      return TRUE;
+    }
+
+    ReadKey (&Key);
+    if (Key.ScanCode == SCAN_ESC) {
+      ZeroMem (Buf, Max);
+      UiPrint (L"\n");
+      return FALSE;
+    }
+
+    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
+      UiPrint (L"\n");
+      Done = TRUE;                                 // one more draw (the Busy line), then back to the caller
+      continue;
+    }
+
+    if (Key.UnicodeChar == CHAR_TAB) {
+      Reveal = (BOOLEAN)!Reveal;
+      continue;
+    }
+
+    if (Key.UnicodeChar == CHAR_BACKSPACE) {
+      if (Len > 0) {
+        Buf[--Len] = '\0';
+        UiPrint (L"\b \b");
+      }
+
+      continue;
+    }
+
+    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
+      Buf[Len++] = (CHAR8)Key.UnicodeChar;
+      Buf[Len]   = '\0';
+      UiPrint (L"*");
+    }
+  }
+}
+
+BOOLEAN
 UiConfirmErase (
   IN CONST CHAR8  *Drive,
   IN CONST CHAR8  *DriveDetail,
