@@ -25,6 +25,23 @@ ByaiGfxOpen (
   );
 
 /**
+  The opening transition, first half: the boot artwork, then light blooming out of its chip until the screen is
+  white. Does nothing (and returns FALSE) when the firmware has no artwork. The caller then draws its first
+  screen into the surface and calls ByaiGfxIntroIn, which fades the white into it.
+**/
+BOOLEAN
+EFIAPI
+ByaiGfxIntroOut (
+  VOID
+  );
+
+VOID
+EFIAPI
+ByaiGfxIntroIn (
+  VOID
+  );
+
+/**
   Copy the part of the surface that changed since the last call to the display.
 **/
 VOID

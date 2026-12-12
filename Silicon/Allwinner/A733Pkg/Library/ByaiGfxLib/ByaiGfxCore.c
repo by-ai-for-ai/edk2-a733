@@ -553,6 +553,111 @@ GfxBackdrop (
   }
 }
 
+VOID
+GfxBloom (
+  IN OUT BYAI_SURFACE  *S,
+  IN CONST UINT32      *Art,
+  IN INT32             ArtW,
+  IN INT32             ArtH,
+  IN INT32             Cx,
+  IN INT32             Cy,
+  IN INT32             Radius,
+  IN INT32             Soft
+  )
+{
+  INT32   X;
+  INT32   Y;
+  INT32   W;
+  INT32   H;
+  INT32   Ox;
+  INT32   Oy;
+  INT32   I;
+  INT32   J;
+  INT32   Dx;
+  INT32   Dy;
+  INT32   D2;
+  INT32   R2;
+  INT32   In;
+  INT32   In2;
+  UINT32  Scale;
+  UINT32  T;
+  UINT32  Src;
+  UINT32  *P;
+
+  if (Soft > Radius) {
+    Soft = Radius;
+  }
+
+  if (Soft < 1) {
+    Soft = 1;
+  }
+
+  X = Cx - Radius;
+  Y = Cy - Radius;
+  W = 2 * Radius + 1;
+  H = 2 * Radius + 1;
+  if (!Clip (S, &X, &Y, &W, &H)) {
+    return;
+  }
+
+  Ox  = (S->W - ArtW) / 2;
+  Oy  = (S->H - ArtH) / 2;
+  R2  = Radius * Radius;
+  In  = Radius - Soft;
+  In2 = In * In;
+  //
+  // Between the inner and the outer radius the white falls off with the squared distance: T = (R2 - D2) * Scale,
+  // with Scale chosen so T is 256 at the inner radius. 16.16 fixed point, no division per pixel.
+  //
+  Scale = (UINT32)(((UINT64)256 << 16) / (UINT32)(R2 - In2));
+  for (J = 0; J < H; J++) {
+    Dy = Y + J - Cy;
+    P  = S->Px + (Y + J) * S->W + X;
+    for (I = 0; I < W; I++) {
+      Dx = X + I - Cx;
+      D2 = Dx * Dx + Dy * Dy;
+      if (D2 >= R2) {
+        continue;
+      }
+
+      if (D2 <= In2) {
+        P[I] = 0xFFFFFF;
+        continue;
+      }
+
+      Src = BYAI_NAVY;
+      if ((X + I - Ox >= 0) && (X + I - Ox < ArtW) && (Y + J - Oy >= 0) && (Y + J - Oy < ArtH)) {
+        Src = Art[(Y + J - Oy) * ArtW + (X + I - Ox)] & 0xFFFFFF;
+      }
+
+      T    = (UINT32)(((UINT64)(UINT32)(R2 - D2) * Scale) >> 16);
+      P[I] = GfxMix (Src, 0xFFFFFF, T);
+    }
+  }
+}
+
+VOID
+GfxFade (
+  IN OUT BYAI_SURFACE  *S,
+  IN CONST UINT32      *From  OPTIONAL,
+  IN CONST UINT32      *To,
+  IN UINT32            T256
+  )
+{
+  INT32  I;
+  INT32  N;
+
+  N = S->W * S->H;
+  for (I = 0; I < N; I++) {
+    S->Px[I] = GfxMix ((From != NULL) ? (From[I] & 0xFFFFFF) : 0xFFFFFF, To[I] & 0xFFFFFF, T256);
+  }
+
+  S->Dx0 = 0;
+  S->Dy0 = 0;
+  S->Dx1 = S->W;
+  S->Dy1 = S->H;
+}
+
 /**
   The glowing chip from the centre of the boot artwork, Size pixels across (pins included), lit by Lit256/256:
   0 is a dim outline, 256 is the full glow. The caller draws any text over its face.

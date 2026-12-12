@@ -213,6 +213,34 @@ GfxBackdrop (
   IN UINT32            Keep256
   );
 
+/**
+  One frame of the bloom: inside Radius of (Cx, Cy) the surface becomes Art turned towards white, fully white at
+  the centre and fading out over the last Soft pixels. Only the disc's bounding box is touched, so a growing bloom
+  costs little while it is small. Art is ArtW x ArtH and is centred on the surface.
+**/
+VOID
+GfxBloom (
+  IN OUT BYAI_SURFACE  *S,
+  IN CONST UINT32      *Art,
+  IN INT32             ArtW,
+  IN INT32             ArtH,
+  IN INT32             Cx,
+  IN INT32             Cy,
+  IN INT32             Radius,
+  IN INT32             Soft
+  );
+
+/**
+  S = From turned T256/256 of the way to To, for every pixel (From NULL: white).
+**/
+VOID
+GfxFade (
+  IN OUT BYAI_SURFACE  *S,
+  IN CONST UINT32      *From  OPTIONAL,
+  IN CONST UINT32      *To,
+  IN UINT32            T256
+  );
+
 VOID
 GfxChip (
   IN OUT BYAI_SURFACE  *S,

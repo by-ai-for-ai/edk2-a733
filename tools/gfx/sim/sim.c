@@ -94,5 +94,17 @@ int main(int argc, char **argv) {
   static BYAI_UI_LINE fl[] = { { "The drive was left without a partition table, so it will not try to start.", 0 }, { "The log on the serial port says which step failed.", 5 } };
   static const BYAI_UI_HINT fh[] = { { "Any key", "Back to the menu" } };
   UiDrawResult(&S, &C, 0, "The install did not complete", fl, 2, fh, 1); save(out, "7b-failed");
+  if (C.Art != NULL) {                              // the opening transition, a few frames of it
+    int far = S.W / 2 + S.H / 2 + 160; char name[32];
+    GfxBackdrop(&S, C.Art, 1920, 1080, 256);
+    for (int i = 1; i <= 16; i++) {
+      int r = 70 + (int)((long long)(far - 70) * i * i * i / 4096);
+      GfxBloom(&S, C.Art, 1920, 1080, S.W / 2, S.H / 2 + 23, r, r / 2 + 30);
+      if (i == 6 || i == 10 || i == 13) { snprintf(name, sizeof name, "9-intro-%02d", i); save(out, name); }
+    }
+    UINT32 *fin = malloc(S.W * S.H * 4);
+    UiDrawMenu(&S, &C, menu, 6, 0, board, 8, mh, 3); memcpy(fin, S.Px, S.W * S.H * 4);
+    GfxFade(&S, NULL, fin, 256 * 4 / 10); save(out, "9-intro-fade-4");
+  }
   return 0;
 }

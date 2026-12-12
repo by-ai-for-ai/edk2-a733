@@ -488,6 +488,7 @@ ByaiMenuMain (
   UINTN                          Sel;
   UINTN                          I;
   BOOLEAN                        Go;
+  BOOLEAN                        Intro;
 
   mImage = ImageHandle;
   if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiShellParametersProtocolGuid, (VOID **)&Params))) {
@@ -528,13 +529,23 @@ ByaiMenuMain (
   AddItem (ActRestart, "Restart", NULL, NULL, "Restart the board.");
   AddItem (ActPowerOff, "Power off", NULL, NULL, "Switch the board off.");
 
-  Sel = 0;
+  //
+  // The way in: light blooms out of the chip in the boot artwork until the screen is white, and the menu fades
+  // in out of the white. Once, when the menu first opens.
+  //
+  Intro = ByaiGfxIntroOut ();
+  Sel   = 0;
   for ( ; ; ) {
     BuildFacts ();
     SerialMenu (L"A733 EDK2", mItem, mCount);
     Go = FALSE;
     while (!Go) {
       UiDrawMenu (mS, &mChrome, mItem, mCount, Sel, mFact, mFactCount, mHint, ARRAY_SIZE (mHint));
+      if (Intro) {
+        Intro = FALSE;
+        ByaiGfxIntroIn ();
+      }
+
       ByaiGfxPresent ();
       Shot ("menu");
       ReadKey (&Key);

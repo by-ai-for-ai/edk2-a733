@@ -23,6 +23,9 @@ STATIC EFI_GRAPHICS_OUTPUT_PROTOCOL  *mGop;
 STATIC BYAI_SURFACE                  mSurface;
 STATIC UINTN                         mPages;
 STATIC UINT32                        *mBase;
+STATIC UINT32                        *mArt;        // the boot artwork, kept until the opening transition has played
+STATIC INT32                         mArtW;
+STATIC INT32                         mArtH;
 STATIC CHAR8                         mBoard[64];
 STATIC CHAR8                         mVersion[40];
 
@@ -167,9 +170,9 @@ ByaiGfxOpen (
       UiBuildBase (&Tmp, Chrome);
     }
 
-    if (Image.Bitmap != NULL) {
-      FreePool (Image.Bitmap);                     // only the finished background is kept
-    }
+    mArt  = (UINT32 *)Image.Bitmap;                // freed by ByaiGfxClose
+    mArtW = Chrome->ArtW;
+    mArtH = Chrome->ArtH;
 
     //
     // Board name: PcdFirmwareVendor is "<Board> EDK2 Port (by-ai-for-ai)".
@@ -231,6 +234,91 @@ ByaiGfxPresent (
   GfxDirtyReset (S);
 }
 
+#define INTRO_OUT_FRAMES  16
+#define INTRO_IN_FRAMES   10
+#define INTRO_FRAME_US    28000
+
+BOOLEAN
+EFIAPI
+ByaiGfxIntroOut (
+  VOID
+  )
+{
+  BYAI_SURFACE  *S;
+  INT32         Cx;
+  INT32         Cy;
+  INT32         Far;
+  INT32         R;
+  INT32         I;
+  INT32         N;
+
+  S = &mSurface;
+  if ((S->Px == NULL) || (mArt == NULL)) {
+    return FALSE;
+  }
+
+  //
+  // Start from the artwork as the boot screen shows it, so the bloom grows out of the picture already there.
+  //
+  GfxBackdrop (S, mArt, mArtW, mArtH, 256);
+  ByaiGfxPresent ();
+  gBS->Stall (120000);
+
+  //
+  // The chip sits a little below the middle of the artwork. The radius grows slowly at first and then fast
+  // (cubic), until it passes the farthest corner.
+  //
+  Cx  = S->W / 2;
+  Cy  = S->H / 2 + mArtH * 23 / 1080;
+  Far = S->W / 2 + S->H / 2 + 160;
+  for (I = 1; I <= INTRO_OUT_FRAMES; I++) {
+    N = I * I * I;
+    R = 70 + (INT32)(((INT64)(Far - 70) * N) / (INTRO_OUT_FRAMES * INTRO_OUT_FRAMES * INTRO_OUT_FRAMES));
+    GfxBloom (S, mArt, mArtW, mArtH, Cx, Cy, R, R / 2 + 30);
+    ByaiGfxPresent ();
+    gBS->Stall (INTRO_FRAME_US);
+  }
+
+  GfxFill (S, 0, 0, S->W, S->H, 0xFFFFFF, 255);
+  ByaiGfxPresent ();
+  return TRUE;
+}
+
+VOID
+EFIAPI
+ByaiGfxIntroIn (
+  VOID
+  )
+{
+  BYAI_SURFACE  *S;
+  UINT32        *Final;
+  INT32         I;
+
+  S = &mSurface;
+  if (S->Px == NULL) {
+    return;
+  }
+
+  Final = AllocatePages (mPages);
+  if (Final != NULL) {
+    CopyMem (Final, S->Px, (UINTN)S->W * (UINTN)S->H * sizeof (UINT32));
+    for (I = 1; I < INTRO_IN_FRAMES; I++) {
+      GfxFade (S, NULL, Final, (UINT32)(I * 256 / INTRO_IN_FRAMES));
+      ByaiGfxPresent ();
+      gBS->Stall (INTRO_FRAME_US);
+    }
+
+    CopyMem (S->Px, Final, (UINTN)S->W * (UINTN)S->H * sizeof (UINT32));
+    S->Dx0 = 0;
+    S->Dy0 = 0;
+    S->Dx1 = S->W;
+    S->Dy1 = S->H;
+    FreePages (Final, mPages);
+  }
+
+  ByaiGfxPresent ();
+}
+
 VOID
 EFIAPI
 ByaiGfxClose (
@@ -246,6 +334,11 @@ ByaiGfxClose (
   if (mBase != NULL) {
     FreePages (mBase, mPages);
     mBase = NULL;
+  }
+
+  if (mArt != NULL) {
+    FreePool (mArt);
+    mArt = NULL;
   }
 
   if (Clear) {
