@@ -203,6 +203,25 @@ Row (
   }
 
   TagW = (It->Tag != NULL) ? GfxTextWidth (&gByaiFontMono, It->Tag) + 28 : 0;
+  if (It->Bars != 0) {
+    //
+    // Signal meter: four bars of rising height, lit from the left.
+    //
+    for (I = 0; I < 4; I++) {
+      GfxFill (
+        S,
+        X + W - 28 - TagW - 44 + I * 11,
+        Y + H / 2 + 12 - (8 + I * 6),
+        7,
+        8 + I * 6,
+        (I + 1 < (INT32)It->Bars) ? (It->Disabled ? BYAI_TEAL : BYAI_CYAN_HI) : BYAI_GRID,
+        255
+        );
+    }
+
+    TagW += 60;
+  }
+
   if (It->Detail != NULL) {
     Ty = Y + (H - Tf->Height - gByaiFontMono.Height - 2) / 2;
     GfxTextClip (S, Tf, Tx, Ty, W - (Tx - X) - TagW - 20, It->Title, TitleC);
@@ -439,6 +458,107 @@ UiDrawPicker (
   )
 {
   UiDrawCatalog (S, C, Step, Heading, Sub, NULL, 0, 0, Items, Count, Sel, Typed, Notice, Hints, HintCount);
+}
+
+VOID
+UiDrawInput (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *C,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST CHAR8               *Label,
+  IN CONST CHAR8               *Value,
+  IN CONST CHAR8               *Status      OPTIONAL,
+  IN UINT8                     StatusKind,
+  IN CONST CHAR8               *PaneTitle,
+  IN CONST CHAR8               *PaneInfo    OPTIONAL,
+  IN CONST BYAI_UI_FACT        *Facts,
+  IN UINTN                     FactCount,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  )
+{
+  INT32  Y;
+  INT32  Top;
+  INT32  ListW;
+  INT32  Pen;
+
+  Y   = Chrome (S, C, Step, Hints, HintCount);
+  Top = Y;
+  GfxText (S, &gByaiFontHead, MARGIN + 16, Y, Heading, BYAI_WHITE);
+  Y += gByaiFontHead.Height + 2;
+  GfxTextClip (S, &gByaiFontMono, MARGIN + 16, Y, S->W / 2, Sub, BYAI_TEAL);
+  Y    += 64;
+  ListW = S->W * 50 / 100;
+  GfxPanel (S, MARGIN + 16, Y, ListW, 230, 22, BYAI_CUT_TL | BYAI_CUT_BR, BYAI_PANEL, 228, BYAI_CYAN, BYAI_MAGENTA, 2, TRUE);
+  GfxText (S, &gByaiFontMono, MARGIN + 52, Y + 30, Label, BYAI_CYAN);
+  GfxPanel (S, MARGIN + 52, Y + 66, ListW - 72, 64, 10, BYAI_CUT_TL | BYAI_CUT_BR, BYAI_NAVY, 255, BYAI_CYAN, BYAI_MAGENTA, 2, FALSE);
+  Pen = GfxTextClip (S, &gByaiFontHead, MARGIN + 74, Y + 75, ListW - 130, Value, BYAI_WHITE);
+  GfxFill (S, Pen + 3, Y + 80, 3, 36, BYAI_CYAN_HI, 255);
+  if ((Status != NULL) && (Status[0] != '\0')) {
+    GfxTextClip (S, &gByaiFontBody, MARGIN + 52, Y + 156, ListW - 72, Status, KindColor (StatusKind));
+  }
+
+  SidePane (S, MARGIN + ListW + 56, Top, S->W - 2 * MARGIN - ListW - 56, S->H - Top - 124, PaneTitle, PaneInfo, Facts, FactCount);
+}
+
+VOID
+UiDrawForm (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *C,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST BYAI_UI_FIELD       *Fields,
+  IN UINTN                     Count,
+  IN UINTN                     Sel,
+  IN CONST CHAR8               *PaneTitle,
+  IN CONST CHAR8               *PaneInfo    OPTIONAL,
+  IN CONST BYAI_UI_FACT        *Facts,
+  IN UINTN                     FactCount,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  )
+{
+  INT32   Y;
+  INT32   Top;
+  INT32   ListW;
+  INT32   Pen;
+  INT32   Bx;
+  UINTN   I;
+  UINT32  Text;
+
+  Y   = Chrome (S, C, Step, Hints, HintCount);
+  Top = Y;
+  GfxText (S, &gByaiFontHead, MARGIN + 16, Y, Heading, BYAI_WHITE);
+  Y += gByaiFontHead.Height + 2;
+  GfxTextClip (S, &gByaiFontMono, MARGIN + 16, Y, S->W / 2, Sub, BYAI_TEAL);
+  Y    += 56;
+  ListW = S->W * 50 / 100;
+  Bx    = MARGIN + 16 + 300;
+  for (I = 0; I < Count; I++) {
+    Text = Fields[I].ReadOnly ? (BYAI_GRID + 0x303030) : (I == Sel) ? BYAI_WHITE : 0xC4E4EE;
+    GfxText (S, &gByaiFontBody, MARGIN + 30, Y + 14, Fields[I].Label, Fields[I].ReadOnly ? (BYAI_GRID + 0x303030) : BYAI_TEAL);
+    if (I == Sel) {
+      GfxPanel (S, Bx, Y, ListW - 300, 60, 10, BYAI_CUT_TL | BYAI_CUT_BR, BYAI_PANEL_HI, 240, BYAI_CYAN, BYAI_MAGENTA, 2, TRUE);
+    } else {
+      GfxPanel (S, Bx, Y, ListW - 300, 60, 10, BYAI_CUT_TL | BYAI_CUT_BR, BYAI_PANEL, 214, BYAI_GRID, BYAI_GRID, 1, FALSE);
+    }
+
+    Pen = GfxTextClip (S, &gByaiFontBody, Bx + 22, Y + 13, ListW - 300 - 220, Fields[I].Value, Text);
+    if ((I == Sel) && !Fields[I].ReadOnly) {
+      GfxFill (S, Pen + 3, Y + 15, 3, 30, BYAI_CYAN_HI, 255);
+    }
+
+    if (Fields[I].Hint != NULL) {
+      RightText (S, &gByaiFontMono, Bx + ListW - 300 - 20, Y + 18, Fields[I].Hint, BYAI_TEAL);
+    }
+
+    Y += 74;
+  }
+
+  SidePane (S, MARGIN + ListW + 56, Top, S->W - 2 * MARGIN - ListW - 56, S->H - Top - 124, PaneTitle, PaneInfo, Facts, FactCount);
 }
 
 VOID

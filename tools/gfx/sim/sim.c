@@ -94,6 +94,39 @@ int main(int argc, char **argv) {
   static BYAI_UI_LINE fl[] = { { "The drive was left without a partition table, so it will not try to start.", 0 }, { "The log on the serial port says which step failed.", 5 } };
   static const BYAI_UI_HINT fh[] = { { "Any key", "Back to the menu" } };
   UiDrawResult(&S, &C, 0, "The install did not complete", fl, 2, fh, 1); save(out, "7b-failed");
+  {                                                 // Wi-Fi and network settings (designs)
+    static const BYAI_UI_FACT w1[] = { { "Signal", "-48 dBm, strong" }, { "Band", "5 GHz, channel 36" }, { "Security", "WPA2 Personal" }, { "Access point", "3c:84:6a:1f:90:2e" } };
+    static const BYAI_UI_FACT w2[] = { { "Signal", "-66 dBm, good" }, { "Band", "2.4 GHz, channel 6" }, { "Security", "WPA2 Personal" }, { "Access point", "3c:84:6a:1f:90:2d" } };
+    static const BYAI_UI_FACT w4[] = { { "Signal", "-71 dBm, fair" }, { "Band", "5 GHz, channel 149" }, { "Security", "WPA3 only" }, { "Access point", "b0:be:76:55:01:c4" } };
+    static const BYAI_UI_ITEM wifi[] = {
+      { "HomeNet-5G", "WPA2, 5 GHz", NULL, "Secured with WPA2. You type the password on the next screen.", w1, 4, 0, 0, 5 },
+      { "HomeNet", "WPA2, 2.4 GHz", NULL, "Secured with WPA2. You type the password on the next screen.", w2, 4, 0, 0, 4 },
+      { "CoffeeShop", "Open, 2.4 GHz", NULL, "An open network: no password, and nothing you send is private. The download is still checked against the signed list.", w2, 4, 0, 0, 3 },
+      { "Office-Secure", "WPA3 only: the firmware cannot join it", NULL, "This network accepts WPA3 only. The firmware joins WPA2 and WPA2/WPA3 networks.", w4, 4, 1, 0, 3 },
+      { "Neighbour", "WPA2, 2.4 GHz", NULL, "Secured with WPA2. You type the password on the next screen.", w2, 4, 0, 0, 2 } };
+    static const BYAI_UI_HINT wh[] = { { "Up/Down", "Select" }, { "Enter", "Connect" }, { "R", "Scan again" }, { "A", "Advanced" }, { "Esc", "Use a cable" } };
+    UiDrawPicker(&S, &C, BYAI_UI_STEP_NETWORK, "Connect to Wi-Fi", "No network cable is connected. 5 networks found.", wifi, 5, 0, NULL, NULL, wh, 5); save(out, "10-wifi-list");
+    static const BYAI_UI_HINT ih[] = { { "Enter", "Connect" }, { "Tab", "Show or hide" }, { "Esc", "Back" } };
+    UiDrawInput(&S, &C, BYAI_UI_STEP_NETWORK, "Connect to HomeNet-5G", "WPA2 Personal. A password has 8 to 63 characters.", "PASSWORD", "************", "", 0, "HomeNet-5G", "The password is kept only until the board restarts. It is not saved on the drive or sent anywhere.", w1, 4, ih, 3); save(out, "11-wifi-password");
+    UiDrawInput(&S, &C, BYAI_UI_STEP_NETWORK, "Connect to HomeNet-5G", "WPA2 Personal. A password has 8 to 63 characters.", "PASSWORD", "hunter2-wifi", "The network did not accept that password. Check it and try again.", 4, "HomeNet-5G", "The password is kept only until the board restarts. It is not saved on the drive or sent anywhere.", w1, 4, ih, 3); save(out, "11b-wifi-wrong-password");
+    static const BYAI_UI_FACT cf[] = { { "Network", "HomeNet-5G (Wi-Fi)" }, { "Signal", "-48 dBm, strong" }, { "Address", "192.168.0.57, from the router" }, { "Router", "192.168.0.1" }, { "Name server", "192.168.0.1" }, { "Board address", "02:00:a7:33:5e:10" }, { "Mirror", "reached in 38 ms" } };
+    static const BYAI_UI_FIELD af[] = {
+      { "Addressing", "Manual", "Left/Right", 0 },
+      { "Address", "192.168.0.57", NULL, 0 },
+      { "Netmask", "255.255.255.0", "/24", 0 },
+      { "Router", "192.168.0.1", NULL, 0 },
+      { "Name server", "1.1.1.1", NULL, 0 } };
+    static const BYAI_UI_FIELD df[] = {
+      { "Addressing", "Automatic (DHCP)", "Left/Right", 0 },
+      { "Address", "192.168.0.57", NULL, 1 },
+      { "Netmask", "255.255.255.0", "/24", 1 },
+      { "Router", "192.168.0.1", NULL, 1 },
+      { "Name server", "192.168.0.1", NULL, 1 } };
+    static const BYAI_UI_HINT fh[] = { { "Up/Down", "Field" }, { "Left/Right", "Change" }, { "Enter", "Apply" }, { "Esc", "Back" } };
+    UiDrawForm(&S, &C, BYAI_UI_STEP_NETWORK, "Network settings", "Connected to HomeNet-5G. The address came from the router.", df, 5, 0, "This connection", "Everything is working. Press Enter to carry on, or switch Addressing to Manual to set a fixed address.", cf, 7, fh, 4); save(out, "12-network-connected");
+    UiDrawForm(&S, &C, BYAI_UI_STEP_NETWORK, "Network settings", "Manual addressing: used until the board restarts.", af, 5, 1, "This connection", "For networks without DHCP. All four values are needed. They apply to the cable or the Wi-Fi link in use now.", cf, 7, fh, 4); save(out, "13-network-manual");
+  }
+
   if (C.Art != NULL) {                              // the opening transition, a few frames of it
     int far = S.W / 2 + S.H / 2 + 160; char name[32];
     GfxBackdrop(&S, C.Art, 1920, 1080, 256);

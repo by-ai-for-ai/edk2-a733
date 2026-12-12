@@ -35,7 +35,18 @@ typedef struct {
   UINTN                 FactCount;
   BOOLEAN               Disabled;      // shown, cannot be chosen
   UINTN                 Number;        // the number shown and typed for this row (0: count the rows that can be chosen)
+  UINT8                 Bars;          // 1..5: a four-bar signal meter (1 = no bars lit) at the right edge, left of Tag
 } BYAI_UI_ITEM;
+
+//
+// One field of a form (network settings): a label and its text. ReadOnly fields are shown dim and skipped.
+//
+typedef struct {
+  CONST CHAR8    *Label;
+  CONST CHAR8    *Value;
+  CONST CHAR8    *Hint;          // shown at the right of the field (optional)
+  BOOLEAN        ReadOnly;
+} BYAI_UI_FIELD;
 
 typedef struct {
   CONST CHAR8    *Key;
@@ -124,6 +135,50 @@ UiDrawCatalog (
   IN UINTN                     Sel,
   IN CONST CHAR8               *Typed       OPTIONAL,
   IN CONST CHAR8               *Notice      OPTIONAL,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  );
+
+/**
+  One question with one answer box (the Wi-Fi password): a heading, a line under it, the box with Value and a
+  caret, and a status line under the box (StatusKind is a BYAI_UI_KIND_*). Facts go in a pane on the right.
+**/
+VOID
+UiDrawInput (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *Chrome,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST CHAR8               *Label,
+  IN CONST CHAR8               *Value,
+  IN CONST CHAR8               *Status      OPTIONAL,
+  IN UINT8                     StatusKind,
+  IN CONST CHAR8               *PaneTitle,
+  IN CONST CHAR8               *PaneInfo    OPTIONAL,
+  IN CONST BYAI_UI_FACT        *Facts,
+  IN UINTN                     FactCount,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  );
+
+/**
+  A form: fields one under another, the selected one with a caret. Facts and Info go in a pane on the right.
+**/
+VOID
+UiDrawForm (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *Chrome,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST BYAI_UI_FIELD       *Fields,
+  IN UINTN                     Count,
+  IN UINTN                     Sel,
+  IN CONST CHAR8               *PaneTitle,
+  IN CONST CHAR8               *PaneInfo    OPTIONAL,
+  IN CONST BYAI_UI_FACT        *Facts,
+  IN UINTN                     FactCount,
   IN CONST BYAI_UI_HINT        *Hints,
   IN UINTN                     HintCount
   );
