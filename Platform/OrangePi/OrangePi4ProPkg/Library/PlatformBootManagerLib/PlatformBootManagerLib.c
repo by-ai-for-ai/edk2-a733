@@ -13,6 +13,7 @@
 #include <Library/UefiBootManagerLib.h>
 #include <Library/BootLogoLib.h>
 #include <Library/UefiLib.h>
+#include <Library/ByaiGfxLib.h>
 #include <Library/DebugLib.h>
 #include <Library/PcdLib.h>
 #include <Library/MemoryAllocationLib.h>
@@ -473,6 +474,10 @@ RenameStaleSdOptions (
 // The OS installer's boot option, if this build carries it (A733_INSTALLER): the countdown advertises its hot-key.
 //
 STATIC UINT16  mInstallOsOption = 0xFFFF;
+STATIC UINT16  mMenuOption      = 0xFFFF;     // the graphical main menu (builds that carry ByaiMenu)
+
+STATIC EFI_GUID  mByaiMenuGuid = { 0xa733e7e0, 0x6d2b, 0x4f5c, { 0x9a, 0x41, 0x0c, 0x0d, 0x00, 0x00, 0x00, 0x21 } };
+STATIC EFI_GUID  mByaiFxGuid   = BYAI_FX_VARIABLE_GUID;
 
 STATIC
 VOID
@@ -618,6 +623,57 @@ PruneFvBootOptions (
     DEBUG ((DEBUG_ERROR, "BootMgr: removed %u stale boot option(s) for %g\n", (UINT32)Removed, FileGuid));
   }
   return Exists;
+}
+
+/**
+  Ready to boot: when what is about to start is on a drive (not one of the programs inside the firmware), play the
+  boot transition once: the artwork, the bloom out of its chip to white, white down to black. The main menu sets
+  ByaiBootFxDone when it has already faded the screen out itself.
+**/
+STATIC
+VOID
+EFIAPI
+BootFxOnReadyToBoot (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  STATIC BOOLEAN                Played;
+  EFI_BOOT_MANAGER_LOAD_OPTION  Option;
+  CHAR16                        Name[12];
+  UINT16                        Current;
+  UINT8                         Done;
+  UINTN                         Size;
+  BOOLEAN                       InFirmware;
+
+  if (Played) {
+    return;
+  }
+
+  Size = sizeof (Done);
+  if (!EFI_ERROR (gRT->GetVariable (BYAI_FX_DONE_NAME, &mByaiFxGuid, NULL, &Size, &Done))) {
+    Played = TRUE;
+    return;
+  }
+
+  Size = sizeof (Current);
+  if (EFI_ERROR (gRT->GetVariable (L"BootCurrent", &gEfiGlobalVariableGuid, NULL, &Size, &Current))) {
+    return;
+  }
+
+  UnicodeSPrint (Name, sizeof (Name), L"Boot%04x", (UINT32)Current);
+  if (EFI_ERROR (EfiBootManagerVariableToLoadOption (Name, &Option))) {
+    return;
+  }
+
+  InFirmware = (BOOLEAN)(FvFileGuidOf (Option.FilePath) != NULL);
+  EfiBootManagerFreeLoadOption (&Option);
+  if (InFirmware) {
+    return;                                        // the menu, the settings pages, the Shell, the installer
+  }
+
+  Played = TRUE;
+  ByaiGfxBootFx ();
 }
 
 STATIC
@@ -991,6 +1047,12 @@ PlatformBootManagerAfterConsole (
 
       RegisterFvBootOption (&InstallOsGuid, L"Install an OS (network)", LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP, (UINTN)-1);
     }
+
+    //
+    // The graphical main menu (Silicon/Allwinner/A733Pkg/Application/ByaiMenu), in builds that carry it: hidden
+    // from the boot list and never started by falling through the boot order; Esc and F2 open it (below).
+    //
+    RegisterFvBootOption (&mByaiMenuGuid, L"Main menu", LOAD_OPTION_ACTIVE | LOAD_OPTION_HIDDEN | LOAD_OPTION_CATEGORY_APP, (UINTN)-1);
   }
 
   PutBuiltInAppsLast ();
@@ -1070,13 +1132,74 @@ PlatformBootManagerAfterConsole (
       }
     }
 
+    //
+    // With the graphical main menu in the firmware, Esc and F2 open it (the settings pages are one of its rows).
+    //
+    {
+      EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
+      UINTN                         Count;
+      UINTN                         I;
+      EFI_GUID                      *G;
+
+      Opts = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+      for (I = 0; I < Count; I++) {
+        G = FvFileGuidOf (Opts[I].FilePath);
+        if ((G != NULL) && CompareGuid (G, &mByaiMenuGuid)) {
+          mMenuOption = (UINT16)Opts[I].OptionNumber;
+          SetupOption = mMenuOption;
+          break;
+        }
+      }
+
+      EfiBootManagerFreeLoadOptions (Opts, Count);
+    }
+
     if (SetupOption != 0xFFFF) {
       Esc.ScanCode    = SCAN_ESC;
       Esc.UnicodeChar = CHAR_NULL;
       F2.ScanCode     = SCAN_F2;
       F2.UnicodeChar  = CHAR_NULL;
+      //
+      // Key options are saved settings now: an Esc or F2 that still points at another option (the settings pages,
+      // from a firmware without the menu) has to go first, or the new one is refused as a duplicate.
+      //
+      {
+        CHAR16          Name[12];
+        EFI_KEY_OPTION  *KeyOption;
+        EFI_INPUT_KEY   *K;
+        UINTN           Size;
+        UINTN           N;
+
+        for (N = 0; N < 32; N++) {
+          UnicodeSPrint (Name, sizeof (Name), L"Key%04x", (UINT32)N);
+          KeyOption = NULL;
+          if (EFI_ERROR (GetEfiGlobalVariable2 (Name, (VOID **)&KeyOption, &Size)) || (KeyOption == NULL)) {
+            continue;
+          }
+
+          K = (EFI_INPUT_KEY *)(KeyOption + 1);
+          if ((Size >= sizeof (*KeyOption) + sizeof (*K)) && (KeyOption->BootOption != SetupOption) &&
+              ((K->ScanCode == SCAN_ESC) || (K->ScanCode == SCAN_F2)) && (K->UnicodeChar == CHAR_NULL))
+          {
+            DEBUG ((DEBUG_ERROR, "BootMgr: %s pointed at Boot%04x, moving it to Boot%04x\n", Name, (UINT32)KeyOption->BootOption, (UINT32)SetupOption));
+            gRT->SetVariable (Name, &gEfiGlobalVariableGuid, 0, 0, NULL);
+          }
+
+          FreePool (KeyOption);
+        }
+      }
+
       EfiBootManagerAddKeyOptionVariable (NULL, SetupOption, 0, &Esc, NULL);
       EfiBootManagerAddKeyOptionVariable (NULL, SetupOption, 0, &F2,  NULL);
+    }
+
+    //
+    // The boot transition for a boot that goes straight on to an operating system (builds with the main menu).
+    //
+    if (mMenuOption != 0xFFFF) {
+      EFI_EVENT  Event;
+
+      EfiCreateEventReadyToBootEx (TPL_CALLBACK, BootFxOnReadyToBoot, NULL, &Event);
     }
 
     //
@@ -1225,7 +1348,7 @@ DrawStatusBar (
 
   X = 24;
   BarText (Font, Gop, X, Y, L"ESC", &mBarKey, &mBarBg);
-  BarText (Font, Gop, X + 4 * GLYPH_W, Y, L"Setup", &mBarText, &mBarBg);
+  BarText (Font, Gop, X + 4 * GLYPH_W, Y, (mMenuOption != 0xFFFF) ? L"Menu" : L"Setup", &mBarText, &mBarBg);
   X += 13 * GLYPH_W;
   BarText (Font, Gop, X, Y, L"F11", &mBarKey, &mBarBg);
   BarText (Font, Gop, X + 4 * GLYPH_W, Y, L"Boot menu", &mBarText, &mBarBg);
@@ -1274,7 +1397,7 @@ PutBuiltInAppsLast (
   EFI_GUID                      UiAppGuid = { 0x462CAA21, 0x7614, 0x4503, { 0x83, 0x6E, 0x8A, 0xB6, 0xF4, 0x66, 0x23, 0x31 } };
   EFI_GUID                      InstGuid  = { 0xA733E7E0, 0x6D2B, 0x4F5C, { 0x9A, 0x41, 0x0C, 0x0D, 0x00, 0x00, 0x00, 0x10 } };
   EFI_GUID                      DebGuid   = { 0x9E1D4A7B, 0x3C2F, 0x4B6E, { 0xA8, 0xD1, 0x5F, 0x0C, 0x9B, 0x2E, 0x7A, 0x34 } };
-  CONST EFI_GUID                *Apps[4];
+  CONST EFI_GUID                *Apps[5];
   EFI_BOOT_MANAGER_LOAD_OPTION  *Opts;
   UINTN                         Count;
   UINTN                         I;
@@ -1286,7 +1409,7 @@ PutBuiltInAppsLast (
   UINT16                        *NewOrder;
   UINTN                         Size;
   UINTN                         N;
-  UINT16                        Last[4];
+  UINT16                        Last[5];
   UINTN                         LastCount;
 
   // The old "Debian (native EDK2 hand-off)" entry is registered at the front of BootOrder, and registered again
@@ -1296,9 +1419,10 @@ PutBuiltInAppsLast (
   Apps[1]   = &UiAppGuid;
   Apps[2]   = &ShellGuid;
   Apps[3]   = &InstGuid;
+  Apps[4]   = &mByaiMenuGuid;
   LastCount = 0;
   Opts      = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
-  for (A = 0; A < 4; A++) {
+  for (A = 0; A < 5; A++) {
     for (I = 0; I < Count; I++) {
       G = FvFileGuidOf (Opts[I].FilePath);
       if ((G != NULL) && CompareGuid (G, Apps[A])) {
@@ -1406,7 +1530,8 @@ PlatformBootManagerWaitCallback (
     AsciiSPrint (
       Line,
       sizeof (Line),
-      "\r  ESC/F2 Setup    F11/F7 Boot Menu    %a%s    starting in %u ",
+      "\r  ESC/F2 %a    F11/F7 Boot Menu    %a%s    starting in %u ",
+      (mMenuOption != 0xFFFF) ? "Menu " : "Setup",
       (mInstallOsOption != 0xFFFF) ? "I Install an OS    " : "",
       (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
       (UINT32)TimeoutRemain

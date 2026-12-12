@@ -25,6 +25,7 @@
   A733BoardLib
   UefiBootManagerLib
   UefiLib
+  ByaiGfxLib
   DebugLib
   BootLogoLib
   BaseMemoryLib

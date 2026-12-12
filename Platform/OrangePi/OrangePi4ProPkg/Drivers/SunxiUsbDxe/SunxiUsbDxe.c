@@ -730,6 +730,22 @@ SunxiUsbPhyInit (
       Board->UsbVbus0.Level, VbusStatus));
   }
 
+  //
+  // A Wi-Fi module on USB (Cubie A7A): supply first, then chip-enable, the order its always-on regulators come
+  // up under Linux. It then appears on its hub port a few seconds later, like a device being plugged in.
+  //
+  {
+    CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
+
+    if (Board->UsbWifiPower.Present) {
+      A733GpioSetOutput (&Board->UsbWifiPower, Board->UsbWifiPower.Level);
+      MicroSecondDelay (20000);
+      A733GpioSetOutput (&Board->UsbWifiEnable, Board->UsbWifiEnable.Level);
+      DEBUG ((DEBUG_ERROR, "  USB Wi-Fi module: power P%c%u, enable P%c%u on\n",
+        Board->UsbWifiPower.Bank, Board->UsbWifiPower.Num, Board->UsbWifiEnable.Bank, Board->UsbWifiEnable.Num));
+    }
+  }
+
   MicroSecondDelay (5000);       // wait for VBUS rise + device debounce
 
   DEBUG ((DEBUG_ERROR, "SunxiUsbDxe: PHY init done\n"));

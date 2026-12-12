@@ -33,6 +33,7 @@ UINT8                  gAicApMac[6];
 BOOLEAN                gAicLinkUp;
 EFI_HANDLE             gAicNicHandle;
 CONST A733_BOARD_DESC  *gAicBoard;
+CONST AIC_TRANSPORT    *gAicBus = &gAicSdioBus;    // the entry point picks the board's bus before anything runs
 
 STATIC EFI_HANDLE       mWifiHandle;
 STATIC EFI_EVENT        mPollTimer;
@@ -178,6 +179,27 @@ AicEnsureUp (
   return EFI_SUCCESS;
 }
 
+/**
+  On USB the chip leaves the bus when its firmware starts and comes back as a new device; the USB bus driver sees
+  that from a timer at TPL_CALLBACK. So a USB chip is brought up before this driver raises the TPL (and only by a
+  caller below TPL_CALLBACK). SDIO keeps bringing up under the raised TPL, as before.
+**/
+STATIC EFI_STATUS
+AicEnsureUpEarly (
+  VOID
+  )
+{
+  if (gAicChipUp || gAicBus->BlockFramed) {
+    return EFI_SUCCESS;
+  }
+
+  if (EfiGetCurrentTpl () >= TPL_CALLBACK) {
+    return EFI_NOT_READY;
+  }
+
+  return AicEnsureUp ();
+}
+
 //
 // The security a network can be joined with, from its RSN IE and privacy bit.
 //
@@ -242,6 +264,12 @@ AicWifiScan (
 
   if ((List == NULL) || (Count == NULL)) {
     return EFI_INVALID_PARAMETER;
+  }
+
+  Status = AicEnsureUpEarly ();
+  if (EFI_ERROR (Status)) {
+    *Count = 0;
+    return Status;
   }
 
   OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
@@ -339,6 +367,11 @@ AicWifiConnect (
     return EFI_INVALID_PARAMETER;
   }
 
+  Status = AicEnsureUpEarly ();
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
   OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
   Status = AicEnsureUp ();
   if (EFI_ERROR (Status)) {
@@ -401,12 +434,19 @@ AicWifiConnect (
       if (Pmk != NULL) {
         CopyMem (Key, Pmk, 32);
       } else if ((Passphrase == NULL) || !AicDerivePmk (Passphrase, Ssid, Key)) {
+        DEBUG ((DEBUG_ERROR, "Aic8800: no key could be made from the password (%u characters)\n", (Passphrase == NULL) ? 0 : (UINT32)AsciiStrLen (Passphrase)));
         Status = EFI_INVALID_PARAMETER;      // a WPA2 network needs a passphrase of 8-63 characters
         break;
       }
     }
 
     Status = AicJoin (&gAicBss[Best], (Sec == A733_WIFI_SECURITY_WPA2_PSK) ? Key : NULL);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: join attempt %u via %02x:%02x:%02x:%02x:%02x:%02x (%u MHz, %d dBm, %a): %r\n",
+              (UINT32)Pass + 1, gAicBss[Best].Net.Bssid[0], gAicBss[Best].Net.Bssid[1], gAicBss[Best].Net.Bssid[2],
+              gAicBss[Best].Net.Bssid[3], gAicBss[Best].Net.Bssid[4], gAicBss[Best].Net.Bssid[5],
+              gAicBss[Best].Net.FreqMhz, (INT32)gAicBss[Best].Net.Rssi, (Pmk != NULL) ? "key given" : "password typed", Status));
+    }
     if (EFI_ERROR (Status)) {
       ZeroMem (Key, sizeof (Key));
     }
@@ -518,7 +558,11 @@ SunxiAic8800DxeEntry (
   EFI_STATUS  Status;
 
   gAicBoard = A733GetBoardDesc ();
-  if (!gAicBoard->HasWifiAic8800 || !gAicBoard->WifiReset.Present) {
+  if (gAicBoard->HasWifiAic8800 && gAicBoard->WifiReset.Present) {
+    gAicBus = &gAicSdioBus;
+  } else if (gAicBoard->UsbWifiPower.Present) {
+    gAicBus = &gAicUsbBus;        // the chip is a USB device (Cubie A7A); SunxiUsbDxe has powered it
+  } else {
     return EFI_UNSUPPORTED;
   }
 

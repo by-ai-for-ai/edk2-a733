@@ -18,6 +18,7 @@
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
+#include <Protocol/LoadedImage.h>
 #include "InstallOs.h"
 #include <Protocol/ShellParameters.h>
 #include <Protocol/Rng.h>
@@ -25,55 +26,6 @@
 
 #define MAX_TOKENS  32768        // ~21 tokens per image block; two 300-block images fit
 #define MAX_ENTRIES 32
-
-/**
-  Read one line from the console (echoed, Backspace edits). FALSE if Esc was pressed.
-**/
-STATIC
-BOOLEAN
-ReadLine (
-  OUT CHAR16  *Buf,
-  IN  UINTN   Max
-  )
-{
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-  UINTN          Len;
-
-  Len    = 0;
-  Buf[0] = L'\0';
-  for ( ; ; ) {
-    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Which);
-    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
-      continue;
-    }
-
-    if (Key.ScanCode == SCAN_ESC) {
-      Print (L"\n");
-      return FALSE;
-    }
-
-    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
-      Print (L"\n");
-      return TRUE;
-    }
-
-    if (Key.UnicodeChar == CHAR_BACKSPACE) {
-      if (Len > 0) {
-        Buf[--Len] = L'\0';
-        Print (L"\b \b");
-      }
-
-      continue;
-    }
-
-    if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < Max)) {
-      Buf[Len++] = Key.UnicodeChar;
-      Buf[Len]   = L'\0';
-      Print (L"%c", Key.UnicodeChar);
-    }
-  }
-}
 
 STATIC
 VOID
@@ -131,28 +83,6 @@ EntryStrings (
 
 STATIC
 VOID
-WaitForKey (
-  IN UINTN  Seconds
-  )
-{
-  EFI_EVENT      Events[2];
-  EFI_INPUT_KEY  Key;
-  UINTN          Which;
-
-  Events[0] = gST->ConIn->WaitForKey;
-  if (EFI_ERROR (gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Events[1]))) {
-    return;
-  }
-
-  gBS->SetTimer (Events[1], TimerRelative, EFI_TIMER_PERIOD_SECONDS (Seconds));
-  gST->ConIn->Reset (gST->ConIn, FALSE);
-  gBS->WaitForEvent (2, Events, &Which);
-  gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
-  gBS->CloseEvent (Events[1]);
-}
-
-STATIC
-VOID
 Fail (
   IN CONST CHAR16  *Message,
   IN BOOLEAN       FromShell
@@ -161,10 +91,295 @@ Fail (
   UiColor (UiBad);
   Print (L"\n  %s\n", Message);
   UiColor (UiNormal);
+  UiResult (FALSE, Message, L"Nothing was written to any drive.", NULL, NULL, FromShell ? NULL : "Back to the boot menu");
   if (!FromShell) {
     Print (L"\n  Press any key to return to the boot menu.\n");
-    WaitForKey (300);
+    UiWaitKey (300);
   }
+}
+
+STATIC
+VOID
+SizeText (
+  OUT CHAR8   *Dst,
+  IN  UINTN   DstSize,
+  IN  UINT64  Bytes
+  )
+{
+  if (Bytes >= 1000000000ULL) {
+    AsciiSPrint (Dst, DstSize, "%lu.%lu GB", DivU64x32 (Bytes, 1000000000), DivU64x32 (Bytes % 1000000000, 100000000));
+  } else {
+    AsciiSPrint (Dst, DstSize, "%lu MB", DivU64x32 (Bytes, 1000000));
+  }
+}
+
+//
+// The rows of the two pickers (graphical mode shows them with a details pane; text mode prints the list).
+//
+typedef struct {
+  CHAR8           Title[128];
+  CHAR8           Detail[112];
+  CHAR8           Tag[20];
+  CHAR8           Info[420];
+  CHAR8           Value[5][160];
+  BYAI_UI_FACT    Fact[5];
+} PICK_ROW;
+
+STATIC PICK_ROW      mRow[MAX_ENTRIES];            // the OS list
+STATIC BYAI_UI_ITEM  mItem[MAX_ENTRIES];
+STATIC PICK_ROW      mDriveRow[TARGET_MAX];        // the drive list (its own table: the OS list is shown again on "back")
+STATIC BYAI_UI_ITEM  mDriveItem[TARGET_MAX];
+STATIC CHAR8         mNotice[400];
+
+//
+// The catalogue: one tab per operating system family. Entries from the signed list are grouped by their "family"
+// string (or, without one, the first word of their name). Families we mean to offer but have no image for yet
+// get a tab with one placeholder row, so the screen already has its final shape.
+//
+#define TAB_MAX  8
+
+STATIC CHAR8         mTabName[TAB_MAX][32];
+STATIC BYAI_UI_ITEM  mTabItem[TAB_MAX][MAX_ENTRIES];
+STATIC UI_TAB        mTab[TAB_MAX];
+STATIC UINTN         mTabCount;
+
+//
+// Placeholder rows: { family (the tab), title }. A placeholder is dropped as soon as the signed list has an entry
+// in that family, so the tab then shows only what can really be installed.
+//
+STATIC CONST CHAR8 *CONST  mComing[][2] = {
+  { "Ubuntu",  "Ubuntu"         },
+  { "Debian",  "Debian"         },
+  { "OpenWrt", "OpenWrt"        },
+  { "Android", "Android"        },
+  { "Gaming",  "Batocera Linux" },
+  { "Gaming",  "RetroPie"       },
+  { "Gaming",  "Lakka"          }
+};
+
+STATIC
+UINTN
+TabFor (
+  IN CONST CHAR8  *Family
+  )
+{
+  UINTN  I;
+
+  for (I = 0; I < mTabCount; I++) {
+    if (AsciiStriCmp (mTabName[I], Family) == 0) {
+      return I;
+    }
+  }
+
+  if (mTabCount == TAB_MAX) {
+    return TAB_MAX - 1;                            // more families than tabs: they share the last one
+  }
+
+  AsciiStrCpyS (mTabName[mTabCount], sizeof (mTabName[0]), Family);
+  mTab[mTabCount].Name  = mTabName[mTabCount];
+  mTab[mTabCount].Items = mTabItem[mTabCount];
+  mTab[mTabCount].Count = 0;
+  return mTabCount++;
+}
+
+STATIC
+VOID
+BuildCatalog (
+  IN CONST CHAR8            *Js,
+  IN CONST BYAI_JSON_TOKEN  *Tok,
+  IN INTN                   Count,
+  IN CONST INTN             *Entries,
+  IN UINTN                  Listed
+  )
+{
+  CHAR8  Family[32];
+  UINTN  I;
+  UINTN  J;
+  UINTN  T;
+  INTN   F;
+
+  mTabCount = 0;
+  for (I = 0; I < Listed; I++) {
+    F = ByaiJsonObjectGet (Js, Tok, Count, Entries[I], "family");
+    if ((F < 0) || !ByaiJsonCopyString (Js, Tok, F, Family, sizeof (Family)) || (Family[0] == '\0')) {
+      for (J = 0; (mRow[I].Title[J] != '\0') && (mRow[I].Title[J] != ' ') && (J + 1 < sizeof (Family)); J++) {
+        Family[J] = mRow[I].Title[J];
+      }
+
+      Family[J] = '\0';
+    }
+
+    for (J = 0; Family[J] != '\0'; J++) {
+      if ((Family[J] < 0x20) || (Family[J] > 0x7E)) {
+        Family[J] = '?';
+      }
+    }
+
+    T               = TabFor (Family);
+    mItem[I].Number = I + 1;
+    if (mTab[T].Count < MAX_ENTRIES) {
+      mTabItem[T][mTab[T].Count++] = mItem[I];
+    }
+  }
+
+  {
+    BOOLEAN  Real[TAB_MAX];
+
+    //
+    // Tabs that already hold entries from the list get no placeholders.
+    //
+    for (T = 0; T < TAB_MAX; T++) {
+      Real[T] = (BOOLEAN)((T < mTabCount) && (mTab[T].Count > 0));
+    }
+
+    for (I = 0; I < ARRAY_SIZE (mComing); I++) {
+      T = TabFor (mComing[I][0]);
+      if (Real[T] || (mTab[T].Count >= MAX_ENTRIES)) {
+        continue;
+      }
+
+      J = mTab[T].Count++;
+      ZeroMem (&mTabItem[T][J], sizeof (mTabItem[T][J]));
+      mTabItem[T][J].Title    = mComing[I][1];
+      mTabItem[T][J].Detail   = "Coming soon";
+      mTabItem[T][J].Info     = "Not available for this board yet. It will appear here when an image is ready and has been added to the signed list.";
+      mTabItem[T][J].Disabled = TRUE;
+    }
+  }
+}
+
+STATIC
+VOID
+RowFact (
+  IN OUT BYAI_UI_ITEM  *It,
+  IN OUT PICK_ROW      *R,
+  IN CONST CHAR8       *Label
+  )
+{
+  R->Fact[It->FactCount].Label = Label;
+  R->Fact[It->FactCount].Value = R->Value[It->FactCount];
+  It->FactCount++;
+}
+
+/**
+  The picker row of OS entry E: name, a one-line summary and a longer description from the signed list (optional
+  "summary" and "description" strings; printable ASCII only), and the sizes.
+**/
+STATIC
+VOID
+OsRow (
+  IN  CONST CHAR8            *Js,
+  IN  CONST BYAI_JSON_TOKEN  *Tok,
+  IN  INTN                   Count,
+  IN  INTN                   E,
+  IN  UINTN                  Index
+  )
+{
+  PICK_ROW      *R;
+  BYAI_UI_ITEM  *It;
+  CHAR8         Id[96];
+  INTN          T;
+  UINT64        V;
+  UINTN         J;
+
+  R  = &mRow[Index];
+  It = &mItem[Index];
+  ZeroMem (R, sizeof (*R));
+  ZeroMem (It, sizeof (*It));
+  EntryStrings (Js, Tok, Count, E, Id, sizeof (Id), R->Title, sizeof (R->Title));
+  It->Title = R->Title;
+  It->Facts = R->Fact;
+  T         = ByaiJsonObjectGet (Js, Tok, Count, E, "summary");
+  if ((T < 0) || !ByaiJsonCopyString (Js, Tok, T, R->Detail, sizeof (R->Detail))) {
+    AsciiStrCpyS (R->Detail, sizeof (R->Detail), Id);
+  }
+
+  T = ByaiJsonObjectGet (Js, Tok, Count, E, "description");
+  if ((T < 0) || !ByaiJsonCopyString (Js, Tok, T, R->Info, sizeof (R->Info))) {
+    AsciiStrCpyS (R->Info, sizeof (R->Info), "Downloaded from the mirror, checked block by block against the signed list, then written to the drive you choose.");
+  }
+
+  for (J = 0; R->Detail[J] != '\0'; J++) {
+    if ((R->Detail[J] < 0x20) || (R->Detail[J] > 0x7E)) {
+      R->Detail[J] = '?';
+    }
+  }
+
+  for (J = 0; R->Info[J] != '\0'; J++) {
+    if ((R->Info[J] != '\n') && ((R->Info[J] < 0x20) || (R->Info[J] > 0x7E))) {
+      R->Info[J] = '?';
+    }
+  }
+
+  It->Detail = R->Detail;
+  It->Info   = R->Info;
+  T          = ByaiJsonObjectGet (Js, Tok, Count, E, "xz_size");
+  if ((T >= 0) && ByaiJsonToU64 (Js, Tok, T, &V)) {
+    SizeText (R->Value[It->FactCount], sizeof (R->Value[0]), V);
+    AsciiStrCpyS (R->Tag, sizeof (R->Tag), R->Value[It->FactCount]);
+    It->Tag = R->Tag;
+    RowFact (It, R, "Download");
+  }
+
+  T = ByaiJsonObjectGet (Js, Tok, Count, E, "raw_size");
+  if ((T >= 0) && ByaiJsonToU64 (Js, Tok, T, &V)) {
+    SizeText (R->Value[It->FactCount], sizeof (R->Value[0]), V);
+    RowFact (It, R, "On the drive");
+  }
+
+  AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), Id);
+  RowFact (It, R, "Listed as");
+}
+
+STATIC
+VOID
+DriveRow (
+  IN CONST INSTALL_TARGET  *T,
+  IN UINTN                 Index
+  )
+{
+  PICK_ROW      *R;
+  BYAI_UI_ITEM  *It;
+
+  R  = &mDriveRow[Index];
+  It = &mDriveItem[Index];
+  ZeroMem (R, sizeof (*R));
+  ZeroMem (It, sizeof (*It));
+  ToAscii (R->Title, sizeof (R->Title), T->Name);
+  SizeText (R->Tag, sizeof (R->Tag), T->Bytes);
+  if (!T->Usable) {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "%s", T->Why);
+  } else if (T->HasFirmware) {
+    AsciiStrCpyS (R->Detail, sizeof (R->Detail), "holds the board firmware (kept)");
+  } else {
+    AsciiSPrint (R->Detail, sizeof (R->Detail), "%s", TargetKindName (T->Kind));
+  }
+
+  It->Title    = R->Title;
+  It->Tag      = R->Tag;
+  It->Detail   = R->Detail;
+  It->Facts    = R->Fact;
+  It->Disabled = (BOOLEAN)!T->Usable;
+  if (T->Usable) {
+    AsciiStrCpyS (R->Info, sizeof (R->Info), "Everything on this drive will be erased. You confirm on the next screen.");
+  } else {
+    AsciiSPrint (R->Info, sizeof (R->Info), "This drive cannot be used: %s.", T->Why);
+  }
+
+  It->Info = R->Info;
+  AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), R->Tag);
+  RowFact (It, R, "Size");
+  AsciiSPrint (R->Value[It->FactCount], sizeof (R->Value[0]), "%s", TargetKindName (T->Kind));
+  RowFact (It, R, "Connection");
+  if (T->HasPartTable) {
+    AsciiSPrint (R->Value[It->FactCount], sizeof (R->Value[0]), "%a, disk ID %08x", T->HasPartitions ? "partitions" : "empty partition table", T->DiskSig);
+  } else {
+    AsciiStrCpyS (R->Value[It->FactCount], sizeof (R->Value[0]), "no partition table");
+  }
+
+  RowFact (It, R, "Now on it");
+  ToAscii (R->Value[It->FactCount], sizeof (R->Value[0]), (T->PathText != NULL) ? T->PathText : L"");
+  RowFact (It, R, "Path");
 }
 
 /**
@@ -253,15 +468,37 @@ ShowNotices (
 
     if (Shown == 0) {
       Print (L"\n");
+      mNotice[0] = '\0';
     }
 
-    Print (L"  * ");
-    for (J = 0; Text[J] != '\0'; J++) {
-      if (Text[J] == '\n') {
-        Print (L"\n    ");
-      } else {
-        Print (L"%c", (CHAR16)Text[J]);
+    if (AsciiStrLen (mNotice) + AsciiStrLen (Text) + 2 < sizeof (mNotice)) {
+      if (mNotice[0] != '\0') {
+        AsciiStrCatS (mNotice, sizeof (mNotice), "\n");
       }
+
+      AsciiStrCatS (mNotice, sizeof (mNotice), Text);
+    }
+
+    {
+      //
+      // One Print for the whole notice (line breaks indented), not one per character.
+      //
+      CHAR16  Wide[sizeof (Text) + 64];
+      UINTN   K;
+
+      K = 0;
+      for (J = 0; (Text[J] != '\0') && (K + 6 < ARRAY_SIZE (Wide)); J++) {
+        Wide[K++] = (CHAR16)Text[J];
+        if (Text[J] == '\n') {
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+        }
+      }
+
+      Wide[K] = L'\0';
+      Print (L"  * %s", Wide);
     }
 
     Print (L"\n");
@@ -317,6 +554,281 @@ NewDiskSig (
   return 0;
 }
 
+//
+// The Network screen (graphical mode).
+//
+#define NET_ROW_CABLE     101
+#define NET_ROW_ADDR_ETH  102
+#define NET_ROW_ADDR_WIFI 103
+#define NET_ROW_SCAN      104
+
+STATIC NET_ADDRESSING  mAddressing;
+STATIC CHAR8           mAddrText[5][20] = { "", "", "255.255.255.0", "", "" };
+
+STATIC
+BOOLEAN
+ParseIp4 (
+  IN  CONST CHAR8  *Text,
+  OUT UINT8        *Out
+  )
+{
+  UINTN  Part;
+  UINTN  V;
+  UINTN  Digits;
+
+  for (Part = 0; Part < 4; Part++) {
+    V      = 0;
+    Digits = 0;
+    while ((*Text >= '0') && (*Text <= '9')) {
+      V = V * 10 + (UINTN)(*Text - '0');
+      Text++;
+      if ((++Digits > 3) || (V > 255)) {
+        return FALSE;
+      }
+    }
+
+    if ((Digits == 0) || (*Text != ((Part < 3) ? '.' : '\0'))) {
+      return FALSE;
+    }
+
+    Out[Part] = (UINT8)V;
+    Text++;
+  }
+
+  return TRUE;
+}
+
+/**
+  The address settings form: automatic (DHCP) or four typed values. Kept until the board restarts.
+**/
+STATIC
+VOID
+EditAddressing (
+  VOID
+  )
+{
+  STATIC CONST CHAR8 *CONST  Labels[] = { "Addressing", "Address", "Netmask", "Router", "Name server" };
+  STATIC CONST CHAR8 *CONST  Choice[] = { "Automatic (DHCP)", "Manual" };
+  STATIC CONST UI_FIELD_HELP  Help[] = {
+    { "Automatic asks the router for an address (DHCP). That is right for almost every network. Choose Manual only when "
+      "the network has no DHCP, or you were given fixed values to use. The choice applies to the cable and to Wi-Fi, "
+      "until the board restarts.",
+      { { "Automatic", "nothing to type" }, { "Manual", "fill in the four fields below" } }, 2 },
+    { "The address this board will use. It must be in the same range as the router, and no other device may be using it.",
+      { { "Example", "192.168.0.50" }, { "Written as", "four numbers from 0 to 255, with dots" } }, 2 },
+    { "Says which part of the address names the network. Home and small office networks almost always use 255.255.255.0.",
+      { { "Usual", "255.255.255.0" }, { "Larger networks", "255.255.0.0" } }, 2 },
+    { "The router's own address, also called the gateway. Everything bound for the internet goes through it.",
+      { { "Examples", "192.168.0.1 or 192.168.1.1" }, { "Where to find it", "often printed on the router" } }, 2 },
+    { "Turns names such as images.by-ai-for-ai.com into addresses (DNS). The router's address usually works.",
+      { { "Usual", "the same as Router" }, { "Public servers", "1.1.1.1 or 8.8.8.8" } }, 2 }
+  };
+  CONST CHAR8                *Sub;
+  BOOLEAN                    Manual;
+  NET_ADDRESSING             New;
+
+  Manual = mAddressing.Manual;
+  Sub    = "Automatic: the router gives the address. Manual: for networks without DHCP.";
+  for ( ; ; ) {
+    if (!UiEditFields (
+           "Address settings",
+           Sub,
+           Labels,
+           mAddrText,
+           ARRAY_SIZE (Labels),
+           Choice,
+           &Manual,
+           Help
+           ))
+    {
+      return;                                      // Esc: nothing changes
+    }
+
+    ZeroMem (&New, sizeof (New));
+    New.Manual = Manual;
+    if (Manual &&
+        (!ParseIp4 (mAddrText[1], New.Address) || !ParseIp4 (mAddrText[2], New.Netmask) ||
+         !ParseIp4 (mAddrText[3], New.Router) || !ParseIp4 (mAddrText[4], New.NameServer)))
+    {
+      Sub = "Not applied: each of the four values must look like 192.168.0.10.";
+      continue;
+    }
+
+    CopyMem (&mAddressing, &New, sizeof (New));
+    return;
+  }
+}
+
+/**
+  The Network screen. EFI_SUCCESS: the network is up on the link the user chose. EFI_ABORTED: Esc.
+**/
+STATIC
+EFI_STATUS
+NetworkStep (
+  OUT EFI_HANDLE  *Nic
+  )
+{
+  STATIC BYAI_UI_ITEM  Eth[2];
+  STATIC BYAI_UI_ITEM  Wf[32];
+  STATIC CHAR8         AddrLine[48];
+  UI_TAB               Tabs[2];
+  CONST BYAI_UI_ITEM   *Nets;
+  CHAR8                Sub[140];
+  CHAR8                Why[120];
+  EFI_STATUS           Status;
+  UI_PICK              Picked;
+  UINTN                Number;
+  UINTN                Tab;
+  UINTN                Count;
+  UINTN                I;
+  UINTN                N;
+  BOOLEAN              Wired;
+  BOOLEAN              HaveWifi;
+  BOOLEAN              Scanned;
+  BOOLEAN              First;
+
+  UiStep (BYAI_UI_STEP_NETWORK);
+  Wired    = NetWiredLinkUp (3000);
+  HaveWifi = WifiAvailable ();
+  Scanned  = FALSE;
+  Count    = 0;
+  Nets     = NULL;
+  Tab      = (!Wired && HaveWifi) ? 1 : 0;
+  First    = TRUE;
+  AsciiStrCpyS (Sub, sizeof (Sub), Wired ? "A network cable is connected." : "No network cable is connected.");
+  if (Wired) {
+    Print (L"  Network: a cable is connected. Using it in 5 s (press a key for other choices).\n");
+  } else if (HaveWifi) {
+    Count   = WifiScanList (&Nets, &Status);       // no cable: go straight to the Wi-Fi list, as before
+    Scanned = TRUE;
+    Print (L"\n  Type the number of your network, R to look again, or Esc to leave: ");
+  }
+
+  for ( ; ; ) {
+    if (mAddressing.Manual) {
+      AsciiSPrint (AddrLine, sizeof (AddrLine), "Manual: %a", mAddrText[1]);
+    } else {
+      AsciiStrCpyS (AddrLine, sizeof (AddrLine), "Automatic (DHCP)");
+    }
+
+    ZeroMem (Eth, sizeof (Eth));
+    Eth[0].Title    = "Use the network cable";
+    Eth[0].Detail   = Wired ? "Cable connected" : "No cable connected (R looks again)";
+    Eth[0].Info     = Wired ? "Download over the cable. The fastest and most dependable choice." : "Plug a network cable into the board, then press R.";
+    Eth[0].Disabled = (BOOLEAN)!Wired;
+    Eth[0].Number   = NET_ROW_CABLE;
+    Eth[1].Title    = "Address settings";
+    Eth[1].Detail   = AddrLine;
+    Eth[1].Info     = "Leave on automatic unless this network has no DHCP. Manual lets you type the address, netmask, router and name server.";
+    Eth[1].Number   = NET_ROW_ADDR_ETH;
+
+    ZeroMem (Wf, sizeof (Wf));
+    N = 0;
+    if (!Scanned) {
+      Wf[N].Title  = "Look for networks";
+      Wf[N].Detail = "Scan 2.4 GHz and 5 GHz";
+      Wf[N].Info   = "Starts the Wi-Fi chip and lists the networks in range.";
+      Wf[N].Number = NET_ROW_SCAN;
+      N++;
+    } else if (Count == 0) {
+      Wf[N].Title    = "No networks found";
+      Wf[N].Detail   = "R looks again";
+      Wf[N].Info     = "No Wi-Fi network was seen, or the Wi-Fi chip did not start (the log on the serial port says which).";
+      Wf[N].Disabled = TRUE;
+      N++;
+    } else {
+      for (I = 0; (I < Count) && (N + 1 < ARRAY_SIZE (Wf)); I++) {
+        Wf[N++] = Nets[I];
+      }
+    }
+
+    Wf[N].Title  = "Address settings";
+    Wf[N].Detail = AddrLine;
+    Wf[N].Info   = Eth[1].Info;
+    Wf[N].Number = NET_ROW_ADDR_WIFI;
+    N++;
+
+    Tabs[0].Name  = "Ethernet";
+    Tabs[0].Items = Eth;
+    Tabs[0].Count = 2;
+    Tabs[1].Name  = "Wi-Fi";
+    Tabs[1].Items = Wf;
+    Tabs[1].Count = N;
+    Picked        = UiPickCatalog (
+                      BYAI_UI_STEP_NETWORK,
+                      "Choose a network",
+                      Sub,
+                      Tabs,
+                      HaveWifi ? 2 : 1,
+                      Count,
+                      NULL,
+                      TRUE,
+                      &Tab,
+                      (First && Wired) ? 5 : 0,
+                      NET_ROW_CABLE,
+                      &Number
+                      );
+    First = FALSE;
+    if (Picked == UiPickEsc) {
+      return EFI_ABORTED;
+    }
+
+    if ((Picked == UiPickRescan) || ((Picked == UiPickChosen) && (Number == NET_ROW_SCAN))) {
+      if ((Tab == 1) || (Number == NET_ROW_SCAN)) {
+        UiShowLog ();
+        Count   = WifiScanList (&Nets, &Status);
+        Scanned = TRUE;
+        AsciiSPrint (Sub, sizeof (Sub), "%u network%a found.", (UINT32)Count, (Count == 1) ? "" : "s");
+      } else {
+        Wired = NetWiredLinkUp (1500);
+        AsciiStrCpyS (Sub, sizeof (Sub), Wired ? "A network cable is connected." : "No network cable is connected.");
+      }
+
+      continue;
+    }
+
+    if (Picked != UiPickChosen) {
+      AsciiStrCpyS (Sub, sizeof (Sub), "That is not a number on the list.");
+      continue;
+    }
+
+    if ((Number == NET_ROW_ADDR_ETH) || (Number == NET_ROW_ADDR_WIFI)) {
+      EditAddressing ();
+      continue;
+    }
+
+    if (Number == NET_ROW_CABLE) {
+      NetChoose (NET_USE_CABLE, &mAddressing);
+    } else {
+      Status = WifiJoinNumber (Number, Why, sizeof (Why));
+      if (EFI_ERROR (Status)) {
+        if (Why[0] != '\0') {
+          AsciiStrCpyS (Sub, sizeof (Sub), Why);
+        }
+
+        continue;
+      }
+
+      NetChoose (NET_USE_WIFI, &mAddressing);
+    }
+
+    UiShowLog ();
+    Print (L"  Connecting to the network...\n");
+    Status = NetBringUp (Nic);
+    if (!EFI_ERROR (Status)) {
+      return EFI_SUCCESS;
+    }
+
+    AsciiSPrint (
+      Sub,
+      sizeof (Sub),
+      mAddressing.Manual ? "The manual address could not be set (%r). Check the address settings." :
+      "No address came from the router (%r). Try again, or set one under Address settings.",
+      Status
+      );
+  }
+}
+
 /**
   Write OS entry E to Target, check it, commit it, save the log on it, and tell the user what happened.
 **/
@@ -369,6 +881,13 @@ InstallOne (
     return;
   }
 
+  {
+    CHAR8  Title[160];
+
+    AsciiSPrint (Title, sizeof (Title), "Installing %a", Name);
+    UiProgressTitle (Title);
+  }
+
   Print (L"\n  Installing %a. The drive reads as blank until the very end.\n", Name);
   Sink.Write   = TargetWrite;
   Sink.Flush   = TargetFlush;
@@ -403,10 +922,18 @@ InstallOne (
     Print (L"\n  The install did NOT complete (%r). The drive was left without a partition table,\n", Status);
     UiColor (UiNormal);
     Print (L"  so it will not try to boot. The log above (and on the serial port) says which step failed.\n");
+    UiResult (
+      FALSE,
+      L"The install did not complete",
+      L"The drive was left without a partition table, so it will not try to start.",
+      L"The log on the serial port says which step failed.",
+      NULL,
+      FromShell ? NULL : "Back to the boot menu"
+      );
     if (!FromShell) {
       Print (L"\n  Press any key to return to the boot menu.\n");
       gST->ConIn->Reset (gST->ConIn, FALSE);
-      WaitForKey (3600);
+      UiWaitKey (3600);
     }
 
     return;
@@ -457,19 +984,40 @@ InstallOne (
     }
   }
 
+  {
+    CHAR16  L0[200];
+    CHAR16  L1[160];
+    CHAR16  L2[160];
+
+    UnicodeSPrint (L0, sizeof (L0), L"%a is installed on %s", Name, Target->Name);
+    UnicodeSPrint (L1, sizeof (L1), L"Checked byte for byte against the signed list. It took %lu min %02lu s.", DivU64x32 (Secs, 60), Secs % 60);
+    L2[0] = L'\0';
+    if (!EFI_ERROR (Status)) {
+      UnicodeSPrint (L2, sizeof (L2), L"The install log is on the drive in \\EFI\\byai\\install-%a.jsonl.", LogSid ());
+    }
+
+    UiResult (
+      TRUE,
+      L0,
+      L1,
+      L2,
+      Clash ? L"IMPORTANT: another drive has the same disk ID. Remove it before starting the new system." : NULL,
+      FromShell ? NULL : "Restart the board"
+      );
+  }
+
   if (!FromShell) {
     Print (L"\n  Press any key to restart the board.\n");
     gST->ConIn->Reset (gST->ConIn, FALSE);
-    WaitForKey (3600);
+    UiWaitKey (3600);
     gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
   }
 }
 
+STATIC
 EFI_STATUS
-EFIAPI
-InstallOsMain (
-  IN EFI_HANDLE        ImageHandle,
-  IN EFI_SYSTEM_TABLE  *SystemTable
+InstallOsRun (
+  IN EFI_HANDLE  ImageHandle
   )
 {
   EFI_STATUS                     Status;
@@ -506,7 +1054,6 @@ InstallOsMain (
   UINTN                          UsableIdx[TARGET_MAX];
   BOOLEAN                        Preselected;
   BOOLEAN                        AllowFirmwareCard;
-  CHAR16                         Line[32];
   UINT64                         RawSize;
   UINT64                         FirstDataLba;
   INSTALL_TARGET                 Targets[TARGET_MAX];
@@ -514,6 +1061,7 @@ InstallOsMain (
   INSTALL_TARGET                 *Target;
   UINTN                          Notices;
   BOOLEAN                        WifiTried;
+  BOOLEAN                        Erase;
 
   Manifest    = NULL;
   Preselected = FALSE;
@@ -539,6 +1087,39 @@ InstallOsMain (
       if (StrCmp (Params->Argv[I], L"--override") == 0) {
         AllowFirmwareCard = TRUE;
       }
+
+      if (StrCmp (Params->Argv[I], L"--wifi") == 0) {
+        NetChoose (NET_USE_WIFI, &mAddressing);              // bench: use the Wi-Fi link though a cable is plugged in
+      }
+    }
+
+    //
+    // --text: no graphical screens this run. --shots: save each screen as shot-NN-*.bmp next to this program.
+    //
+    {
+      BOOLEAN  TextOnly;
+      BOOLEAN  Shots;
+
+      TextOnly = FALSE;
+      Shots    = FALSE;
+      for (I = 1; I < (INTN)Params->Argc; I++) {
+        TextOnly |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--text") == 0);
+        Shots    |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--shots") == 0);
+      }
+
+      UiOptions (ImageHandle, TextOnly, Shots);
+    }
+  } else {
+    //
+    // Started by the main menu or the boot manager: "--shots" in the load options asks for screenshots too.
+    //
+    EFI_LOADED_IMAGE_PROTOCOL  *Li;
+
+    if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) &&
+        (Li->LoadOptions != NULL) && (Li->LoadOptionsSize == sizeof (L"--shots")) &&
+        (StrnCmp ((CONST CHAR16 *)Li->LoadOptions, L"--shots", 7) == 0))
+    {
+      UiOptions (ImageHandle, FALSE, TRUE);
     }
   }
   Url[0]    = L'\0';
@@ -585,33 +1166,45 @@ InstallOsMain (
   //
   // Wi-Fi boards: without an Ethernet link (3 s grace for a cable that is just negotiating), join Wi-Fi first.
   //
-  WifiTried = FALSE;
-  if (WifiAvailable () && !NetWiredLinkUp (3000)) {
-    WifiTried = TRUE;
-    if (WifiJoinInteractive () == EFI_ABORTED) {
-      Print (L"  Using a network cable instead.\n");
-    }
-  }
-
-  Print (L"  Connecting to the network...\n");
-  Status = NetBringUp (&Nic);
-  if (EFI_ERROR (Status) && WifiAvailable () && !WifiTried) {
+  if (UiGraphical ()) {
     //
-    // A cable showed a link but gave no address (a dock adapter can do that): offer Wi-Fi before giving up.
+    // The Network screen: the user chooses the cable or Wi-Fi (the cable is taken after five seconds when it has
+    // a link), and can set a fixed address.
     //
-    if (WifiJoinInteractive () == EFI_SUCCESS) {
-      Print (L"  Connecting to the network...\n");
-      Status = NetBringUp (&Nic);
+    Status = NetworkStep (&Nic);
+    if (EFI_ERROR (Status)) {
+      return EFI_SUCCESS;                          // Esc: leave the installer
     }
-  }
+  } else {
+    WifiTried = FALSE;
+    if (WifiAvailable () && !NetWiredLinkUp (3000)) {
+      WifiTried = TRUE;
+      if (WifiJoinInteractive () == EFI_ABORTED) {
+        Print (L"  Using a network cable instead.\n");
+      }
+    }
 
-  if (EFI_ERROR (Status)) {
-    Fail (
-      WifiAvailable () ? L"The network is not available (see the log above). Check the Wi-Fi password or the cable." :
-      L"The network is not available (see the log above). Check the Ethernet cable.",
-      FromShell
-      );
-    return EFI_SUCCESS;
+    Print (L"  Connecting to the network...\n");
+    Status = NetBringUp (&Nic);
+    if (EFI_ERROR (Status) && WifiAvailable () && !WifiTried) {
+      //
+      // A cable showed a link but gave no address (a dock adapter can do that): offer Wi-Fi before giving up.
+      //
+      if (WifiJoinInteractive () == EFI_SUCCESS) {
+        Print (L"  Connecting to the network...\n");
+        Status = NetBringUp (&Nic);
+      }
+    }
+
+    if (EFI_ERROR (Status)) {
+      Fail (
+        WifiAvailable () ? L"The network is not available (see the log above). Check the Wi-Fi password or the cable." :
+        L"The network is not available (see the log above). Check the Ethernet cable.",
+        FromShell
+        );
+      return EFI_SUCCESS;
+    }
+
   }
 
   //
@@ -775,7 +1368,9 @@ InstallOsMain (
   UiColor (UiDim);
   Print (L" (serial %lu, issued %a, key %a)\n", Serial, Issued, KeyId);
   UiColor (UiNormal);
-  Notices = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
+  mNotice[0] = '\0';
+  Notices    = ShowNotices ((CONST CHAR8 *)Manifest, Tok, Count, Root, Board);
+  UiStep (BYAI_UI_STEP_OS);
   UiHeading (L"Choose an operating system");
   UiColor (UiDim);
   Print (L"  Available for %a:\n\n", (Board[0] != '\0') ? Board : "this board");
@@ -788,6 +1383,7 @@ InstallOsMain (
     }
 
     EntryStrings ((CONST CHAR8 *)Manifest, Tok, Count, E, Id, sizeof (Id), Name, sizeof (Name));
+    OsRow ((CONST CHAR8 *)Manifest, Tok, Count, E, Listed);
     Entries[Listed++] = E;
     UiColor (UiStrong);
     Print (L"    %u.", (UINT32)Listed);
@@ -832,9 +1428,19 @@ InstallOsMain (
     }
 
     if (StrCmp (Params->Argv[2], L"--dry-run") == 0) {
-      Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
-      Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, Entries[Choice - 1], NULL);
-      Print (L"  Dry run %a: %r\n", Id, Status);
+      {
+        CHAR8   Title[160];
+        CHAR16  L1[120];
+
+        AsciiSPrint (Title, sizeof (Title), "Checking %a (dry run)", Name);
+        UiProgressTitle (Title);
+        Print (L"\n  Dry run: %a (fetch, verify, decode; nothing is written)\n", Id);
+        Status = ImageInstall ((CONST CHAR8 *)Manifest, Tok, Count, Entries[Choice - 1], NULL);
+        Print (L"  Dry run %a: %r\n", Id, Status);
+        UnicodeSPrint (L1, sizeof (L1), L"Every block was downloaded, checked and decoded. Nothing was written (%r).", Status);
+        UiResult ((BOOLEAN)!EFI_ERROR (Status), EFI_ERROR (Status) ? L"The dry run failed" : L"The dry run passed", L1, NULL, NULL, NULL);
+      }
+
       goto Exit;
     }
 
@@ -846,13 +1452,18 @@ InstallOsMain (
     // 1. Which OS.
     //
     if (!Preselected) {
+      CHAR8    Sub[120];
+      UI_PICK  Picked;
+
+      AsciiSPrint (Sub, sizeof (Sub), "List verified: serial %lu, issued %a, key %a", Serial, Issued, KeyId);
       Print (L"\n  Type the number of the OS to install, then Enter (Esc to leave): ");
-      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+      BuildCatalog ((CONST CHAR8 *)Manifest, Tok, Count, Entries, Listed);
+      Picked = UiPickCatalog (BYAI_UI_STEP_OS, "Choose an operating system", Sub, mTab, mTabCount, Listed, mNotice, FALSE, NULL, 0, 0, &Choice);
+      if (Picked == UiPickEsc) {
         break;
       }
 
-      Choice = StrDecimalToUintn (Line);
-      if ((Choice < 1) || (Choice > Listed)) {
+      if (Picked != UiPickChosen) {
         Print (L"  Please type a number from 1 to %u.\n", (UINT32)Listed);
         continue;
       }
@@ -909,26 +1520,34 @@ InstallOsMain (
         Print (L"\n  No drive can take this image (it needs ");
         PrintSize (RawSize);
         Print (L"). Plug in a USB drive, then press Enter to look again (Esc to go back): ");
-        if (!ReadLine (Line, ARRAY_SIZE (Line))) {
+      } else {
+        Print (L"\n  Type the number of the drive to install to, R to look again, or Esc to go back: ");
+      }
+
+      {
+        CHAR8    Sub[200];
+        CHAR8    Need[24];
+        UI_PICK  Picked;
+
+        for (I = 0; I < (INTN)TargetCount; I++) {
+          DriveRow (&Targets[I], (UINTN)I);
+        }
+
+        SizeText (Need, sizeof (Need), RawSize);
+        AsciiSPrint (Sub, sizeof (Sub), (Usable == 0) ? "No drive can take %a (it needs %a). Plug one in, then press Enter" : "%a needs %a", Name, Need);
+        Picked = UiPick (BYAI_UI_STEP_STORAGE, "Choose storage", Sub, mDriveItem, TargetCount, TRUE, NULL, &Pick);
+        if (Picked == UiPickEsc) {
           break;
         }
 
-        continue;
-      }
+        if (Picked == UiPickRescan) {
+          continue;
+        }
 
-      Print (L"\n  Type the number of the drive to install to, R to look again, or Esc to go back: ");
-      if (!ReadLine (Line, ARRAY_SIZE (Line))) {
-        break;
-      }
-
-      if ((Line[0] == L'r') || (Line[0] == L'R')) {
-        continue;
-      }
-
-      Pick = StrDecimalToUintn (Line);
-      if ((Pick < 1) || (Pick > Usable)) {
-        Print (L"  Please type a number from 1 to %u.\n", (UINT32)Usable);
-        continue;
+        if (Picked != UiPickChosen) {
+          Print (L"  Please type a number from 1 to %u.\n", (UINT32)Usable);
+          continue;
+        }
       }
 
       Target = &Targets[UsableIdx[Pick - 1]];
@@ -962,7 +1581,23 @@ InstallOsMain (
     Print (L"  and install:                    %a\n\n", Name);
     UiColor (UiNormal);
     Print (L"  Type ERASE and press Enter to continue (anything else cancels): ");
-    if (!ReadLine (Line, ARRAY_SIZE (Line)) || (StrCmp (Line, L"ERASE") != 0)) {
+    {
+      CHAR8  Drive[120];
+      CHAR8  Detail[220];
+      CHAR8  Size[24];
+
+      SizeText (Size, sizeof (Size), Target->Bytes);
+      AsciiSPrint (Drive, sizeof (Drive), "%s, %a (%s)", Target->Name, Size, TargetKindName (Target->Kind));
+      if (Target->HasPartTable) {
+        AsciiSPrint (Detail, sizeof (Detail), "%s   disk ID now %08x", (Target->PathText != NULL) ? Target->PathText : L"", Target->DiskSig);
+      } else {
+        AsciiSPrint (Detail, sizeof (Detail), "%s", (Target->PathText != NULL) ? Target->PathText : L"");
+      }
+
+      Erase = UiConfirmErase (Drive, Detail, Name, Target->HasFirmware ? "The board firmware on this drive is kept." : NULL);
+    }
+
+    if (!Erase) {
       Print (L"  Cancelled. Nothing was written.\n");
       if (Preselected) {
         break;
@@ -990,4 +1625,18 @@ Exit:
   }
 
   return EFI_SUCCESS;
+}
+
+EFI_STATUS
+EFIAPI
+InstallOsMain (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  EFI_STATUS  Status;
+
+  Status = InstallOsRun (ImageHandle);
+  UiEnd ();                                        // give the display back to the text console
+  return Status;
 }

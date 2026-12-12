@@ -1,0 +1,49 @@
+## @file
+#  ByaiGfxLib - software renderer and screens for the firmware's graphical main menu and "Install an OS".
+#  ByaiGfxCore.c and ByaiUi.c are plain C shared with the PC simulator in tools/gfx/sim.
+#  Fonts: Chakra Petch and Share Tech Mono, SIL Open Font License 1.1 (Fonts/OFL-*.txt), baked by tools/gfx/mkfont.py.
+#
+#  Copyright (c) 2026, by-ai-for-ai contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = ByaiGfxLib
+  FILE_GUID      = a733e7e0-6d2b-4f5c-9a41-0c0d00000020
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = ByaiGfxLib|UEFI_APPLICATION UEFI_DRIVER DXE_DRIVER
+
+[Sources]
+  ByaiGfxLib.c
+  ByaiGfxCore.c
+  ByaiUi.c
+  Fonts/FontBody.c
+  Fonts/FontHead.c
+  Fonts/FontDisplay.c
+  Fonts/FontMono.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  PcdLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid        ## CONSUMES
+  gEdkiiPlatformLogoProtocolGuid        ## SOMETIMES_CONSUMES
+  gEfiSimpleTextOutProtocolGuid         ## CONSUMES
+  gEfiDevicePathProtocolGuid            ## CONSUMES
+  gEfiLoadedImageProtocolGuid           ## SOMETIMES_CONSUMES
+  gEfiSimpleFileSystemProtocolGuid      ## SOMETIMES_CONSUMES
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString

@@ -47,6 +47,11 @@ typedef struct {
   // Wi-Fi (SunxiAic8800Dxe). Only read when HasWifiAic8800 is TRUE.
   BOOLEAN      HasWifiAic8800;  ///< an AIC8800D80 on SMHC1 (SDIO on PG0-PG5, function 2)
   A733_PIN     WifiReset;       ///< the chip's reset/enable line, Level = asserted (reset) level
+
+  // A Wi-Fi module on USB (SunxiUsbDxe switches it on so it enumerates like any other USB device).
+  // Level = the level that means "on". NONE on boards without one.
+  A733_PIN     UsbWifiPower;    ///< the module's supply switch (Cubie A7A PM0: 3.3 V to the FCU760K)
+  A733_PIN     UsbWifiEnable;   ///< the module's chip-enable (Cubie A7A PM1), driven after the supply
 } A733_BOARD_DESC;
 
 /**

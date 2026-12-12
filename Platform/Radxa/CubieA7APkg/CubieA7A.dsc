@@ -149,6 +149,7 @@
   OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
   BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
   XzDecodeLib|Silicon/Allwinner/A733Pkg/Library/XzDecodeLib/XzDecodeLib.inf
+  ByaiGfxLib|Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib/ByaiGfxLib.inf
   TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
   CpuExceptionHandlerLib|ArmPkg/Library/ArmExceptionLib/ArmExceptionLib.inf
   ArmLib|MdePkg/Library/ArmLib/ArmBaseLib.inf
@@ -302,7 +303,7 @@
   # number that goes with the rev.
   #
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"Radxa Cubie A7A EDK2 Port (by-ai-for-ai)"
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.2.0"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"v1.3.0-beta.7"
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareReleaseDateString|L"2026-05-14"
 
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
@@ -356,6 +357,7 @@
   Platform/Radxa/CubieA7APkg/Application/EthProbe/EthProbe.inf    # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/CeTrngProbe/CeTrngProbe.inf  # dev harness, not in the FD
   Platform/Radxa/CubieA7APkg/Application/HttpProbe/HttpProbe.inf      # dev harness: HTTP fetch + SHA-256 into memory, not in the FD
+  Silicon/Allwinner/A733Pkg/Application/ByaiMenu/ByaiMenu.inf         # graphical main menu (in the FD with the installer)
 !if $(A733_INSTALLER) == TRUE
   #
   # InstallOs hashes every byte it writes and reads back (several GB): OpensslLibAccel brings OpenSSL's ARMv8
@@ -524,6 +526,8 @@
 !include NetworkPkg/NetworkComponents.dsc.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE
   Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf # Wi-Fi: AIC8800D80 on USB here (a69c:8d80 behind the on-board hub), SNP + A733_WIFI_PROTOCOL
+  Platform/OrangePi/OrangePiZero3WPkg/Application/WifiTest/WifiTest.inf # bench test (not in the FV)
 !else
   Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf {
     <LibraryClasses>

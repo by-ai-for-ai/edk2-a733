@@ -309,13 +309,11 @@ ProgressLine (
     BarW = 40;
   }
 
+  UiProgress (What, I, N, Done, Total, Ms);          // the progress screen (graphical mode)
   Print (L"\r%s", Text);
   if (BarW >= 10) {
     UiBar (Done, Total, BarW);
   }
-
-  (VOID)I;
-  (VOID)N;
 }
 
 EFI_STATUS
