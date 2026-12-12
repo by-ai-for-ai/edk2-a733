@@ -526,6 +526,8 @@
 !include NetworkPkg/NetworkComponents.dsc.inc
 !if $(A733_TEST_TIMER_RNG) == FALSE
   Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf   # EFI_RNG_PROTOCOL (Raw) from the CE TRNG
+  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf # Wi-Fi: AIC8800D80 on USB here; built, not in the FV yet (bench: load from the Shell)
+  Platform/OrangePi/OrangePiZero3WPkg/Application/WifiTest/WifiTest.inf # bench test (not in the FV)
 !else
   Silicon/Allwinner/A733Pkg/Drivers/A733TestRngDxe/A733TestRngDxe.inf {
     <LibraryClasses>

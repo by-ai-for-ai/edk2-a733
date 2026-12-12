@@ -33,7 +33,7 @@ UINT8                  gAicApMac[6];
 BOOLEAN                gAicLinkUp;
 EFI_HANDLE             gAicNicHandle;
 CONST A733_BOARD_DESC  *gAicBoard;
-CONST AIC_TRANSPORT    *gAicBus = &gAicSdioBus;    // the only bus so far; the USB transport will choose at bind time
+CONST AIC_TRANSPORT    *gAicBus = &gAicSdioBus;    // the entry point picks the board's bus before anything runs
 
 STATIC EFI_HANDLE       mWifiHandle;
 STATIC EFI_EVENT        mPollTimer;
@@ -519,7 +519,11 @@ SunxiAic8800DxeEntry (
   EFI_STATUS  Status;
 
   gAicBoard = A733GetBoardDesc ();
-  if (!gAicBoard->HasWifiAic8800 || !gAicBoard->WifiReset.Present) {
+  if (gAicBoard->HasWifiAic8800 && gAicBoard->WifiReset.Present) {
+    gAicBus = &gAicSdioBus;
+  } else if (gAicBoard->UsbWifiPower.Present) {
+    gAicBus = &gAicUsbBus;        // the chip is a USB device (Cubie A7A); SunxiUsbDxe has powered it
+  } else {
     return EFI_UNSUPPORTED;
   }
 

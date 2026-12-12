@@ -570,7 +570,7 @@ AicRecvFor (
   OUT UINT16  *ParamLen  OPTIONAL
   )
 {
-  UINTN            Ticks;
+  UINT64           Deadline;
   AIC_RECV_RESULT  Result;
   UINT32           Bytes;
   UINT8    *B;
@@ -583,14 +583,15 @@ AicRecvFor (
   BOOLEAN  Found;
 
   Found = FALSE;
-  for (Ticks = 0; ; Ticks++) {
+  Deadline = GetTimeInNanoSecond (GetPerformanceCounter ()) + (UINT64)TimeoutMs * 1000000ULL;
+  for ( ; ;) {
     Result = gAicBus->Recv (mRx, sizeof (mRx), &Bytes);
     if (Result == AicRecvError) {
       return FALSE;
     }
 
     if (Result == AicRecvNothing) {
-      if (Ticks >= TimeoutMs * 5) {
+      if (GetTimeInNanoSecond (GetPerformanceCounter ()) >= Deadline) {
         break;
       }
 
@@ -681,7 +682,7 @@ AicRecvFor (
       Off += 4 + ((PktLen + 3) & ~3U);
     }
 
-    if (Found || (Ticks >= TimeoutMs * 5)) {
+    if (Found || (GetTimeInNanoSecond (GetPerformanceCounter ()) >= Deadline)) {
       break;
     }
   }
@@ -876,7 +877,14 @@ AicLoadFirmwareFile (
   //
   Status = EFI_NOT_FOUND;
   for (I = 0; (I < 2 * Count) && (Status == EFI_NOT_FOUND); I++) {
-    UnicodeSPrint (Path, sizeof (Path), (I < Count) ? L"\\aic8800d80\\%s" : L"\\aicfw\\%s", Name);
+    if ((I >= Count) && gAicBus->BlockFramed) {
+      UnicodeSPrint (Path, sizeof (Path), L"\\aicfw\\%s", Name);
+    } else if (I >= Count) {
+      break;                    // the older folder only ever held the SDIO set
+    } else {
+      UnicodeSPrint (Path, sizeof (Path), L"\\%s\\%s", gAicBus->FwDir, Name);
+    }
+
     if (EFI_ERROR (gBS->HandleProtocol (Handles[I % Count], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
         EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
       continue;
@@ -927,7 +935,7 @@ AicChipBringUp (
   // Bring-up moves ~1,000 blocks through the bus, which proves the fast clock; on any failure start over at 12 MHz.
   //
   Status = AicChipBringUpAt (2);
-  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND) && (Status != EFI_UNSUPPORTED)) {
+  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND) && (Status != EFI_UNSUPPORTED) && gAicBus->BlockFramed) {
     DEBUG ((DEBUG_ERROR, "Aic8800: bring-up at the fast clock failed (%r), retrying at 12 MHz\n", Status));
     Status = AicChipBringUpAt (0);
   }
@@ -1000,7 +1008,7 @@ AicChipBringUpAt (
              &FwSize
              );
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_ERROR, "Aic8800: chip firmware not found in \\aic8800d80\\ (or \\aicfw\\) on any FAT volume: %r\n", Status));
+    DEBUG ((DEBUG_ERROR, "Aic8800: chip firmware not found in \\%s\\ on any FAT volume: %r\n", gAicBus->FwDir, Status));
     return EFI_NOT_FOUND;
   }
 

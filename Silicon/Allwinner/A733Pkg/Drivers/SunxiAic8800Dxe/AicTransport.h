@@ -16,6 +16,7 @@ typedef enum {
 
 typedef struct {
   CONST CHAR8        *Name;
+  CONST CHAR16       *FwDir;           ///< folder on a FAT volume that holds this bus's chip firmware files
   //
   // Framing. BlockFramed (SDIO): a CRC-8 in header byte 3, frames padded to 4 bytes and then to whole 512-byte
   // blocks. Otherwise (USB): byte 3 is zero and nothing is padded. RxDataAligned: received data packets are
@@ -42,9 +43,13 @@ typedef struct {
 
   /** One poll for received frames into Buffer (Max bytes). **/
   AIC_RECV_RESULT    (*Recv)(OUT UINT32 *Buffer, IN UINT32 Max, OUT UINT32 *Bytes);
+
+  /** Put the chip back into its boot ROM state (after a failed bring-up, and before an OS takes over). **/
+  VOID               (*Reset)(VOID);
 } AIC_TRANSPORT;
 
 extern CONST AIC_TRANSPORT  *gAicBus;          ///< the bus in use (AicDxe.c sets it before anything else runs)
 extern CONST AIC_TRANSPORT  gAicSdioBus;       ///< AicSdioBus.c
+extern CONST AIC_TRANSPORT  gAicUsbBus;        ///< AicUsbBus.c
 
 #endif

@@ -148,6 +148,7 @@ SdioRecv (
 
 CONST AIC_TRANSPORT  gAicSdioBus = {
   "SDIO",
+  L"aic8800d80",      // FwDir
   TRUE,               // BlockFramed
   TRUE,               // RxDataAligned
   200,                // PollGapUs
@@ -156,5 +157,6 @@ CONST AIC_TRANSPORT  gAicSdioBus = {
   SdioCommandRoom,
   SdioDataRoom,
   SdioSend,
-  SdioRecv
+  SdioRecv,
+  NULL                // Reset: AicChipResetPulse pulses the reset line itself
 };

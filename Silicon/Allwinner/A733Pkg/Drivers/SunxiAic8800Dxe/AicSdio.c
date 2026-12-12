@@ -10,6 +10,7 @@
 **/
 
 #include "Aic8800Dxe.h"
+#include "AicTransport.h"
 
 #define SMHC1_BASE          0x04021000UL
 #define A733_CCU            0x02002000UL
@@ -391,6 +392,11 @@ AicChipResetPulse (
   VOID
   )
 {
+  if (gAicBus->Reset != NULL) {
+    gAicBus->Reset ();
+    return;
+  }
+
   A733GpioSetOutput (&gAicBoard->WifiReset, gAicBoard->WifiReset.Level);
   MicroSecondDelay (10000);
   A733GpioSetLevel (&gAicBoard->WifiReset, (UINT8)!gAicBoard->WifiReset.Level);

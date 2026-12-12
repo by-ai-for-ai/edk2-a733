@@ -19,6 +19,7 @@
   AicDxe.c
   AicSdio.c
   AicSdioBus.c
+  AicUsbBus.c
   AicTransport.h
   AicSnp.c
   AicWpa.c
@@ -50,6 +51,7 @@
   gEfiSimpleNetworkProtocolGuid       ## PRODUCES
   gEfiDevicePathProtocolGuid          ## PRODUCES
   gEfiSimpleFileSystemProtocolGuid    ## CONSUMES
+  gEfiUsbIoProtocolGuid               ## SOMETIMES_CONSUMES (USB-attached chip)
   gEfiRngProtocolGuid                 ## SOMETIMES_CONSUMES
 
 [Guids]
