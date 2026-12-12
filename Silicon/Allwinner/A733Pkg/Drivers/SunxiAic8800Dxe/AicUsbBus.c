@@ -235,6 +235,16 @@ UsbSend (
     return EFI_NOT_READY;
   }
 
+  //
+  // A transfer that is a whole number of 512-byte packets must end with an empty packet, and the firmware's xHCI
+  // driver cannot send one. Four zero bytes after the frame end the transfer instead: the chip reads them as a
+  // frame of length 0, which is "nothing more". Both callers' buffers have the room.
+  //
+  if ((Len % 512) == 0) {
+    ZeroMem (Frame + Len, 4);
+    Len += 4;
+  }
+
   N      = Len;
   Status = mUsbIo->UsbBulkTransfer (mUsbIo, (Command && (mEpMsgOut != 0)) ? mEpMsgOut : mEpOut, Frame, &N, AIC_USB_TX_WAIT_MS, &UsbStatus);
   if (EFI_ERROR (Status) || (N != Len)) {

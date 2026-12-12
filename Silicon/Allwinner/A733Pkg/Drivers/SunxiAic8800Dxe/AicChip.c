@@ -822,6 +822,10 @@ AicSendEthernet (
   }
 
   ZeroMem (mTx, Final);
+  if (!gAicBus->BlockFramed) {
+    Adv = Aligned;              // USB: the length counts the whole transfer, its 4-byte header and padding included
+  }
+
   mTx[0] = (UINT8)Adv;
   mTx[1] = (UINT8)((Adv >> 8) & 0x0F);
   mTx[2] = AIC_TYPE_DATA_TX;
