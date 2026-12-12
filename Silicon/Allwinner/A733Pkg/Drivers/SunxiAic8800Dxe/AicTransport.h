@@ -25,6 +25,7 @@ typedef struct {
   BOOLEAN            BlockFramed;
   BOOLEAN            RxDataAligned;
   UINTN              PollGapUs;        ///< how long to wait after AicRecvNothing
+  UINT64             IdleGapNs;        ///< background polls: at least this long between two polls that find nothing
 
   /** Bring the bus and the chip's interface up, ready for the first message. Speed is a bus-specific hint. **/
   EFI_STATUS         (*Up)(IN UINTN Speed);
@@ -41,8 +42,12 @@ typedef struct {
   /** Send one finished frame. Frame is 4-byte aligned and Len is what the framing rules produced. **/
   EFI_STATUS         (*Send)(IN UINT8 *Frame, IN UINT32 Len, IN BOOLEAN Command);
 
-  /** One poll for received frames into Buffer (Max bytes). **/
-  AIC_RECV_RESULT    (*Recv)(OUT UINT32 *Buffer, IN UINT32 Max, OUT UINT32 *Bytes);
+  /**
+    One poll for received frames into Buffer (Max bytes). WaitMs is how long the caller can afford to block in
+    this poll (0: as short as the bus allows); ForMessage says the caller is waiting for a message reply, not data.
+    A bus that does not block (SDIO) ignores both.
+  **/
+  AIC_RECV_RESULT    (*Recv)(OUT UINT32 *Buffer, IN UINT32 Max, OUT UINT32 *Bytes, IN UINTN WaitMs, IN BOOLEAN ForMessage);
 
   /** Put the chip back into its boot ROM state (after a failed bring-up, and before an OS takes over). **/
   VOID               (*Reset)(VOID);

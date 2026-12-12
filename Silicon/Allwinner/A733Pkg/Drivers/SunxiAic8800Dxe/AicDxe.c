@@ -179,6 +179,27 @@ AicEnsureUp (
   return EFI_SUCCESS;
 }
 
+/**
+  On USB the chip leaves the bus when its firmware starts and comes back as a new device; the USB bus driver sees
+  that from a timer at TPL_CALLBACK. So a USB chip is brought up before this driver raises the TPL (and only by a
+  caller below TPL_CALLBACK). SDIO keeps bringing up under the raised TPL, as before.
+**/
+STATIC EFI_STATUS
+AicEnsureUpEarly (
+  VOID
+  )
+{
+  if (gAicChipUp || gAicBus->BlockFramed) {
+    return EFI_SUCCESS;
+  }
+
+  if (EfiGetCurrentTpl () >= TPL_CALLBACK) {
+    return EFI_NOT_READY;
+  }
+
+  return AicEnsureUp ();
+}
+
 //
 // The security a network can be joined with, from its RSN IE and privacy bit.
 //
@@ -243,6 +264,12 @@ AicWifiScan (
 
   if ((List == NULL) || (Count == NULL)) {
     return EFI_INVALID_PARAMETER;
+  }
+
+  Status = AicEnsureUpEarly ();
+  if (EFI_ERROR (Status)) {
+    *Count = 0;
+    return Status;
   }
 
   OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
@@ -338,6 +365,11 @@ AicWifiConnect (
 
   if ((Ssid == NULL) || (Ssid[0] == 0) || (AsciiStrLen (Ssid) > 32)) {
     return EFI_INVALID_PARAMETER;
+  }
+
+  Status = AicEnsureUpEarly ();
+  if (EFI_ERROR (Status)) {
+    return Status;
   }
 
   OldTpl = gBS->RaiseTPL (TPL_CALLBACK);

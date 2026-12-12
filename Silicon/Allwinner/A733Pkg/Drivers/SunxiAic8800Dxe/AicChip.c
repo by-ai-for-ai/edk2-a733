@@ -585,7 +585,19 @@ AicRecvFor (
   Found = FALSE;
   Deadline = GetTimeInNanoSecond (GetPerformanceCounter ()) + (UINT64)TimeoutMs * 1000000ULL;
   for ( ; ;) {
-    Result = gAicBus->Recv (mRx, sizeof (mRx), &Bytes);
+    {
+      UINT64  Now;
+
+      Now    = GetTimeInNanoSecond (GetPerformanceCounter ());
+      Result = gAicBus->Recv (
+                          mRx,
+                          sizeof (mRx),
+                          &Bytes,
+                          ((TimeoutMs == 0) || (Now >= Deadline)) ? 0 : (UINTN)DivU64x32 (Deadline - Now, 1000000) + 1,
+                          (BOOLEAN)(Want != AIC_WAIT_ANY)
+                          );
+    }
+
     if (Result == AicRecvError) {
       return FALSE;
     }
@@ -972,6 +984,12 @@ AicChipBringUpAt (
     { 0x0170, 0x0100000A },     // receive aggregation
     { 0x0188, 0x00000001 }      // power-offset table overrides calibration (the vendor value on this board)
   };
+  STATIC CONST UINT32  UsbPairs[3][2] = {
+    { 0x00B4, 0xF3010001 },     // the vendor's USB build sets the 5 GHz bit
+    { 0x0170, 0x0001000A },     // receive aggregation counter, USB layout
+    { 0x0188, 0x00000001 }
+  };
+  CONST UINT32         (*Pair)[2];
 
   if (mRxq == NULL) {
     mRxq = AllocatePool (AIC_RXQ_DEPTH * sizeof (AIC_RX_SLOT));
@@ -1048,15 +1066,16 @@ AicChipBringUpAt (
     return EFI_DEVICE_ERROR;
   }
 
+  Pair    = gAicBus->BlockFramed ? Pairs : UsbPairs;
   W[0][0] = Struct;      W[0][1] = 0x48435450;      // "PTCH"
   W[1][0] = Struct + 8;  W[1][1] = 0x50544348;      // "HCTP"
   W[2][0] = Struct + 4;  W[2][1] = Buffer;
   W[3][0] = Struct + 12; W[3][1] = 3;
   for (I = 0; I < 3; I++) {
     W[4 + 2 * I][0] = Buffer + (UINT32)I * 8;
-    W[4 + 2 * I][1] = Config + Pairs[I][0];
+    W[4 + 2 * I][1] = Config + Pair[I][0];
     W[5 + 2 * I][0] = Buffer + (UINT32)I * 8 + 4;
-    W[5 + 2 * I][1] = Pairs[I][1];
+    W[5 + 2 * I][1] = Pair[I][1];
   }
 
   for (I = 0; I < 4; I++) {
@@ -1073,10 +1092,20 @@ AicChipBringUpAt (
 
   Start[0] = AIC_FW_ADDR;
   Start[1] = 1;                 // HOST_START_APP_AUTO
-  Status   = AicCall (AIC_DBG_START_APP, AIC_TASK_DBG, Start, 8, AIC_DBG_START_APP + 1, Reply, sizeof (Reply), &Len, 3000);
+  if (gAicBus->BlockFramed) {
+    Status = AicCall (AIC_DBG_START_APP, AIC_TASK_DBG, Start, 8, AIC_DBG_START_APP + 1, Reply, sizeof (Reply), &Len, 3000);
+  } else {
+    //
+    // USB: the chip answers nothing; it drops off the bus and returns as the running device (Started waits).
+    //
+    Status = gAicBus->Send (mFrame, AicCommandFrame (AIC_DBG_START_APP, AIC_TASK_DBG, (CONST UINT8 *)Start, 8, mFrame), TRUE);
+  }
+
   if (EFI_ERROR (Status)) {
     return Status;
   }
+
+  DEBUG ((DEBUG_ERROR, "Aic8800: firmware %08x uploaded and started\n", Ver));
 
   Status = gAicBus->Started ();
   if (EFI_ERROR (Status)) {
@@ -1491,7 +1520,8 @@ AicPoll (
     return;
   }
 
-  STATIC UINT64  LastChipPoll;
+  STATIC UINT64   LastChipPoll;
+  STATIC BOOLEAN  LastHadData;
 
   T0 = GetTimeInNanoSecond (GetPerformanceCounter ());
   StatPolls++;
@@ -1499,9 +1529,13 @@ AicPoll (
   // The network stack calls Receive/GetStatus tens of thousands of times a second; asking the chip each time (one
   // CMD52) took half the CPU. Ask at most every 100 us: one read then brings everything that arrived meanwhile.
   //
-  if ((AicRxPeekLen () == 0) && (T0 - LastChipPoll >= 100000)) {
+  if ((AicRxPeekLen () == 0) && (LastHadData || (T0 - LastChipPoll >= gAicBus->IdleGapNs))) {
+    UINTN  Reads;
+
     LastChipPoll = T0;
+    Reads        = gAicStatReads;
     AicRecvFor (AIC_WAIT_ANY, 0, NULL, 0, NULL);
+    LastHadData  = (BOOLEAN)(gAicStatReads != Reads);      // more may be waiting: do not sit out the idle gap
   }
 
   if (gAicLinkUp) {

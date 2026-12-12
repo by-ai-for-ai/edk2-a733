@@ -20,12 +20,15 @@
 #define AIC_USB_ROM          0x8D80        // boot ROM
 #define AIC_USB_RUNNING      0x8D81        // firmware running (three interfaces; Wi-Fi is the vendor-class one)
 #define AIC_USB_RX_REQUEST   4096          // one bulk-IN request: a multiple of the 512-byte packet size
-#define AIC_USB_RX_WAIT_MS   20            // a poll that finds nothing costs this long
+#define AIC_USB_RX_WAIT_MS   20            // the longest one poll blocks
 #define AIC_USB_TX_WAIT_MS   1000
 
 STATIC EFI_USB_IO_PROTOCOL  *mUsbIo;
-STATIC UINT8                mEpOut;
-STATIC UINT8                mEpIn;
+STATIC UINT8                mEpOut;       // data out (boot ROM: the only OUT endpoint, messages too)
+STATIC UINT8                mEpIn;        // data in  (boot ROM: the only IN endpoint)
+STATIC UINT8                mEpMsgOut;    // running firmware: messages out, 0 in the boot ROM
+STATIC UINT8                mEpMsgIn;     // running firmware: messages in
+STATIC BOOLEAN              mPollData;    // which IN endpoint the next poll starts with
 STATIC UINT16               mProduct;
 
 /**
@@ -73,16 +76,91 @@ UsbFind (
   return Status;
 }
 
+//
+// Wait until the chip is on the bus with the wanted product ID. The USB bus driver notices devices leaving and
+// arriving from its own timer, so this only works below TPL_CALLBACK.
+//
 STATIC
 EFI_STATUS
-UsbUp (
-  IN UINTN  Speed
+UsbWaitFor (
+  IN UINT16  Want,
+  IN UINTN   Ms
+  )
+{
+  UINTN  T;
+
+  for (T = 0; T < Ms; T += 20) {
+    if (!EFI_ERROR (UsbFind (&mUsbIo, &mProduct)) && (mProduct == Want)) {
+      return EFI_SUCCESS;
+    }
+
+    gBS->Stall (20000);
+  }
+
+  mUsbIo = NULL;
+  return EFI_TIMEOUT;
+}
+
+//
+// Take the bulk endpoints of the bound interface in descriptor order: the first OUT/IN pair carries data (and,
+// in the boot ROM, everything); the running firmware has a second pair for messages.
+//
+STATIC
+EFI_STATUS
+UsbMapEndpoints (
+  VOID
   )
 {
   EFI_USB_INTERFACE_DESCRIPTOR  Intf;
   EFI_USB_ENDPOINT_DESCRIPTOR   Ep;
   UINT8                         I;
   EFI_STATUS                    Status;
+
+  mEpOut    = 0;
+  mEpIn     = 0;
+  mEpMsgOut = 0;
+  mEpMsgIn  = 0;
+  Status    = mUsbIo->UsbGetInterfaceDescriptor (mUsbIo, &Intf);
+  for (I = 0; !EFI_ERROR (Status) && (I < Intf.NumEndpoints); I++) {
+    if (EFI_ERROR (mUsbIo->UsbGetEndpointDescriptor (mUsbIo, I, &Ep)) || ((Ep.Attributes & 3) != 2)) {
+      continue;                 // bulk only
+    }
+
+    if ((Ep.EndpointAddress & 0x80) != 0) {
+      if (mEpIn == 0) {
+        mEpIn = Ep.EndpointAddress;
+      } else if (mEpMsgIn == 0) {
+        mEpMsgIn = Ep.EndpointAddress;
+      }
+    } else {
+      if (mEpOut == 0) {
+        mEpOut = Ep.EndpointAddress;
+      } else if (mEpMsgOut == 0) {
+        mEpMsgOut = Ep.EndpointAddress;
+      }
+    }
+  }
+
+  if ((mEpIn == 0) || (mEpOut == 0) || ((mProduct == AIC_USB_RUNNING) && ((mEpMsgIn == 0) || (mEpMsgOut == 0)))) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: USB endpoints not found (%r, %u endpoints)\n", Status, Intf.NumEndpoints));
+    mUsbIo = NULL;
+    return EFI_DEVICE_ERROR;
+  }
+
+  DEBUG ((DEBUG_ERROR, "Aic8800: USB a69c:%04x, data out %02x in %02x, messages out %02x in %02x\n",
+          mProduct, mEpOut, mEpIn, mEpMsgOut, mEpMsgIn));
+  return EFI_SUCCESS;
+}
+
+STATIC VOID UsbReset (VOID);
+
+STATIC
+EFI_STATUS
+UsbUp (
+  IN UINTN  Speed
+  )
+{
+  EFI_STATUS  Status;
 
   mUsbIo = NULL;
   Status = UsbFind (&mUsbIo, &mProduct);
@@ -93,46 +171,43 @@ UsbUp (
 
   if (mProduct != AIC_USB_ROM) {
     //
-    // The firmware is already running (left over from before a warm restart). Sending it back to its boot ROM
-    // comes with the firmware-start stage.
+    // The firmware is still running from before a warm restart: pulse chip-enable and wait for the boot ROM.
     //
-    DEBUG ((DEBUG_ERROR, "Aic8800: USB chip is already running its firmware (a69c:%04x)\n", mProduct));
-    mUsbIo = NULL;
-    return EFI_NOT_READY;
-  }
-
-  mEpOut = 0;
-  mEpIn  = 0;
-  Status = mUsbIo->UsbGetInterfaceDescriptor (mUsbIo, &Intf);
-  for (I = 0; !EFI_ERROR (Status) && (I < Intf.NumEndpoints); I++) {
-    if (EFI_ERROR (mUsbIo->UsbGetEndpointDescriptor (mUsbIo, I, &Ep)) || ((Ep.Attributes & 3) != 2)) {
-      continue;                 // bulk only
-    }
-
-    if (((Ep.EndpointAddress & 0x80) != 0) && (mEpIn == 0)) {
-      mEpIn = Ep.EndpointAddress;
-    } else if (((Ep.EndpointAddress & 0x80) == 0) && (mEpOut == 0)) {
-      mEpOut = Ep.EndpointAddress;
+    DEBUG ((DEBUG_ERROR, "Aic8800: USB chip is running its firmware (a69c:%04x): back to the boot ROM\n", mProduct));
+    UsbReset ();
+    gBS->Stall (300000);
+    Status = UsbWaitFor (AIC_USB_ROM, 5000);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: the chip did not return in its boot ROM\n"));
+      return EFI_DEVICE_ERROR;
     }
   }
 
-  if ((mEpIn == 0) || (mEpOut == 0)) {
-    DEBUG ((DEBUG_ERROR, "Aic8800: USB endpoints not found (%r, %u endpoints)\n", Status, Intf.NumEndpoints));
-    mUsbIo = NULL;
-    return EFI_DEVICE_ERROR;
-  }
-
-  DEBUG ((DEBUG_ERROR, "Aic8800: USB a69c:%04x, bulk out %02x, bulk in %02x\n", mProduct, mEpOut, mEpIn));
-  return EFI_SUCCESS;
+  return UsbMapEndpoints ();
 }
 
+//
+// The firmware was just told to start: the chip leaves the bus (about 0.2 s later) and comes back as a69c:8d81
+// (about 1.2 s after that).
+//
 STATIC
 EFI_STATUS
 UsbStarted (
   VOID
   )
 {
-  return EFI_UNSUPPORTED;       // the 8d80 -> 8d81 re-appearance: next stage
+  EFI_STATUS  Status;
+
+  mUsbIo = NULL;
+  gBS->Stall (300000);
+  Status = UsbWaitFor (AIC_USB_RUNNING, 8000);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "Aic8800: the chip did not come back as a69c:8d81 after its firmware was started\n"));
+    return EFI_DEVICE_ERROR;
+  }
+
+  gBS->Stall (100000);
+  return UsbMapEndpoints ();
 }
 
 STATIC
@@ -161,7 +236,7 @@ UsbSend (
   }
 
   N      = Len;
-  Status = mUsbIo->UsbBulkTransfer (mUsbIo, mEpOut, Frame, &N, AIC_USB_TX_WAIT_MS, &UsbStatus);
+  Status = mUsbIo->UsbBulkTransfer (mUsbIo, (Command && (mEpMsgOut != 0)) ? mEpMsgOut : mEpOut, Frame, &N, AIC_USB_TX_WAIT_MS, &UsbStatus);
   if (EFI_ERROR (Status) || (N != Len)) {
     DEBUG ((DEBUG_ERROR, "Aic8800: USB send %u bytes: %r, sent %u, usb status %x\n", Len, Status, (UINT32)N, UsbStatus));
     return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
@@ -170,39 +245,74 @@ UsbSend (
   return EFI_SUCCESS;
 }
 
+//
+// One poll: the message endpoint and the data endpoint take turns going first, so neither starves the other.
+//
 STATIC
 AIC_RECV_RESULT
 UsbRecv (
   OUT UINT32  *Buffer,
   IN  UINT32  Max,
-  OUT UINT32  *Bytes
+  OUT UINT32  *Bytes,
+  IN  UINTN   WaitMs,
+  IN  BOOLEAN ForMessage
   )
 {
   UINTN       N;
   UINT32      UsbStatus;
   EFI_STATUS  Status;
+  UINT8       Ep[2];
+  UINTN       Wait[2];
+  UINTN       I;
+  UINTN       Count;
 
   if (mUsbIo == NULL) {
     return AicRecvError;
   }
 
-  N      = MIN (Max, AIC_USB_RX_REQUEST);
-  Status = mUsbIo->UsbBulkTransfer (mUsbIo, mEpIn, Buffer, &N, AIC_USB_RX_WAIT_MS, &UsbStatus);    // never 0: 0 waits forever
-  if (Status == EFI_TIMEOUT) {
-    return AicRecvNothing;
+  //
+  // How long each endpoint may block. A transfer that times out costs the controller a stop-endpoint round trip,
+  // so background polls (WaitMs 0) use the shortest timeout there is. Never 0: that waits forever.
+  //
+  WaitMs = MIN (MAX (WaitMs, 1), AIC_USB_RX_WAIT_MS);
+  if (mEpMsgIn == 0) {
+    Ep[0]   = mEpIn;
+    Wait[0] = WaitMs;
+    Count   = 1;
+  } else if (ForMessage) {
+    Ep[0]   = mEpMsgIn;
+    Wait[0] = WaitMs;
+    Ep[1]   = mEpIn;
+    Wait[1] = 1;
+    Count   = 2;
+  } else {
+    Ep[0]     = mPollData ? mEpIn : mEpMsgIn;
+    Ep[1]     = mPollData ? mEpMsgIn : mEpIn;
+    Wait[0]   = MAX (WaitMs / 2, 1);
+    Wait[1]   = Wait[0];
+    Count     = 2;
+    mPollData = (BOOLEAN)!mPollData;
   }
 
-  if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_ERROR, "Aic8800: USB receive: %r, usb status %x\n", Status, UsbStatus));
-    return AicRecvError;
+  for (I = 0; I < Count; I++) {
+    N      = MIN (Max, AIC_USB_RX_REQUEST);
+    Status = mUsbIo->UsbBulkTransfer (mUsbIo, Ep[I], Buffer, &N, Wait[I], &UsbStatus);
+    if (Status == EFI_TIMEOUT) {
+      continue;
+    }
+
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Aic8800: USB receive on %02x: %r, usb status %x\n", Ep[I], Status, UsbStatus));
+      return AicRecvError;
+    }
+
+    if (N != 0) {
+      *Bytes = (UINT32)N;
+      return AicRecvData;
+    }
   }
 
-  if (N == 0) {
-    return AicRecvNothing;
-  }
-
-  *Bytes = (UINT32)N;
-  return AicRecvData;
+  return AicRecvNothing;
 }
 
 //
@@ -214,7 +324,9 @@ UsbReset (
   VOID
   )
 {
-  mUsbIo = NULL;
+  mUsbIo    = NULL;
+  mEpMsgOut = 0;
+  mEpMsgIn  = 0;
   if (gAicBoard->UsbWifiEnable.Present) {
     A733GpioSetOutput (&gAicBoard->UsbWifiEnable, (UINT8)!gAicBoard->UsbWifiEnable.Level);
     MicroSecondDelay (50000);
@@ -227,7 +339,8 @@ CONST AIC_TRANSPORT  gAicUsbBus = {
   L"aic8800d80-usb",  // FwDir: the USB build of the chip firmware (same file names as the SDIO set, different files)
   FALSE,              // BlockFramed
   FALSE,              // RxDataAligned
-  0,                  // PollGapUs: a poll that finds nothing already waited AIC_USB_RX_WAIT_MS
+  0,                  // PollGapUs: a poll that finds nothing has already waited inside the transfer
+  20000000,           // IdleGapNs: an empty poll costs two timed-out transfers, so at most 50 a second
   UsbUp,
   UsbStarted,
   UsbRoom,

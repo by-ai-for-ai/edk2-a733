@@ -97,7 +97,9 @@ AIC_RECV_RESULT
 SdioRecv (
   OUT UINT32  *Buffer,
   IN  UINT32  Max,
-  OUT UINT32  *Bytes
+  OUT UINT32  *Bytes,
+  IN  UINTN   WaitMs,
+  IN  BOOLEAN ForMessage
   )
 {
   UINT8  V;
@@ -152,6 +154,7 @@ CONST AIC_TRANSPORT  gAicSdioBus = {
   TRUE,               // BlockFramed
   TRUE,               // RxDataAligned
   200,                // PollGapUs
+  100000,             // IdleGapNs: one CMD52 at most every 100 us
   SdioUp,
   SdioStarted,
   SdioCommandRoom,
