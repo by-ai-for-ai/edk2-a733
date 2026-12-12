@@ -104,6 +104,29 @@ UiDrawPicker (
   IN UINTN                     HintCount
   );
 
+/**
+  A picker with a row of tabs above the list (operating system families: Left/Right changes the tab, Up/Down the
+  row). Tabs holds TabCount names; TabSel is the one whose rows are in Items.
+**/
+VOID
+UiDrawCatalog (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *Chrome,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST CHAR8 *CONST        *Tabs,
+  IN UINTN                     TabCount,
+  IN UINTN                     TabSel,
+  IN CONST BYAI_UI_ITEM        *Items,
+  IN UINTN                     Count,
+  IN UINTN                     Sel,
+  IN CONST CHAR8               *Typed       OPTIONAL,
+  IN CONST CHAR8               *Notice      OPTIONAL,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  );
+
 VOID
 UiDrawConfirm (
   IN OUT BYAI_SURFACE          *S,

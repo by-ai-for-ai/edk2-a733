@@ -313,12 +313,15 @@ UiDrawMenu (
 }
 
 VOID
-UiDrawPicker (
+UiDrawCatalog (
   IN OUT BYAI_SURFACE          *S,
   IN CONST BYAI_UI_CHROME      *C,
   IN UINTN                     Step,
   IN CONST CHAR8               *Heading,
   IN CONST CHAR8               *Sub,
+  IN CONST CHAR8 *CONST        *Tabs,
+  IN UINTN                     TabCount,
+  IN UINTN                     TabSel,
   IN CONST BYAI_UI_ITEM        *Items,
   IN UINTN                     Count,
   IN UINTN                     Sel,
@@ -332,6 +335,8 @@ UiDrawPicker (
   INT32  Top;
   INT32  ListW;
   INT32  Bottom;
+  INT32  Tx;
+  INT32  Tw;
   UINTN  I;
   UINTN  First;
   UINTN  Fit;
@@ -347,6 +352,29 @@ UiDrawPicker (
 
   Y    += 44;
   ListW = S->W * 50 / 100;
+  if (TabCount > 0) {
+    //
+    // The tab row: names on one trace; the open tab is bright, sits in a cut-corner chip and lights its piece
+    // of the trace.
+    //
+    Tx = MARGIN + 16;
+    GfxFill (S, Tx, Y + 50, ListW, 2, BYAI_GRID, 255);
+    for (I = 0; I < TabCount; I++) {
+      Tw = GfxTextWidth (&gByaiFontBody, Tabs[I]) + 44;
+      if (I == TabSel) {
+        GfxPanel (S, Tx, Y, Tw, 50, 10, BYAI_CUT_TL | BYAI_CUT_TR, BYAI_PANEL_HI, 236, BYAI_CYAN, BYAI_MAGENTA, 2, FALSE);
+        GfxGlowLineH (S, Tx, Y + 50, Tw, BYAI_CYAN, BYAI_MAGENTA);
+        GfxText (S, &gByaiFontBody, Tx + 22, Y + 8, Tabs[I], BYAI_WHITE);
+      } else {
+        GfxText (S, &gByaiFontBody, Tx + 22, Y + 8, Tabs[I], BYAI_TEAL);
+      }
+
+      Tx += Tw + 6;
+    }
+
+    Y += 78;
+  }
+
   Bottom = S->H - 124 - (((Notice != NULL) && (Notice[0] != '\0')) ? 150 : 0);
   Fit    = (UINTN)((Bottom - Y) / 100);
   First  = (Sel >= Fit) ? Sel - Fit + 1 : 0;
@@ -392,6 +420,25 @@ UiDrawPicker (
       Items[Sel].FactCount
       );
   }
+}
+
+VOID
+UiDrawPicker (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *C,
+  IN UINTN                     Step,
+  IN CONST CHAR8               *Heading,
+  IN CONST CHAR8               *Sub,
+  IN CONST BYAI_UI_ITEM        *Items,
+  IN UINTN                     Count,
+  IN UINTN                     Sel,
+  IN CONST CHAR8               *Typed       OPTIONAL,
+  IN CONST CHAR8               *Notice      OPTIONAL,
+  IN CONST BYAI_UI_HINT        *Hints,
+  IN UINTN                     HintCount
+  )
+{
+  UiDrawCatalog (S, C, Step, Heading, Sub, NULL, 0, 0, Items, Count, Sel, Typed, Notice, Hints, HintCount);
 }
 
 VOID
