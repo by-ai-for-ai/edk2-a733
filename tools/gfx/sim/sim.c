@@ -5,7 +5,7 @@
 #include <Library/ByaiUi.h>
 
 static BYAI_SURFACE S;
-static BYAI_UI_CHROME C = { "Radxa Cubie A7A", "v1.3.0-beta.1", NULL, 0, 0 };
+static BYAI_UI_CHROME C = { "Radxa Cubie A7A", "v1.3.0-beta.1", NULL, 0, 0, NULL };
 
 static void save(const char *dir, const char *name) {
   char p[512]; snprintf(p, sizeof p, "%s/%s.ppm", dir, name);

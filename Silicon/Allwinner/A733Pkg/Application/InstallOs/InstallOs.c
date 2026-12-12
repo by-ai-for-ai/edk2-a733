@@ -18,6 +18,7 @@
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
+#include <Protocol/LoadedImage.h>
 #include "InstallOs.h"
 #include <Protocol/ShellParameters.h>
 #include <Protocol/Rng.h>
@@ -359,13 +360,26 @@ ShowNotices (
       AsciiStrCatS (mNotice, sizeof (mNotice), Text);
     }
 
-    Print (L"  * ");
-    for (J = 0; Text[J] != '\0'; J++) {
-      if (Text[J] == '\n') {
-        Print (L"\n    ");
-      } else {
-        Print (L"%c", (CHAR16)Text[J]);
+    {
+      //
+      // One Print for the whole notice (line breaks indented), not one per character.
+      //
+      CHAR16  Wide[sizeof (Text) + 64];
+      UINTN   K;
+
+      K = 0;
+      for (J = 0; (Text[J] != '\0') && (K + 6 < ARRAY_SIZE (Wide)); J++) {
+        Wide[K++] = (CHAR16)Text[J];
+        if (Text[J] == '\n') {
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+          Wide[K++] = L' ';
+        }
       }
+
+      Wide[K] = L'\0';
+      Print (L"  * %s", Wide);
     }
 
     Print (L"\n");
@@ -696,6 +710,18 @@ InstallOsRun (
       }
 
       UiOptions (ImageHandle, TextOnly, Shots);
+    }
+  } else {
+    //
+    // Started by the main menu or the boot manager: "--shots" in the load options asks for screenshots too.
+    //
+    EFI_LOADED_IMAGE_PROTOCOL  *Li;
+
+    if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) &&
+        (Li->LoadOptions != NULL) && (Li->LoadOptionsSize == sizeof (L"--shots")) &&
+        (StrnCmp ((CONST CHAR16 *)Li->LoadOptions, L"--shots", 7) == 0))
+    {
+      UiOptions (ImageHandle, FALSE, TRUE);
     }
   }
   Url[0]    = L'\0';

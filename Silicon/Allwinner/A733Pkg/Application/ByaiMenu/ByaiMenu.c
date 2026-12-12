@@ -25,6 +25,7 @@
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/BlockIo.h>
 #include <Protocol/FirmwareVolume2.h>
+#include <Protocol/LoadedImage.h>
 #include <Protocol/ShellParameters.h>
 #include <Protocol/SimpleNetwork.h>
 
@@ -55,6 +56,7 @@ STATIC BYAI_SURFACE    *mS;
 STATIC BYAI_UI_CHROME  mChrome;
 STATIC EFI_HANDLE      mImage;
 STATIC BOOLEAN         mShots;
+STATIC CONST CHAR16    *mInstallerFile;      // Shell option --installer <file>: this file, next to the menu program
 STATIC UINTN           mShotNo;
 
 STATIC BYAI_UI_ITEM  mItem[MENU_MAX];
@@ -167,6 +169,43 @@ RunFvFile (
 
   ByaiGfxClose ((BOOLEAN)!Graphical);
   if (!EFI_ERROR (gBS->LoadImage (FALSE, gImageHandle, Path, NULL, 0, &Child))) {
+    gBS->StartImage (Child, NULL, NULL);
+  }
+
+  FreePool (Path);
+}
+
+/**
+  Development aid (Shell option --installer <file>): run an installer build that sits next to this program instead
+  of the one inside the firmware, so a new installer can be tried from the menu without flashing the board.
+**/
+STATIC
+VOID
+RunInstallerFile (
+  VOID
+  )
+{
+  EFI_LOADED_IMAGE_PROTOCOL  *Li;
+  EFI_LOADED_IMAGE_PROTOCOL  *ChildLi;
+  EFI_DEVICE_PATH_PROTOCOL   *Path;
+  EFI_HANDLE                 Child;
+
+  if (EFI_ERROR (gBS->HandleProtocol (mImage, &gEfiLoadedImageProtocolGuid, (VOID **)&Li))) {
+    return;
+  }
+
+  Path = FileDevicePath (Li->DeviceHandle, mInstallerFile);
+  if (Path == NULL) {
+    return;
+  }
+
+  ByaiGfxClose (FALSE);
+  if (!EFI_ERROR (gBS->LoadImage (FALSE, gImageHandle, Path, NULL, 0, &Child))) {
+    if (mShots && !EFI_ERROR (gBS->HandleProtocol (Child, &gEfiLoadedImageProtocolGuid, (VOID **)&ChildLi))) {
+      ChildLi->LoadOptions     = L"--shots";
+      ChildLi->LoadOptionsSize = sizeof (L"--shots");
+    }
+
     gBS->StartImage (Child, NULL, NULL);
   }
 
@@ -454,6 +493,9 @@ ByaiMenuMain (
   if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiShellParametersProtocolGuid, (VOID **)&Params))) {
     for (I = 1; I < Params->Argc; I++) {
       mShots |= (BOOLEAN)(StrCmp (Params->Argv[I], L"--shots") == 0);
+      if ((StrCmp (Params->Argv[I], L"--installer") == 0) && (I + 1 < Params->Argc)) {
+        mInstallerFile = Params->Argv[I + 1];
+      }
     }
   }
 
@@ -463,7 +505,7 @@ ByaiMenuMain (
 
   gBS->SetWatchdogTimer (0, 0, 0, NULL);
   mCount = 0;
-  if (FvHas (&mInstallOsFile)) {
+  if (FvHas (&mInstallOsFile) || (mInstallerFile != NULL)) {
     AddItem (
       ActInstall,
       "Install an OS",
@@ -520,7 +562,12 @@ ByaiMenuMain (
     ByaiGfxSerialWrite (L"\n");
     switch (mAction[Sel]) {
       case ActInstall:
-        RunFvFile (&mInstallOsFile, TRUE);
+        if (mInstallerFile != NULL) {
+          RunInstallerFile ();
+        } else {
+          RunFvFile (&mInstallOsFile, TRUE);
+        }
+
         break;
       case ActDrive:
         StartFromDrive ();

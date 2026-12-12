@@ -38,5 +38,6 @@
 [Protocols]
   gEfiBlockIoProtocolGuid               ## CONSUMES
   gEfiFirmwareVolume2ProtocolGuid       ## CONSUMES
+  gEfiLoadedImageProtocolGuid           ## CONSUMES
   gEfiShellParametersProtocolGuid       ## SOMETIMES_CONSUMES
   gEfiSimpleNetworkProtocolGuid         ## SOMETIMES_CONSUMES

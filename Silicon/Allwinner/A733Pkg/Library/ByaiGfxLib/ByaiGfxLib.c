@@ -22,7 +22,7 @@
 STATIC EFI_GRAPHICS_OUTPUT_PROTOCOL  *mGop;
 STATIC BYAI_SURFACE                  mSurface;
 STATIC UINTN                         mPages;
-STATIC UINT32                        *mArt;
+STATIC UINT32                        *mBase;
 STATIC CHAR8                         mBoard[64];
 STATIC CHAR8                         mVersion[40];
 
@@ -147,9 +147,28 @@ ByaiGfxOpen (
         !EFI_ERROR (Logo->GetImage (Logo, &Instance, &Image, &Attribute, &OffX, &OffY)) &&
         (Image.Bitmap != NULL))
     {
-      mArt         = (UINT32 *)Image.Bitmap;
+      Chrome->Art  = (UINT32 *)Image.Bitmap;
       Chrome->ArtW = Image.Width;
       Chrome->ArtH = Image.Height;
+    } else {
+      Chrome->Art = NULL;
+    }
+
+    //
+    // The background every screen shares, made once: redraws copy it.
+    //
+    Chrome->Base = NULL;
+    mBase        = AllocatePages (mPages);
+    if (mBase != NULL) {
+      BYAI_SURFACE  Tmp;
+
+      Tmp    = mSurface;
+      Tmp.Px = mBase;
+      UiBuildBase (&Tmp, Chrome);
+    }
+
+    if (Image.Bitmap != NULL) {
+      FreePool (Image.Bitmap);                     // only the finished background is kept
     }
 
     //
@@ -175,11 +194,10 @@ ByaiGfxOpen (
 
   Chrome->Board   = mBoard;
   Chrome->Version = mVersion;
-  Chrome->Art     = mArt;
-  if (mArt == NULL) {
-    Chrome->ArtW = 0;
-    Chrome->ArtH = 0;
-  }
+  Chrome->Art     = NULL;
+  Chrome->ArtW    = 0;
+  Chrome->ArtH    = 0;
+  Chrome->Base    = mBase;
 
   *Surface = &mSurface;
   return EFI_SUCCESS;
@@ -225,9 +243,9 @@ ByaiGfxClose (
 
   FreePages (mSurface.Px, mPages);
   mSurface.Px = NULL;
-  if (mArt != NULL) {
-    FreePool (mArt);
-    mArt = NULL;
+  if (mBase != NULL) {
+    FreePages (mBase, mPages);
+    mBase = NULL;
   }
 
   if (Clear) {

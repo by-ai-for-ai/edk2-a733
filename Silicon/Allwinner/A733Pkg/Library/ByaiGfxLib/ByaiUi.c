@@ -44,6 +44,21 @@ RightText (
   GfxText (S, F, Right - GfxTextWidth (F, Text), Y, Text, Color);
 }
 
+VOID
+UiBuildBase (
+  IN OUT BYAI_SURFACE      *S,
+  IN CONST BYAI_UI_CHROME  *C
+  )
+{
+  GfxBackdrop (S, C->Art, C->ArtW, C->ArtH, 46);
+  //
+  // The artwork is busy; lay a navy veil over it so panels sit on a calm ground, and a firmer one under the
+  // header text (the artwork has a wordmark of its own up there).
+  //
+  GfxFill (S, 0, 0, S->W, S->H, BYAI_NAVY, 96);
+  GfxFill (S, 48, 40, S->W - 96, 84, BYAI_NAVY, 150);
+}
+
 /**
   Background, header (chip mark, "A733 EDK2", board and firmware version), the trace under it, the step rail, and
   the key hints along the bottom. Returns the Y where the screen's own content starts.
@@ -65,11 +80,18 @@ Chrome (
   INT32  Seg;
   INT32  Kw;
 
-  GfxBackdrop (S, C->Art, C->ArtW, C->ArtH, 46);
-  //
-  // The artwork is busiest in the middle; lay a navy veil over the content area so panels sit on a calm ground.
-  //
-  GfxFill (S, 0, 0, S->W, S->H, BYAI_NAVY, 96);
+  if (C->Base != NULL) {
+    for (I = 0; I < S->W * S->H; I++) {
+      S->Px[I] = C->Base[I];
+    }
+
+    S->Dx0 = 0;
+    S->Dy0 = 0;
+    S->Dx1 = S->W;
+    S->Dy1 = S->H;
+  } else {
+    UiBuildBase (S, C);
+  }
 
   GfxChip (S, MARGIN + 34, 76, 68, 256);
   GfxText (S, &gByaiFontDisplay, MARGIN + 92, 38, "A733 EDK2", BYAI_WHITE);

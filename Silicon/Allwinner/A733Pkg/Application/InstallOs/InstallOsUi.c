@@ -481,6 +481,10 @@ UiPick (
       return UiPickEsc;
     }
   } else {
+    if (!mWidget) {
+      Shot ("log");                                // the log panel, before the first picker replaces it
+    }
+
     mWidget = TRUE;
     Len     = 0;
     Line[0] = L'\0';

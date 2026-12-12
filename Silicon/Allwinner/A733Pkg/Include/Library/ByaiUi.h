@@ -18,6 +18,7 @@ typedef struct {
   CONST UINT32    *Art;         // boot artwork pixels (optional)
   INT32           ArtW;
   INT32           ArtH;
+  CONST UINT32    *Base;        // the finished background, one pixel per screen pixel (optional; see UiBuildBase)
 } BYAI_UI_CHROME;
 
 typedef struct {
@@ -63,6 +64,16 @@ typedef struct {
 #define BYAI_UI_STEP_STORAGE  2
 #define BYAI_UI_STEP_INSTALL  3
 #define BYAI_UI_STEP_NONE     0xFF
+
+/**
+  Draw the background every screen shares (the dimmed artwork and its veils) into S. Done once into a buffer of
+  its own, which then goes into Chrome->Base, so a redraw copies it instead of blending the whole screen again.
+**/
+VOID
+UiBuildBase (
+  IN OUT BYAI_SURFACE          *S,
+  IN CONST BYAI_UI_CHROME      *Chrome
+  );
 
 VOID
 UiDrawMenu (
