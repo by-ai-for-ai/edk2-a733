@@ -143,7 +143,19 @@ STATIC BYAI_UI_ITEM  mTabItem[TAB_MAX][MAX_ENTRIES];
 STATIC UI_TAB        mTab[TAB_MAX];
 STATIC UINTN         mTabCount;
 
-STATIC CONST CHAR8 *CONST  mComingFamily[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Batocera Linux" };
+//
+// Placeholder rows: { family (the tab), title }. A placeholder is dropped as soon as the signed list has an entry
+// in that family, so the tab then shows only what can really be installed.
+//
+STATIC CONST CHAR8 *CONST  mComing[][2] = {
+  { "Ubuntu",  "Ubuntu"         },
+  { "Debian",  "Debian"         },
+  { "OpenWrt", "OpenWrt"        },
+  { "Android", "Android"        },
+  { "Gaming",  "Batocera Linux" },
+  { "Gaming",  "RetroPie"       },
+  { "Gaming",  "Bazzite"        }
+};
 
 STATIC
 UINTN
@@ -210,15 +222,28 @@ BuildCatalog (
     }
   }
 
-  for (I = 0; I < ARRAY_SIZE (mComingFamily); I++) {
-    T = TabFor (mComingFamily[I]);
-    if (mTab[T].Count == 0) {
-      ZeroMem (&mTabItem[T][0], sizeof (mTabItem[T][0]));
-      mTabItem[T][0].Title    = mComingFamily[I];
-      mTabItem[T][0].Detail   = "Coming soon";
-      mTabItem[T][0].Info     = "Not available for this board yet. It will appear here when an image is ready and has been added to the signed list.";
-      mTabItem[T][0].Disabled = TRUE;
-      mTab[T].Count           = 1;
+  {
+    BOOLEAN  Real[TAB_MAX];
+
+    //
+    // Tabs that already hold entries from the list get no placeholders.
+    //
+    for (T = 0; T < TAB_MAX; T++) {
+      Real[T] = (BOOLEAN)((T < mTabCount) && (mTab[T].Count > 0));
+    }
+
+    for (I = 0; I < ARRAY_SIZE (mComing); I++) {
+      T = TabFor (mComing[I][0]);
+      if (Real[T] || (mTab[T].Count >= MAX_ENTRIES)) {
+        continue;
+      }
+
+      J = mTab[T].Count++;
+      ZeroMem (&mTabItem[T][J], sizeof (mTabItem[T][J]));
+      mTabItem[T][J].Title    = mComing[I][1];
+      mTabItem[T][J].Detail   = "Coming soon";
+      mTabItem[T][J].Info     = "Not available for this board yet. It will appear here when an image is ready and has been added to the signed list.";
+      mTabItem[T][J].Disabled = TRUE;
     }
   }
 }
