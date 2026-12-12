@@ -18,8 +18,10 @@ installer can now download over **Wi-Fi, using the board's USB Wi-Fi chip**. Thi
 [release notes](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) for what was tested on which board.
 
 **Stable: [⬇ v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)** (Cubie A7A, Zero 4, Zero 3W)
-is still the recommended download if you want the tested release. Orange Pi 4 Pro: stays on
-**[v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5)** until a test board comes in.
+is still the recommended download if you want the tested release. Orange Pi 4 Pro: firmware v0.6.5, installed with the
+**[v0.6.6 kit](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.6)**, which also accepts boards shipping with
+Orange Pi's current OS 1.1.0 (that path is compared offline, **not yet tested on hardware**; testers welcome on
+[issue #6](https://github.com/by-ai-for-ai/edk2-a733/issues/6)).
 
 <table>
 <tr>
@@ -72,13 +74,15 @@ running). On the Zero 3W this beta has the graphical installer, but its main men
 | Radxa Cubie A7A | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta tested on hardware; USB Wi-Fi in the installer |
 | Orange Pi Zero 4 | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta boots Ubuntu (checked on hardware); installer and Wi-Fi not re-tested on this build |
 | Orange Pi Zero 3W | [v1.2.0](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0) | [v1.3.0-beta.8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.3.0-beta.8) | Beta built, **not tested on hardware**: stay on v1.2.0 unless you can recover the card |
-| Orange Pi 4 Pro | [v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5) | — | Install kit for the SPI flash; no beta until a test board comes in |
+| Orange Pi 4 Pro | [v0.6.5](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.5), kit [v0.6.6](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v0.6.6) | — | Install kit for the SPI flash; Orange Pi 1.0.6 tested, 1.1.0 not yet tested on hardware; no beta until a test board comes in |
 
 **[⬇ Ubuntu 26.04 images r7 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working, and QEMU/KVM for virtual machines**, no setup. Includes `a733-config`. Unofficial.
 
-**Orange Pi 4 Pro:** the v0.6.5 kit puts the firmware into the SPI flash from the vendor Orange Pi Debian, with a
-one-command restore. It ships no vendor binaries, checks pinned SHA-256s, and never touches boot0 or the UEFI variable
-store. See [release/v0.6.5](release/v0.6.5/README.md). **v0.6.5 un-hangs the NPU**, and **kernels newer than Orange
+**Orange Pi 4 Pro:** the v0.6.6 kit puts the v0.6.5 firmware into the SPI flash from an Orange Pi SD card (1.0.6 or
+1.1.0). It saves a full backup of the flash first, and `./restore.sh` writes that backup back exactly. It ships no vendor
+binaries, writes only a package that is byte-identical to the hardware-tested one, and never touches boot0 or the
+UEFI variable store. Boards with Orange Pi 1.1.0 need `--untested-boot0` until that path has been tested on hardware.
+See [release/v0.6.6](release/v0.6.6/README.md). **v0.6.5 un-hangs the NPU**, and **kernels newer than Orange
 Pi's 5.15 BSP (e.g. Linux 6.18) need v0.6.2+** (it powers the Ethernet PHY).
 
 <p align="center"><img src="docs/photos/v0.6-native-spi-boot-no-sd.jpg" width="620"
@@ -257,6 +261,7 @@ with GNOME composited on the PowerVR GPU, no special settings.</sub></p>
 
 | Version | What became possible |
 |---|---|
+| v0.6.6 (2026-12-12, Orange Pi 4 Pro kit, pre-release) | Install kit only (firmware unchanged from v0.6.5): accepts Orange Pi's current 1.1.0 (Linux 6.6) boards behind `--untested-boot0` (compared offline, not yet tested on hardware), always saves a full 16 MB flash backup first, and `restore.sh` puts it back byte for byte. |
 | **v1.3.0-beta.8** (2026-12-12, pre-release) | **A graphical firmware**: a main menu and a graphical installer (network tabs for cable or Wi-Fi, address settings, OS families from the signed list, storage, a typed ERASE confirmation, progress), drawn by a small renderer written for this project; serial consoles keep the text menus. **Wi-Fi on the Cubie A7A** through its USB-attached AIC8800D80. |
 | **v1.2.0** (2026-12-11) | **Saved settings on SD-card boards**: a UEFI variable store in the gap before the first partition of the firmware SD card (the SD driver can write there and nowhere else), so the boot order and boot entries survive power cuts on the Zero 3W, Zero 4 and an A7A started from SD. Ubuntu r7 fixes the Cubie A7A's SD slot (3.3 V only, 50 MHz). |
 | **v1.1.0** (2026-12-11) | **Virtual machines (KVM)**: the loader asks the vendor BL31 to start the firmware at EL2 (a "run OS at EL2" call found in its SiP service), so Linux runs at EL2 and KVM works; Ubuntu r6 adds the GIC maintenance interrupt and QEMU. Also: a USB drive behind a USB-C dock that enumerates late now boots (it used to land in Setup), and `a733-make-card --update` updates the firmware on an existing card. |
