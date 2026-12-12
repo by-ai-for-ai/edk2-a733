@@ -189,6 +189,17 @@ UiGraphical (
 }
 
 VOID
+UiShowLog (
+  VOID
+  )
+{
+  if (mGfx) {
+    mWidget = FALSE;
+    DrawLog ();
+  }
+}
+
+VOID
 UiStep (
   IN UINTN  Step
   )
@@ -574,29 +585,64 @@ UiPick (
   return ((*Number >= 1) && (*Number <= Usable)) ? UiPickChosen : UiPickInvalid;
 }
 
-UI_PICK
-UiPickCatalog (
-  IN  CONST CHAR8   *Heading,
-  IN  CONST CHAR8   *Sub,
-  IN  CONST UI_TAB  *Tabs,
-  IN  UINTN         TabCount,
-  IN  UINTN         Total,
-  IN  CONST CHAR8   *Notice   OPTIONAL,
-  OUT UINTN         *Number
+/**
+  Wait up to Ms milliseconds for a key. TRUE and the key if one came.
+**/
+STATIC
+BOOLEAN
+ReadKeyTimeout (
+  OUT EFI_INPUT_KEY  *Key,
+  IN  UINTN          Ms
   )
 {
-  STATIC CONST BYAI_UI_HINT  Hint[] = { { "Left/Right", "Family" }, { "Up/Down", "Select" }, { "Enter", "Choose" }, { "Esc", "Back" } };
-  STATIC UINTN               TabSel;               // the tab stays where it was when the user comes back
+  UINTN  Waited;
+
+  for (Waited = 0; Waited < Ms; Waited += 20) {
+    if (!EFI_ERROR (gBS->CheckEvent (gST->ConIn->WaitForKey)) && !EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, Key))) {
+      return TRUE;
+    }
+
+    gBS->Stall (20000);
+  }
+
+  return FALSE;
+}
+
+UI_PICK
+UiPickCatalog (
+  IN     UINTN         Step,
+  IN     CONST CHAR8   *Heading,
+  IN     CONST CHAR8   *Sub,
+  IN     CONST UI_TAB  *Tabs,
+  IN     UINTN         TabCount,
+  IN     UINTN         Total,
+  IN     CONST CHAR8   *Notice      OPTIONAL,
+  IN     BOOLEAN       Rescan,
+  IN OUT UINTN         *Tab         OPTIONAL,
+  IN     UINTN         AutoSeconds,
+  IN     UINTN         AutoNumber,
+  OUT    UINTN         *Number
+  )
+{
+  STATIC CONST BYAI_UI_HINT  Hint[]       = { { "Left/Right", "Tab" }, { "Up/Down", "Select" }, { "Enter", "Choose" }, { "Esc", "Back" } };
+  STATIC CONST BYAI_UI_HINT  HintRescan[] = { { "Left/Right", "Tab" }, { "Up/Down", "Select" }, { "Enter", "Choose" }, { "R", "Look again" }, { "Esc", "Back" } };
+  STATIC UINTN               OsTab;                // the OS list's tab stays where it was when the user comes back
   CONST CHAR8                *Names[8];
   EFI_INPUT_KEY              Key;
   CHAR16                     Line[16];
   CHAR8                      Typed[16];
+  CHAR8                      Auto[120];
   UINTN                      Len;
   UINTN                      Sel;
   UINTN                      I;
+  UINTN                      Left;
   BOOLEAN                    First;
 
-  mStep = BYAI_UI_STEP_OS;
+  if (Tab == NULL) {
+    Tab = &OsTab;
+  }
+
+  mStep = Step;
   if (!mGfx) {
     if (!UiReadLine (Line, ARRAY_SIZE (Line))) {
       return UiPickEsc;
@@ -610,8 +656,8 @@ UiPickCatalog (
       Names[I] = Tabs[I].Name;
     }
 
-    if (TabSel >= TabCount) {
-      TabSel = 0;
+    if (*Tab >= TabCount) {
+      *Tab = 0;
     }
 
     if (!mWidget) {
@@ -623,13 +669,56 @@ UiPickCatalog (
     Line[0] = L'\0';
     Sel     = 0;
     First   = TRUE;
+    Left    = AutoSeconds * 10;                    // tenths of a second until the automatic choice (0: none)
     for ( ; ; ) {
       UnicodeStrToAsciiStrS (Line, Typed, sizeof (Typed));
-      UiDrawCatalog (mS, &mChrome, BYAI_UI_STEP_OS, Heading, Sub, Names, TabCount, TabSel, Tabs[TabSel].Items, Tabs[TabSel].Count, Sel, Typed, Notice, Hint, ARRAY_SIZE (Hint));
+      if (Left > 0) {
+        AsciiSPrint (Auto, sizeof (Auto), "Carrying on by itself in %u s. Press any key to choose something else.", (UINT32)((Left + 9) / 10));
+      }
+
+      UiDrawCatalog (
+        mS,
+        &mChrome,
+        Step,
+        Heading,
+        Sub,
+        Names,
+        TabCount,
+        *Tab,
+        Tabs[*Tab].Items,
+        Tabs[*Tab].Count,
+        Sel,
+        Typed,
+        (Left > 0) ? Auto : Notice,
+        Rescan ? HintRescan : Hint,
+        Rescan ? ARRAY_SIZE (HintRescan) : ARRAY_SIZE (Hint)
+        );
       ByaiGfxPresent ();
       if (First) {
-        Shot ("os");
+        Shot ((Step == BYAI_UI_STEP_OS) ? "os" : "network");
         First = FALSE;
+      }
+
+      if (Left > 0) {
+        //
+        // The countdown: redraw once a second; any key stops it (and is used up).
+        //
+        for (I = 0; (I < 10) && (Left > 0); I++) {
+          if (ReadKeyTimeout (&Key, 100)) {
+            Left = 0;
+            break;
+          }
+
+          Left--;
+        }
+
+        if ((Left == 0) && (I == 10)) {
+          UiPrint (L"\n");
+          *Number = AutoNumber;
+          return UiPickChosen;
+        }
+
+        continue;
       }
 
       ReadKey (&Key);
@@ -639,14 +728,14 @@ UiPickCatalog (
       }
 
       if ((Key.ScanCode == SCAN_RIGHT) || (Key.ScanCode == SCAN_LEFT)) {
-        TabSel = (Key.ScanCode == SCAN_RIGHT) ? (TabSel + 1) % TabCount : (TabSel + TabCount - 1) % TabCount;
-        Sel    = 0;
+        *Tab = (Key.ScanCode == SCAN_RIGHT) ? (*Tab + 1) % TabCount : (*Tab + TabCount - 1) % TabCount;
+        Sel  = 0;
         continue;
       }
 
       if ((Key.ScanCode == SCAN_UP) || (Key.ScanCode == SCAN_DOWN)) {
-        if (Tabs[TabSel].Count > 0) {
-          Sel = (Key.ScanCode == SCAN_DOWN) ? (Sel + 1) % Tabs[TabSel].Count : (Sel + Tabs[TabSel].Count - 1) % Tabs[TabSel].Count;
+        if (Tabs[*Tab].Count > 0) {
+          Sel = (Key.ScanCode == SCAN_DOWN) ? (Sel + 1) % Tabs[*Tab].Count : (Sel + Tabs[*Tab].Count - 1) % Tabs[*Tab].Count;
         }
 
         continue;
@@ -654,12 +743,12 @@ UiPickCatalog (
 
       if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
         if (Len == 0) {
-          if ((Sel >= Tabs[TabSel].Count) || Tabs[TabSel].Items[Sel].Disabled) {
-            continue;                              // a placeholder: nothing to choose
+          if ((Sel >= Tabs[*Tab].Count) || Tabs[*Tab].Items[Sel].Disabled) {
+            continue;                              // a row that cannot be chosen
           }
 
           UiPrint (L"\n");
-          *Number = Tabs[TabSel].Items[Sel].Number;
+          *Number = Tabs[*Tab].Items[Sel].Number;
           return UiPickChosen;
         }
 
@@ -676,6 +765,11 @@ UiPickCatalog (
         continue;
       }
 
+      if (Rescan && (Len == 0) && ((Key.UnicodeChar == L'r') || (Key.UnicodeChar == L'R'))) {
+        UiPrint (L"\n");
+        return UiPickRescan;                       // one key on the graphical screen
+      }
+
       if ((Key.UnicodeChar >= 0x20) && (Key.UnicodeChar < 0x7F) && (Len + 1 < ARRAY_SIZE (Line))) {
         Line[Len++] = Key.UnicodeChar;
         Line[Len]   = L'\0';
@@ -684,8 +778,94 @@ UiPickCatalog (
     }
   }
 
+  if (Rescan && ((Line[0] == L'r') || (Line[0] == L'R'))) {
+    return UiPickRescan;
+  }
+
   *Number = StrDecimalToUintn (Line);
   return ((*Number >= 1) && (*Number <= Total)) ? UiPickChosen : UiPickInvalid;
+}
+
+BOOLEAN
+UiEditFields (
+  IN     CONST CHAR8         *Heading,
+  IN     CONST CHAR8         *Sub,
+  IN     CONST CHAR8 *CONST  *Labels,
+  IN OUT CHAR8               (*Values)[20],
+  IN     UINTN               Count,
+  IN     CONST CHAR8 *CONST  *Choice,
+  IN OUT BOOLEAN             *Second,
+  IN     CONST CHAR8         *PaneInfo
+  )
+{
+  STATIC CONST BYAI_UI_HINT  Hint[] = { { "Up/Down", "Field" }, { "Left/Right", "Change" }, { "Enter", "Apply" }, { "Esc", "Back" } };
+  BYAI_UI_FIELD              Field[8];
+  EFI_INPUT_KEY              Key;
+  UINTN                      Sel;
+  UINTN                      I;
+  UINTN                      Len;
+  BOOLEAN                    First;
+
+  if (!mGfx || (Count > ARRAY_SIZE (Field))) {
+    return FALSE;
+  }
+
+  mWidget = TRUE;
+  Sel     = 0;
+  First   = TRUE;
+  for ( ; ; ) {
+    for (I = 0; I < Count; I++) {
+      Field[I].Label    = Labels[I];
+      Field[I].Value    = (I == 0) ? Choice[*Second ? 1 : 0] : Values[I];
+      Field[I].Hint     = (I == 0) ? "Left/Right" : NULL;
+      Field[I].ReadOnly = (BOOLEAN)((I != 0) && !*Second);
+    }
+
+    UiDrawForm (mS, &mChrome, BYAI_UI_STEP_NETWORK, Heading, Sub, Field, Count, Sel, "Address settings", PaneInfo, NULL, 0, Hint, ARRAY_SIZE (Hint));
+    ByaiGfxPresent ();
+    if (First) {
+      Shot ("address");
+      First = FALSE;
+    }
+
+    ReadKey (&Key);
+    if (Key.ScanCode == SCAN_ESC) {
+      return FALSE;
+    }
+
+    if (Key.UnicodeChar == CHAR_CARRIAGE_RETURN) {
+      return TRUE;
+    }
+
+    if ((Sel == 0) && ((Key.ScanCode == SCAN_LEFT) || (Key.ScanCode == SCAN_RIGHT) || (Key.UnicodeChar == L' '))) {
+      *Second = (BOOLEAN)!*Second;
+      continue;
+    }
+
+    if ((Key.ScanCode == SCAN_DOWN) || (Key.UnicodeChar == CHAR_TAB)) {
+      Sel = *Second ? (Sel + 1) % Count : 0;
+      continue;
+    }
+
+    if (Key.ScanCode == SCAN_UP) {
+      Sel = *Second ? (Sel + Count - 1) % Count : 0;
+      continue;
+    }
+
+    if (Sel == 0) {
+      continue;
+    }
+
+    Len = AsciiStrLen (Values[Sel]);
+    if (Key.UnicodeChar == CHAR_BACKSPACE) {
+      if (Len > 0) {
+        Values[Sel][Len - 1] = '\0';
+      }
+    } else if ((((Key.UnicodeChar >= L'0') && (Key.UnicodeChar <= L'9')) || (Key.UnicodeChar == L'.')) && (Len < 15)) {
+      Values[Sel][Len]     = (CHAR8)Key.UnicodeChar;
+      Values[Sel][Len + 1] = '\0';
+    }
+  }
 }
 
 BOOLEAN

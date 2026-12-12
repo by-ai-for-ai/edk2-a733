@@ -102,6 +102,27 @@ NetBringUp (
   OUT EFI_HANDLE  *NicHandle
   );
 
+//
+// How the installer gets its address, and which link it uses (the Network screen sets both).
+//
+typedef struct {
+  BOOLEAN    Manual;          // FALSE: ask the router (DHCP)
+  UINT8      Address[4];
+  UINT8      Netmask[4];
+  UINT8      Router[4];
+  UINT8      NameServer[4];
+} NET_ADDRESSING;
+
+#define NET_USE_ANY    0
+#define NET_USE_CABLE  1
+#define NET_USE_WIFI   2
+
+VOID
+NetChoose (
+  IN UINTN                 Use,
+  IN CONST NET_ADDRESSING  *Addressing
+  );
+
 BOOLEAN
 NetWiredLinkUp (
   IN UINTN  WaitMs
@@ -113,6 +134,28 @@ NetWiredLinkUp (
 BOOLEAN
 WifiAvailable (
   VOID
+  );
+
+/**
+  Scan for networks: prints the numbered list (text side) and fills the rows for the graphical list.
+  Returns the number of networks (0 also when the Wi-Fi did not start: *Status says why).
+**/
+UINTN
+WifiScanList (
+  OUT CONST BYAI_UI_ITEM  **Items,
+  OUT EFI_STATUS          *Status
+  );
+
+/**
+  Join network Number (1-based, from the last WifiScanList): asks for the password when one is needed.
+  EFI_SUCCESS joined; EFI_ABORTED Esc at the password; EFI_UNSUPPORTED security the firmware cannot join; else the
+  join failed (Why says so in one line).
+**/
+EFI_STATUS
+WifiJoinNumber (
+  IN  UINTN  Number,
+  OUT CHAR8  *Why,
+  IN  UINTN  WhySize
   );
 
 EFI_STATUS
@@ -433,6 +476,14 @@ UiGraphical (
   VOID
   );
 
+/**
+  Graphical mode: show the log panel again (while something slow runs and prints what it is doing).
+**/
+VOID
+UiShowLog (
+  VOID
+  );
+
 VOID
 UiStep (
   IN UINTN  Step
@@ -484,13 +535,35 @@ typedef struct {
 **/
 UI_PICK
 UiPickCatalog (
-  IN  CONST CHAR8   *Heading,
-  IN  CONST CHAR8   *Sub,
-  IN  CONST UI_TAB  *Tabs,
-  IN  UINTN         TabCount,
-  IN  UINTN         Total,
-  IN  CONST CHAR8   *Notice   OPTIONAL,
-  OUT UINTN         *Number
+  IN     UINTN         Step,
+  IN     CONST CHAR8   *Heading,
+  IN     CONST CHAR8   *Sub,
+  IN     CONST UI_TAB  *Tabs,
+  IN     UINTN         TabCount,
+  IN     UINTN         Total,
+  IN     CONST CHAR8   *Notice      OPTIONAL,
+  IN     BOOLEAN       Rescan,
+  IN OUT UINTN         *Tab         OPTIONAL,
+  IN     UINTN         AutoSeconds,
+  IN     UINTN         AutoNumber,
+  OUT    UINTN         *Number
+  );
+
+/**
+  Graphical mode only: edit a column of short text fields (addresses). Field 0 is a two-way switch (Left/Right)
+  between Choice[0] and Choice[1]; while *Second is FALSE the other fields are shown but cannot be edited.
+  TRUE: Enter (apply); FALSE: Esc.
+**/
+BOOLEAN
+UiEditFields (
+  IN     CONST CHAR8         *Heading,
+  IN     CONST CHAR8         *Sub,
+  IN     CONST CHAR8 *CONST  *Labels,
+  IN OUT CHAR8               (*Values)[20],
+  IN     UINTN               Count,
+  IN     CONST CHAR8 *CONST  *Choice,
+  IN OUT BOOLEAN             *Second,
+  IN     CONST CHAR8         *PaneInfo
   );
 
 /**

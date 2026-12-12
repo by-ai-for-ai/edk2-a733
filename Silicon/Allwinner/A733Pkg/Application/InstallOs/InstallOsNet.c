@@ -13,6 +13,7 @@
 #include <Library/HttpLib.h>
 #include <Protocol/Http.h>
 #include <Protocol/Ip4Config2.h>
+#include <Protocol/A733Wifi.h>
 #include <Protocol/ServiceBinding.h>
 #include <Protocol/SimpleNetwork.h>
 
@@ -24,6 +25,124 @@
 
 STATIC BOOLEAN     mTokenDone;
 STATIC EFI_HANDLE  mNicHandle;     // the interface that got a DHCP lease; HTTP goes out through it
+STATIC UINTN           mUse = NET_USE_ANY;     // which link the user chose on the Network screen
+STATIC NET_ADDRESSING  mAddressing;            // .Manual FALSE: DHCP
+
+VOID
+NetChoose (
+  IN UINTN                 Use,
+  IN CONST NET_ADDRESSING  *Addressing
+  )
+{
+  mUse = Use;
+  CopyMem (&mAddressing, Addressing, sizeof (mAddressing));
+}
+
+/**
+  The Wi-Fi interface's handle, or NULL (no Wi-Fi driver, or its chip is not up).
+**/
+STATIC
+EFI_HANDLE
+WifiNic (
+  VOID
+  )
+{
+  A733_WIFI_PROTOCOL  *Wifi;
+  EFI_HANDLE          Nic;
+  BOOLEAN             Connected;
+
+  Nic = NULL;
+  if (EFI_ERROR (gBS->LocateProtocol (&gA733WifiProtocolGuid, NULL, (VOID **)&Wifi)) ||
+      EFI_ERROR (Wifi->GetStatus (Wifi, &Connected, &Nic, NULL)))
+  {
+    return NULL;
+  }
+
+  return Nic;
+}
+
+/**
+  Give one interface the address the user typed (no DHCP). Ip receives the address as text.
+**/
+STATIC
+EFI_STATUS
+ManualOn (
+  IN  EFI_HANDLE  Handle,
+  IN  UINTN       Index,
+  OUT CHAR8       *Ip,
+  IN  UINTN       IpSize
+  )
+{
+  EFI_STATUS                      Status;
+  EFI_IP4_CONFIG2_PROTOCOL        *Cfg;
+  EFI_IP4_CONFIG2_POLICY          Policy;
+  EFI_IP4_CONFIG2_MANUAL_ADDRESS  Manual;
+  EFI_IP4_CONFIG2_INTERFACE_INFO  *Info;
+  UINTN                           Size;
+  UINT64                          Start;
+  BOOLEAN                         HaveIp;
+  INSTALLOS_CTX                   Ctx;
+
+  Start  = ElapsedMs ();
+  Status = gBS->HandleProtocol (Handle, &gEfiIp4Config2ProtocolGuid, (VOID **)&Cfg);
+  if (!EFI_ERROR (Status)) {
+    Policy = Ip4Config2PolicyStatic;
+    Status = Cfg->SetData (Cfg, Ip4Config2DataTypePolicy, sizeof (Policy), &Policy);
+  }
+
+  if (!EFI_ERROR (Status)) {
+    CopyMem (&Manual.Address, mAddressing.Address, 4);
+    CopyMem (&Manual.SubnetMask, mAddressing.Netmask, 4);
+    Status = Cfg->SetData (Cfg, Ip4Config2DataTypeManualAddress, sizeof (Manual), &Manual);
+    if (Status == EFI_NOT_READY) {
+      Status = EFI_SUCCESS;                        // being set: the address shows up in the interface info below
+    }
+  }
+
+  //
+  // Wait for the address to be in place (the stack checks nobody else uses it), then the router and name server.
+  //
+  HaveIp = FALSE;
+  while (!EFI_ERROR (Status) && !HaveIp && (ElapsedMs () - Start < 10000)) {
+    Size = 0;
+    Info = NULL;
+    if (Cfg->GetData (Cfg, Ip4Config2DataTypeInterfaceInfo, &Size, NULL) == EFI_BUFFER_TOO_SMALL) {
+      Info = AllocatePool (Size);
+      if ((Info != NULL) && !EFI_ERROR (Cfg->GetData (Cfg, Ip4Config2DataTypeInterfaceInfo, &Size, Info))) {
+        HaveIp = (BOOLEAN)(CompareMem (&Info->StationAddress, mAddressing.Address, 4) == 0);
+      }
+
+      if (Info != NULL) {
+        FreePool (Info);
+      }
+    }
+
+    if (!HaveIp) {
+      gBS->Stall (100000);
+    }
+  }
+
+  if (!EFI_ERROR (Status) && !HaveIp) {
+    Status = EFI_TIMEOUT;
+  }
+
+  if (!EFI_ERROR (Status)) {
+    Status = Cfg->SetData (Cfg, Ip4Config2DataTypeGateway, 4, mAddressing.Router);
+  }
+
+  if (!EFI_ERROR (Status)) {
+    Status = Cfg->SetData (Cfg, Ip4Config2DataTypeDnsServer, 4, mAddressing.NameServer);
+  }
+
+  AsciiSPrint (Ip, IpSize, "%u.%u.%u.%u", mAddressing.Address[0], mAddressing.Address[1], mAddressing.Address[2], mAddressing.Address[3]);
+  CtxBegin (&Ctx);
+  CtxU64 (&Ctx, "nic", Index);
+  CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
+  CtxStr (&Ctx, "ip", Ip);
+  CtxStr (&Ctx, "addressing", "manual");
+  LogEvent ("DHCP", EFI_ERROR (Status) ? "MANUAL_ADDRESS_FAILED" : NULL, Status, &Ctx);
+  return Status;
+}
 
 STATIC
 EFI_STATUS
@@ -86,7 +205,8 @@ NetWiredLinkUp (
   do {
     if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleNetworkProtocolGuid, NULL, &Count, &Handles))) {
       for (I = 0; (I < Count) && !Up; I++) {
-        if (!EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp)) &&
+        if ((Handles[I] != WifiNic ()) &&
+            !EFI_ERROR (gBS->HandleProtocol (Handles[I], &gEfiSimpleNetworkProtocolGuid, (VOID **)&Snp)) &&
             Snp->Mode->MediaPresentSupported)
         {
           Snp->GetStatus (Snp, NULL, NULL);
@@ -155,6 +275,13 @@ NetBringUp (
         Up[I] = Snp->Mode->MediaPresent;
       }
 
+      //
+      // The user's choice on the Network screen: only the cable, or only Wi-Fi.
+      //
+      if (((mUse == NET_USE_CABLE) && (Handles[I] == WifiNic ())) || ((mUse == NET_USE_WIFI) && (Handles[I] != WifiNic ()))) {
+        Up[I] = FALSE;
+      }
+
       Linked += Up[I] ? 1 : 0;
     }
 
@@ -188,7 +315,7 @@ NetBringUp (
       continue;
     }
 
-    Status = DhcpOn (Handles[I], I, Ip, sizeof (Ip));
+    Status = mAddressing.Manual ? ManualOn (Handles[I], I, Ip, sizeof (Ip)) : DhcpOn (Handles[I], I, Ip, sizeof (Ip));
     if (!EFI_ERROR (Status)) {
       *NicHandle = Handles[I];
       mNicHandle = Handles[I];

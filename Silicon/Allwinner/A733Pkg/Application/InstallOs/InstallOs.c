@@ -554,6 +554,267 @@ NewDiskSig (
   return 0;
 }
 
+//
+// The Network screen (graphical mode).
+//
+#define NET_ROW_CABLE     101
+#define NET_ROW_ADDR_ETH  102
+#define NET_ROW_ADDR_WIFI 103
+#define NET_ROW_SCAN      104
+
+STATIC NET_ADDRESSING  mAddressing;
+STATIC CHAR8           mAddrText[5][20] = { "", "", "255.255.255.0", "", "" };
+
+STATIC
+BOOLEAN
+ParseIp4 (
+  IN  CONST CHAR8  *Text,
+  OUT UINT8        *Out
+  )
+{
+  UINTN  Part;
+  UINTN  V;
+  UINTN  Digits;
+
+  for (Part = 0; Part < 4; Part++) {
+    V      = 0;
+    Digits = 0;
+    while ((*Text >= '0') && (*Text <= '9')) {
+      V = V * 10 + (UINTN)(*Text - '0');
+      Text++;
+      if ((++Digits > 3) || (V > 255)) {
+        return FALSE;
+      }
+    }
+
+    if ((Digits == 0) || (*Text != ((Part < 3) ? '.' : '\0'))) {
+      return FALSE;
+    }
+
+    Out[Part] = (UINT8)V;
+    Text++;
+  }
+
+  return TRUE;
+}
+
+/**
+  The address settings form: automatic (DHCP) or four typed values. Kept until the board restarts.
+**/
+STATIC
+VOID
+EditAddressing (
+  VOID
+  )
+{
+  STATIC CONST CHAR8 *CONST  Labels[] = { "Addressing", "Address", "Netmask", "Router", "Name server" };
+  STATIC CONST CHAR8 *CONST  Choice[] = { "Automatic (DHCP)", "Manual" };
+  CONST CHAR8                *Sub;
+  BOOLEAN                    Manual;
+  NET_ADDRESSING             New;
+
+  Manual = mAddressing.Manual;
+  Sub    = "Automatic: the router gives the address. Manual: for networks without DHCP.";
+  for ( ; ; ) {
+    if (!UiEditFields (
+           "Address settings",
+           Sub,
+           Labels,
+           mAddrText,
+           ARRAY_SIZE (Labels),
+           Choice,
+           &Manual,
+           "Used for the cable and for Wi-Fi, until the board restarts. Manual needs all four values, each written like 192.168.0.10."
+           ))
+    {
+      return;                                      // Esc: nothing changes
+    }
+
+    ZeroMem (&New, sizeof (New));
+    New.Manual = Manual;
+    if (Manual &&
+        (!ParseIp4 (mAddrText[1], New.Address) || !ParseIp4 (mAddrText[2], New.Netmask) ||
+         !ParseIp4 (mAddrText[3], New.Router) || !ParseIp4 (mAddrText[4], New.NameServer)))
+    {
+      Sub = "Not applied: each of the four values must look like 192.168.0.10.";
+      continue;
+    }
+
+    CopyMem (&mAddressing, &New, sizeof (New));
+    return;
+  }
+}
+
+/**
+  The Network screen. EFI_SUCCESS: the network is up on the link the user chose. EFI_ABORTED: Esc.
+**/
+STATIC
+EFI_STATUS
+NetworkStep (
+  OUT EFI_HANDLE  *Nic
+  )
+{
+  STATIC BYAI_UI_ITEM  Eth[2];
+  STATIC BYAI_UI_ITEM  Wf[32];
+  STATIC CHAR8         AddrLine[48];
+  UI_TAB               Tabs[2];
+  CONST BYAI_UI_ITEM   *Nets;
+  CHAR8                Sub[140];
+  CHAR8                Why[120];
+  EFI_STATUS           Status;
+  UI_PICK              Picked;
+  UINTN                Number;
+  UINTN                Tab;
+  UINTN                Count;
+  UINTN                I;
+  UINTN                N;
+  BOOLEAN              Wired;
+  BOOLEAN              HaveWifi;
+  BOOLEAN              Scanned;
+  BOOLEAN              First;
+
+  UiStep (BYAI_UI_STEP_NETWORK);
+  Wired    = NetWiredLinkUp (3000);
+  HaveWifi = WifiAvailable ();
+  Scanned  = FALSE;
+  Count    = 0;
+  Nets     = NULL;
+  Tab      = (!Wired && HaveWifi) ? 1 : 0;
+  First    = TRUE;
+  AsciiStrCpyS (Sub, sizeof (Sub), Wired ? "A network cable is connected." : "No network cable is connected.");
+  if (Wired) {
+    Print (L"  Network: a cable is connected. Using it in 5 s (press a key for other choices).\n");
+  } else if (HaveWifi) {
+    Count   = WifiScanList (&Nets, &Status);       // no cable: go straight to the Wi-Fi list, as before
+    Scanned = TRUE;
+    Print (L"\n  Type the number of your network, R to look again, or Esc to leave: ");
+  }
+
+  for ( ; ; ) {
+    if (mAddressing.Manual) {
+      AsciiSPrint (AddrLine, sizeof (AddrLine), "Manual: %a", mAddrText[1]);
+    } else {
+      AsciiStrCpyS (AddrLine, sizeof (AddrLine), "Automatic (DHCP)");
+    }
+
+    ZeroMem (Eth, sizeof (Eth));
+    Eth[0].Title    = "Use the network cable";
+    Eth[0].Detail   = Wired ? "Cable connected" : "No cable connected (R looks again)";
+    Eth[0].Info     = Wired ? "Download over the cable. The fastest and most dependable choice." : "Plug a network cable into the board, then press R.";
+    Eth[0].Disabled = (BOOLEAN)!Wired;
+    Eth[0].Number   = NET_ROW_CABLE;
+    Eth[1].Title    = "Address settings";
+    Eth[1].Detail   = AddrLine;
+    Eth[1].Info     = "Leave on automatic unless this network has no DHCP. Manual lets you type the address, netmask, router and name server.";
+    Eth[1].Number   = NET_ROW_ADDR_ETH;
+
+    ZeroMem (Wf, sizeof (Wf));
+    N = 0;
+    if (!Scanned) {
+      Wf[N].Title  = "Look for networks";
+      Wf[N].Detail = "Scan 2.4 GHz and 5 GHz";
+      Wf[N].Info   = "Starts the Wi-Fi chip and lists the networks in range.";
+      Wf[N].Number = NET_ROW_SCAN;
+      N++;
+    } else if (Count == 0) {
+      Wf[N].Title    = "No networks found";
+      Wf[N].Detail   = "R looks again";
+      Wf[N].Info     = "No Wi-Fi network was seen, or the Wi-Fi chip did not start (the log on the serial port says which).";
+      Wf[N].Disabled = TRUE;
+      N++;
+    } else {
+      for (I = 0; (I < Count) && (N + 1 < ARRAY_SIZE (Wf)); I++) {
+        Wf[N++] = Nets[I];
+      }
+    }
+
+    Wf[N].Title  = "Address settings";
+    Wf[N].Detail = AddrLine;
+    Wf[N].Info   = Eth[1].Info;
+    Wf[N].Number = NET_ROW_ADDR_WIFI;
+    N++;
+
+    Tabs[0].Name  = "Ethernet";
+    Tabs[0].Items = Eth;
+    Tabs[0].Count = 2;
+    Tabs[1].Name  = "Wi-Fi";
+    Tabs[1].Items = Wf;
+    Tabs[1].Count = N;
+    Picked        = UiPickCatalog (
+                      BYAI_UI_STEP_NETWORK,
+                      "Choose a network",
+                      Sub,
+                      Tabs,
+                      HaveWifi ? 2 : 1,
+                      Count,
+                      NULL,
+                      TRUE,
+                      &Tab,
+                      (First && Wired) ? 5 : 0,
+                      NET_ROW_CABLE,
+                      &Number
+                      );
+    First = FALSE;
+    if (Picked == UiPickEsc) {
+      return EFI_ABORTED;
+    }
+
+    if ((Picked == UiPickRescan) || ((Picked == UiPickChosen) && (Number == NET_ROW_SCAN))) {
+      if ((Tab == 1) || (Number == NET_ROW_SCAN)) {
+        UiShowLog ();
+        Count   = WifiScanList (&Nets, &Status);
+        Scanned = TRUE;
+        AsciiSPrint (Sub, sizeof (Sub), "%u network%a found.", (UINT32)Count, (Count == 1) ? "" : "s");
+      } else {
+        Wired = NetWiredLinkUp (1500);
+        AsciiStrCpyS (Sub, sizeof (Sub), Wired ? "A network cable is connected." : "No network cable is connected.");
+      }
+
+      continue;
+    }
+
+    if (Picked != UiPickChosen) {
+      AsciiStrCpyS (Sub, sizeof (Sub), "That is not a number on the list.");
+      continue;
+    }
+
+    if ((Number == NET_ROW_ADDR_ETH) || (Number == NET_ROW_ADDR_WIFI)) {
+      EditAddressing ();
+      continue;
+    }
+
+    if (Number == NET_ROW_CABLE) {
+      NetChoose (NET_USE_CABLE, &mAddressing);
+    } else {
+      Status = WifiJoinNumber (Number, Why, sizeof (Why));
+      if (EFI_ERROR (Status)) {
+        if (Why[0] != '\0') {
+          AsciiStrCpyS (Sub, sizeof (Sub), Why);
+        }
+
+        continue;
+      }
+
+      NetChoose (NET_USE_WIFI, &mAddressing);
+    }
+
+    UiShowLog ();
+    Print (L"  Connecting to the network...\n");
+    Status = NetBringUp (Nic);
+    if (!EFI_ERROR (Status)) {
+      return EFI_SUCCESS;
+    }
+
+    AsciiSPrint (
+      Sub,
+      sizeof (Sub),
+      mAddressing.Manual ? "The manual address could not be set (%r). Check the address settings." :
+      "No address came from the router (%r). Try again, or set one under Address settings.",
+      Status
+      );
+  }
+}
+
 /**
   Write OS entry E to Target, check it, commit it, save the log on it, and tell the user what happened.
 **/
@@ -887,33 +1148,45 @@ InstallOsRun (
   //
   // Wi-Fi boards: without an Ethernet link (3 s grace for a cable that is just negotiating), join Wi-Fi first.
   //
-  WifiTried = FALSE;
-  if (WifiAvailable () && !NetWiredLinkUp (3000)) {
-    WifiTried = TRUE;
-    if (WifiJoinInteractive () == EFI_ABORTED) {
-      Print (L"  Using a network cable instead.\n");
-    }
-  }
-
-  Print (L"  Connecting to the network...\n");
-  Status = NetBringUp (&Nic);
-  if (EFI_ERROR (Status) && WifiAvailable () && !WifiTried) {
+  if (UiGraphical ()) {
     //
-    // A cable showed a link but gave no address (a dock adapter can do that): offer Wi-Fi before giving up.
+    // The Network screen: the user chooses the cable or Wi-Fi (the cable is taken after five seconds when it has
+    // a link), and can set a fixed address.
     //
-    if (WifiJoinInteractive () == EFI_SUCCESS) {
-      Print (L"  Connecting to the network...\n");
-      Status = NetBringUp (&Nic);
+    Status = NetworkStep (&Nic);
+    if (EFI_ERROR (Status)) {
+      return EFI_SUCCESS;                          // Esc: leave the installer
     }
-  }
+  } else {
+    WifiTried = FALSE;
+    if (WifiAvailable () && !NetWiredLinkUp (3000)) {
+      WifiTried = TRUE;
+      if (WifiJoinInteractive () == EFI_ABORTED) {
+        Print (L"  Using a network cable instead.\n");
+      }
+    }
 
-  if (EFI_ERROR (Status)) {
-    Fail (
-      WifiAvailable () ? L"The network is not available (see the log above). Check the Wi-Fi password or the cable." :
-      L"The network is not available (see the log above). Check the Ethernet cable.",
-      FromShell
-      );
-    return EFI_SUCCESS;
+    Print (L"  Connecting to the network...\n");
+    Status = NetBringUp (&Nic);
+    if (EFI_ERROR (Status) && WifiAvailable () && !WifiTried) {
+      //
+      // A cable showed a link but gave no address (a dock adapter can do that): offer Wi-Fi before giving up.
+      //
+      if (WifiJoinInteractive () == EFI_SUCCESS) {
+        Print (L"  Connecting to the network...\n");
+        Status = NetBringUp (&Nic);
+      }
+    }
+
+    if (EFI_ERROR (Status)) {
+      Fail (
+        WifiAvailable () ? L"The network is not available (see the log above). Check the Wi-Fi password or the cable." :
+        L"The network is not available (see the log above). Check the Ethernet cable.",
+        FromShell
+        );
+      return EFI_SUCCESS;
+    }
+
   }
 
   //
@@ -1167,7 +1440,7 @@ InstallOsRun (
       AsciiSPrint (Sub, sizeof (Sub), "List verified: serial %lu, issued %a, key %a", Serial, Issued, KeyId);
       Print (L"\n  Type the number of the OS to install, then Enter (Esc to leave): ");
       BuildCatalog ((CONST CHAR8 *)Manifest, Tok, Count, Entries, Listed);
-      Picked = UiPickCatalog ("Choose an operating system", Sub, mTab, mTabCount, Listed, mNotice, &Choice);
+      Picked = UiPickCatalog (BYAI_UI_STEP_OS, "Choose an operating system", Sub, mTab, mTabCount, Listed, mNotice, FALSE, NULL, 0, 0, &Choice);
       if (Picked == UiPickEsc) {
         break;
       }

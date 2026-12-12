@@ -117,8 +117,160 @@ WifiRow (
   }
 }
 
+STATIC A733_WIFI_NETWORK  mList[WIFI_LIST_MAX];
+STATIC UINTN              mListCount;
+
+UINTN
+WifiScanList (
+  OUT CONST BYAI_UI_ITEM  **Items,
+  OUT EFI_STATUS          *Status
+  )
+{
+  A733_WIFI_PROTOCOL  *Wifi;
+  UINTN               I;
+  UINT64              Start;
+  INSTALLOS_CTX       Ctx;
+
+  *Items     = mWifiItem;
+  mListCount = 0;
+  *Status    = gBS->LocateProtocol (&gA733WifiProtocolGuid, NULL, (VOID **)&Wifi);
+  if (EFI_ERROR (*Status)) {
+    return 0;
+  }
+
+  UiHeading (L"Connect to Wi-Fi");
+  UiColor (UiDim);
+  Print (L"  Looking for Wi-Fi networks...\n\n");
+  UiColor (UiNormal);
+  Start      = ElapsedMs ();
+  mListCount = WIFI_LIST_MAX;
+  *Status    = Wifi->Scan (Wifi, mList, &mListCount);
+  CtxBegin (&Ctx);
+  CtxU64 (&Ctx, "networks", EFI_ERROR (*Status) ? 0 : mListCount);
+  CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
+  LogEvent ("WIFI_SCAN", EFI_ERROR (*Status) ? "SCAN_FAILED" : NULL, *Status, &Ctx);
+  if (EFI_ERROR (*Status)) {
+    mListCount = 0;
+    UiColor (UiBad);
+    Print (L"  The Wi-Fi did not start (%r).\n", *Status);
+    if (*Status == EFI_NOT_FOUND) {
+      Print (L"  Its firmware files are missing from the card (folder \\aic8800d80). Remake the card with the\n");
+      Print (L"  card maker (version 1.0.0 or newer), or connect an Ethernet cable and press Esc.\n");
+    }
+
+    UiColor (UiNormal);
+  }
+
+  for (I = 0; I < mListCount; I++) {
+    UiColor ((mList[I].Security == A733_WIFI_SECURITY_UNSUPPORTED) ? UiDim : UiStrong);
+    Print (L"    %2u.", (UINT32)(I + 1));
+    UiColor ((mList[I].Security == A733_WIFI_SECURITY_UNSUPPORTED) ? UiDim : UiAccent);
+    Print (L" %-32a", mList[I].Ssid);
+    UiColor (UiDim);
+    Print (
+      L" %s %a\n",
+      SignalBars (mList[I].Rssi),
+      (mList[I].Security == A733_WIFI_SECURITY_OPEN) ? "open" :
+      (mList[I].Security == A733_WIFI_SECURITY_WPA2_PSK) ? "" : "not supported"
+      );
+    UiColor (UiNormal);
+    WifiRow (&mList[I], I);
+  }
+
+  if (mListCount == 0) {
+    Print (L"    (no networks found)\n");
+  }
+
+  return mListCount;
+}
+
+EFI_STATUS
+WifiJoinNumber (
+  IN  UINTN  Number,
+  OUT CHAR8  *Why,
+  IN  UINTN  WhySize
+  )
+{
+  A733_WIFI_PROTOCOL  *Wifi;
+  A733_WIFI_NETWORK   *Net;
+  CHAR8               Pass[64];
+  CHAR8               Heading[80];
+  CHAR8               Busy[80];
+  CHAR8               Bad[120];
+  EFI_STATUS          Status;
+  UINT64              Start;
+  INSTALLOS_CTX       Ctx;
+
+  Why[0] = '\0';
+  if (EFI_ERROR (gBS->LocateProtocol (&gA733WifiProtocolGuid, NULL, (VOID **)&Wifi)) || (Number < 1) || (Number > mListCount)) {
+    return EFI_NOT_FOUND;
+  }
+
+  Net = &mList[Number - 1];
+  if (Net->Security == A733_WIFI_SECURITY_UNSUPPORTED) {
+    Print (L"  This network uses a security type the firmware cannot join (WPA3-only, enterprise or WEP).\n");
+    AsciiSPrint (Why, WhySize, "The firmware cannot join \"%a\" (its security type). Pick another.", Net->Ssid);
+    return EFI_UNSUPPORTED;
+  }
+
+  AsciiSPrint (Heading, sizeof (Heading), "Connect to %a", Net->Ssid);
+  AsciiSPrint (Busy, sizeof (Busy), "Connecting to %a...", Net->Ssid);
+  Bad[0] = '\0';
+  for ( ; ; ) {
+    Pass[0] = '\0';
+    if (Net->Security == A733_WIFI_SECURITY_WPA2_PSK) {
+      Print (L"  Password for \"%a\" (Esc to go back): ", Net->Ssid);
+      if (!UiAskSecret (Heading, "WPA2 Personal. A password has 8 to 63 characters.", Bad, (BOOLEAN)(Bad[0] != '\0'), Busy, &mWifiItem[Number - 1], Pass, sizeof (Pass))) {
+        return EFI_ABORTED;
+      }
+
+      if ((AsciiStrLen (Pass) < 8) || (AsciiStrLen (Pass) > 63)) {
+        ZeroMem (Pass, sizeof (Pass));
+        Print (L"  A Wi-Fi password has 8 to 63 characters.\n");
+        AsciiStrCpyS (Bad, sizeof (Bad), "A Wi-Fi password has 8 to 63 characters.");
+        continue;
+      }
+    }
+
+    Print (L"  Connecting to \"%a\"...\n", Net->Ssid);
+    Start  = ElapsedMs ();
+    Status = Wifi->Connect (Wifi, Net->Ssid, (Pass[0] != '\0') ? Pass : NULL, NULL);
+    ZeroMem (Pass, sizeof (Pass));
+    CtxBegin (&Ctx);
+    CtxStr (&Ctx, "security", (Net->Security == A733_WIFI_SECURITY_OPEN) ? "open" : "wpa2-psk");
+    CtxU64 (&Ctx, "signal_dbm_neg", (UINT64)(-(INTN)Net->Rssi));
+    CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
+    LogEvent (
+      "WIFI_JOIN",
+      EFI_ERROR (Status) ? ((Status == EFI_ACCESS_DENIED) ? "WRONG_PASSWORD" : "NO_ASSOCIATION") : NULL,
+      Status,
+      &Ctx
+      );
+    if (!EFI_ERROR (Status)) {
+      UiColor (UiGood);
+      Print (L"  Connected to \"%a\".\n", Net->Ssid);
+      UiColor (UiNormal);
+      return EFI_SUCCESS;
+    }
+
+    UiColor (UiBad);
+    if (Status == EFI_ACCESS_DENIED) {
+      Print (L"  The network did not accept that password. Please try again.\n");
+      UiColor (UiNormal);
+      AsciiStrCpyS (Bad, sizeof (Bad), "The network did not accept that password. Check it and try again.");
+      continue;
+    }
+
+    Print (L"  Could not connect (%r). Move closer to the router, or pick the network again.\n", Status);
+    UiColor (UiNormal);
+    AsciiSPrint (Why, WhySize, "Could not connect to \"%a\". Move closer to the router, or pick it again.", Net->Ssid);
+    return Status;
+  }
+}
+
 /**
-  The interactive Wi-Fi step.
+  The interactive Wi-Fi step (text mode; the graphical Network screen drives WifiScanList and WifiJoinNumber
+  itself).
 
   @retval EFI_SUCCESS    Joined; the Wi-Fi interface reports a link.
   @retval EFI_ABORTED    The user pressed Esc (to use a cable instead).
@@ -129,68 +281,25 @@ WifiJoinInteractive (
   VOID
   )
 {
-  A733_WIFI_PROTOCOL        *Wifi;
-  STATIC A733_WIFI_NETWORK  List[WIFI_LIST_MAX];
-  UINTN                     Count;
-  UINTN                     I;
-  UINTN                     Choice;
-  CHAR8                     Pass[64];
-  CHAR8                     Sub[120];
-  CHAR8                     Heading[80];
-  CHAR8                     Why[120];
-  CHAR8                     Busy[80];
-  UI_PICK                   Picked;
-  EFI_STATUS                Status;
-  UINT64                    Start;
-  INSTALLOS_CTX             Ctx;
-  BOOLEAN                   Rescan;
-  BOOLEAN                   BackToList;
-  A733_WIFI_NETWORK         *Net;
+  A733_WIFI_PROTOCOL  *Wifi;
+  CONST BYAI_UI_ITEM  *Items;
+  UINTN               Count;
+  UINTN               Choice;
+  CHAR8               Sub[120];
+  CHAR8               Why[120];
+  EFI_STATUS          Status;
+  UI_PICK             Picked;
+  BOOLEAN             Rescan;
 
   if (EFI_ERROR (gBS->LocateProtocol (&gA733WifiProtocolGuid, NULL, (VOID **)&Wifi))) {
     return EFI_NOT_FOUND;
   }
 
+  Count = 0;
   for (Rescan = TRUE; ; ) {
     if (Rescan) {
-      UiHeading (L"Connect to Wi-Fi");
-      UiColor (UiDim);
-      Print (L"  No Ethernet cable is connected. Looking for Wi-Fi networks...\n\n");
-      UiColor (UiNormal);
-      Start  = ElapsedMs ();
-      Count  = WIFI_LIST_MAX;
-      Status = Wifi->Scan (Wifi, List, &Count);
-      CtxBegin (&Ctx);
-      CtxU64 (&Ctx, "networks", EFI_ERROR (Status) ? 0 : Count);
-      CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
-      LogEvent ("WIFI_SCAN", EFI_ERROR (Status) ? "SCAN_FAILED" : NULL, Status, &Ctx);
-      if (EFI_ERROR (Status)) {
-        Count = 0;
-        UiColor (UiBad);
-        Print (L"  The Wi-Fi did not start (%r).\n", Status);
-        if (Status == EFI_NOT_FOUND) {
-          Print (L"  Its firmware files are missing from the card (folder \\aic8800d80). Remake the card with the\n");
-          Print (L"  card maker (version 1.0.0 or newer), or connect an Ethernet cable and press Esc.\n");
-        }
-
-        UiColor (UiNormal);
-      }
-
-      for (I = 0; I < Count; I++) {
-        UiColor ((List[I].Security == A733_WIFI_SECURITY_UNSUPPORTED) ? UiDim : UiStrong);
-        Print (L"    %2u.", (UINT32)(I + 1));
-        UiColor ((List[I].Security == A733_WIFI_SECURITY_UNSUPPORTED) ? UiDim : UiAccent);
-        Print (L" %-32a", List[I].Ssid);
-        UiColor (UiDim);
-        Print (L" %s %a\n", SignalBars (List[I].Rssi),
-               (List[I].Security == A733_WIFI_SECURITY_OPEN) ? "open" :
-               (List[I].Security == A733_WIFI_SECURITY_WPA2_PSK) ? "" : "not supported");
-        UiColor (UiNormal);
-        WifiRow (&List[I], I);
-      }
-
+      Count = WifiScanList (&Items, &Status);
       if (Count == 0) {
-        Print (L"    (no networks found)\n");
         AsciiStrCpyS (Sub, sizeof (Sub), "No networks found. Press R to look again, or Esc to use a cable.");
       } else {
         AsciiSPrint (Sub, sizeof (Sub), "No network cable is connected. %u network%a found.", (UINT32)Count, (Count == 1) ? "" : "s");
@@ -200,7 +309,7 @@ WifiJoinInteractive (
     }
 
     Print (L"\n  Type the number of your network, R to look again, or Esc to use a cable instead: ");
-    Picked = UiPick (BYAI_UI_STEP_NETWORK, "Connect to Wi-Fi", Sub, mWifiItem, Count, TRUE, NULL, &Choice);
+    Picked = UiPick (BYAI_UI_STEP_NETWORK, "Connect to Wi-Fi", Sub, Items, Count, TRUE, NULL, &Choice);
     if (Picked == UiPickEsc) {
       LogEvent ("WIFI_JOIN", "CANCELLED", EFI_ABORTED, NULL);
       return EFI_ABORTED;
@@ -216,66 +325,13 @@ WifiJoinInteractive (
       continue;
     }
 
-    Net = &List[Choice - 1];
-    if (Net->Security == A733_WIFI_SECURITY_UNSUPPORTED) {
-      Print (L"  This network uses a security type the firmware cannot join (WPA3-only, enterprise or WEP).\n");
-      AsciiSPrint (Sub, sizeof (Sub), "The firmware cannot join \"%a\" (its security type). Pick another.", Net->Ssid);
-      continue;
+    Status = WifiJoinNumber (Choice, Why, sizeof (Why));
+    if (!EFI_ERROR (Status)) {
+      return EFI_SUCCESS;
     }
 
-    AsciiSPrint (Heading, sizeof (Heading), "Connect to %a", Net->Ssid);
-    AsciiSPrint (Busy, sizeof (Busy), "Connecting to %a...", Net->Ssid);
-    Why[0] = '\0';
-
-    for (BackToList = FALSE; !BackToList; ) {
-      Pass[0] = '\0';
-      if (Net->Security == A733_WIFI_SECURITY_WPA2_PSK) {
-        Print (L"  Password for \"%a\" (Esc to go back): ", Net->Ssid);
-        if (!UiAskSecret (Heading, "WPA2 Personal. A password has 8 to 63 characters.", Why, (BOOLEAN)(Why[0] != '\0'), Busy, &mWifiItem[Choice - 1], Pass, sizeof (Pass))) {
-          break;
-        }
-
-        if ((AsciiStrLen (Pass) < 8) || (AsciiStrLen (Pass) > 63)) {
-          ZeroMem (Pass, sizeof (Pass));
-          Print (L"  A Wi-Fi password has 8 to 63 characters.\n");
-          AsciiStrCpyS (Why, sizeof (Why), "A Wi-Fi password has 8 to 63 characters.");
-          continue;
-        }
-      }
-
-      Print (L"  Connecting to \"%a\"...\n", Net->Ssid);
-      Start  = ElapsedMs ();
-      Status = Wifi->Connect (Wifi, Net->Ssid, (Pass[0] != '\0') ? Pass : NULL, NULL);
-      ZeroMem (Pass, sizeof (Pass));
-      CtxBegin (&Ctx);
-      CtxStr (&Ctx, "security", (Net->Security == A733_WIFI_SECURITY_OPEN) ? "open" : "wpa2-psk");
-      CtxU64 (&Ctx, "signal_dbm_neg", (UINT64)(-(INTN)Net->Rssi));
-      CtxU64 (&Ctx, "ms", ElapsedMs () - Start);
-      LogEvent (
-        "WIFI_JOIN",
-        EFI_ERROR (Status) ? ((Status == EFI_ACCESS_DENIED) ? "WRONG_PASSWORD" : "NO_ASSOCIATION") : NULL,
-        Status,
-        &Ctx
-        );
-      if (!EFI_ERROR (Status)) {
-        UiColor (UiGood);
-        Print (L"  Connected to \"%a\".\n", Net->Ssid);
-        UiColor (UiNormal);
-        return EFI_SUCCESS;
-      }
-
-      UiColor (UiBad);
-      if (Status == EFI_ACCESS_DENIED) {
-        Print (L"  The network did not accept that password. Please try again.\n");
-        UiColor (UiNormal);
-        AsciiStrCpyS (Why, sizeof (Why), "The network did not accept that password. Check it and try again.");
-        continue;
-      }
-
-      Print (L"  Could not connect (%r). Move closer to the router, or pick the network again.\n", Status);
-      AsciiSPrint (Sub, sizeof (Sub), "Could not connect to \"%a\". Move closer to the router, or pick it again.", Net->Ssid);
-      UiColor (UiNormal);
-      BackToList = TRUE;
+    if (Why[0] != '\0') {
+      AsciiStrCpyS (Sub, sizeof (Sub), Why);
     }
   }
 }
