@@ -143,7 +143,7 @@ STATIC BYAI_UI_ITEM  mTabItem[TAB_MAX][MAX_ENTRIES];
 STATIC UI_TAB        mTab[TAB_MAX];
 STATIC UINTN         mTabCount;
 
-STATIC CONST CHAR8 *CONST  mComingFamily[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Retro gaming" };
+STATIC CONST CHAR8 *CONST  mComingFamily[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Batocera Linux" };
 
 STATIC
 UINTN

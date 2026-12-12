@@ -55,15 +55,14 @@ int main(int argc, char **argv) {
   UiDrawPicker(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 8, issued 2026-12-12, key 5f3a9c1e77b0d2a4", os, 4, 2, "3", NULL, ph, 4); save(out, "2b-os-server");
 
   {
-    static const CHAR8 *const tabs[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Retro gaming", "More" };
+    static const CHAR8 *const tabs[] = { "Ubuntu", "Debian", "OpenWrt", "Android", "Batocera Linux", "More" };
     static const BYAI_UI_HINT th[] = { { "Left/Right", "Family" }, { "Up/Down", "Select" }, { "Enter", "Choose" }, { "Esc", "Back" } };
     static const BYAI_UI_FACT r1[] = { { "Download", "1.9 GB" }, { "On the drive", "8.0 GB" }, { "Based on", "Linux 6.18, RetroArch" }, { "Controllers", "USB and Bluetooth" } };
     static const BYAI_UI_FACT r2[] = { { "Download", "0.6 GB" }, { "On the drive", "2.0 GB" }, { "Based on", "Linux 6.18" } };
     static const BYAI_UI_ITEM retro[] = {
-      { "Batocera", "Console and arcade emulation, ready for a TV", "1.9 GB", "Starts straight into a game library made for a TV and a controller. Add your own game files over the network or from a USB drive.", r1, 4, 0 },
-      { "Lakka", "RetroArch as a small console system", "0.6 GB", "A small system that starts RetroArch and nothing else.", r2, 3, 0 } };
+      { "Batocera Linux", "Console and arcade emulation, ready for a TV", "1.9 GB", "Starts straight into a game library made for a TV and a controller. Add your own game files over the network or from a USB drive.", r1, 4, 0 } };
     UiDrawCatalog(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 9, issued 2026-12-20, key 5f3a9c1e77b0d2a4", tabs, 6, 0, os, 3, 0, NULL, NULL, th, 4); save(out, "8-catalog-ubuntu");
-    UiDrawCatalog(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 9, issued 2026-12-20, key 5f3a9c1e77b0d2a4", tabs, 6, 4, retro, 2, 0, NULL, NULL, th, 4); save(out, "8b-catalog-retro");
+    UiDrawCatalog(&S, &C, BYAI_UI_STEP_OS, "Choose an operating system", "List verified: serial 9, issued 2026-12-20, key 5f3a9c1e77b0d2a4", tabs, 6, 4, retro, 1, 0, NULL, NULL, th, 4); save(out, "8b-catalog-batocera");
   }
 
   static const BYAI_UI_FACT d1[] = { { "Size", "500.1 GB" }, { "Connection", "NVMe (PCIe)" }, { "Now on it", "partitions, disk ID 5c1e09aa" }, { "Path", "PciRoot(0x0)/Pci(0x0,0x0)/NVMe(0x1,...)" } };
