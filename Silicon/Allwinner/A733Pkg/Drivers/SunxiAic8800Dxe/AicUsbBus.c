@@ -29,6 +29,7 @@ STATIC UINT8                mEpIn;        // data in  (boot ROM: the only IN end
 STATIC UINT8                mEpMsgOut;    // running firmware: messages out, 0 in the boot ROM
 STATIC UINT8                mEpMsgIn;     // running firmware: messages in
 STATIC UINT64               mLastMsgPoll; // ns of the last look at the message endpoint
+STATIC UINT8                *mRxPage;     // page-aligned receive buffer: see UsbRecv
 
 //
 // Development timing, printed every 2 s while transfers happen: where the time on the bus goes.
@@ -320,6 +321,15 @@ UsbRecv (
   }
 
   //
+  // The USB host controller does not keep caches coherent: a receive buffer that is not aligned to the cache line
+  // makes the DMA layer bounce every transfer through freshly allocated uncached pages (page-table changes each
+  // time, a few hundred microseconds). One page-aligned page, copied out of, avoids that.
+  //
+  if ((mRxPage == NULL) && (AIC_USB_RX_REQUEST <= EFI_PAGE_SIZE)) {
+    mRxPage = AllocatePages (1);
+  }
+
+  //
   // How long each endpoint may block. A transfer that times out costs the controller a stop-endpoint round trip,
   // so background polls (WaitMs 0) use the shortest timeout there is. Never 0: that waits forever.
   //
@@ -364,7 +374,11 @@ UsbRecv (
 
     N      = MIN (Max, AIC_USB_RX_REQUEST);
     T0     = GetTimeInNanoSecond (GetPerformanceCounter ());
-    Status = mUsbIo->UsbBulkTransfer (mUsbIo, Ep[I], Buffer, &N, Wait[I], &UsbStatus);
+    Status = mUsbIo->UsbBulkTransfer (mUsbIo, Ep[I], (mRxPage != NULL) ? mRxPage : (UINT8 *)Buffer, &N, Wait[I], &UsbStatus);
+    if ((mRxPage != NULL) && (N != 0) && !EFI_ERROR (Status)) {
+      CopyMem (Buffer, mRxPage, N);
+    }
+
     T0     = GetTimeInNanoSecond (GetPerformanceCounter ()) - T0;
     if (Status == EFI_TIMEOUT) {
       mStatInEmptyNs += T0;

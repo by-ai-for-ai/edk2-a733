@@ -1355,6 +1355,15 @@ NonCoherentPciIoMap (
   if (!Bounce) {
     switch (Operation) {
       case EfiPciIoOperationBusMasterRead:
+        //
+        // The device only reads this buffer: cleaning the cache lines that
+        // cover it (below) is enough, whatever its alignment. Cleaning a
+        // partly covered line never loses data, so no bounce buffer (which
+        // costs an uncached page allocation and two page-table changes per
+        // transfer; with USB Wi-Fi that is every frame sent).
+        //
+        break;
+
       case EfiPciIoOperationBusMasterWrite:
         //
         // For streaming DMA, it is sufficient if the buffer is aligned to

@@ -1560,7 +1560,9 @@ AicPoll (
   //
   //
   // A bus whose empty poll is costly (USB) keeps an idle gap between polls, but not while traffic is flowing: then
-  // the poll itself waits on the chip (up to 50 ms), which returns the moment a frame arrives.
+  // the poll itself waits on the chip, which returns the moment a frame arrives. Only briefly (4 ms): the poll runs
+  // inside the network stack at raised TPL, and a long wait there holds back everything else the stack has to do.
+  // With 50 ms the download sat idle ~20 ms at a time (1.4-2.0 MB/s); 4 ms gives 2.8-3.1 MB/s (48 MB bench, A7A).
   //
   Busy = (BOOLEAN)(!gAicBus->BlockFramed && gAicLinkUp && (T0 >= mLastTraffic) && (T0 - mLastTraffic < 300000000ULL));
   if ((AicRxPeekLen () == 0) && (LastHadData || Busy || (T0 - LastChipPoll >= gAicBus->IdleGapNs))) {
@@ -1568,7 +1570,7 @@ AicPoll (
 
     LastChipPoll = T0;
     Reads        = gAicStatReads;
-    AicRecvFor (AIC_WAIT_ANY, Busy ? 50 : 0, NULL, 0, NULL);
+    AicRecvFor (AIC_WAIT_ANY, Busy ? 4 : 0, NULL, 0, NULL);
     LastHadData  = (BOOLEAN)(gAicStatReads != Reads);      // more may be waiting: do not sit out the idle gap
   }
 
