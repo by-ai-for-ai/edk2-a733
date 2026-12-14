@@ -1,5 +1,6 @@
 #!/bin/bash
-# build-ubuntu-image.sh <gnome|xfce>
+# build-ubuntu-image.sh <gnome|xfce|server>          Ubuntu 26.04 (default)
+# DISTRO=debian build-ubuntu-image.sh <xfce|server>   Debian 13 "trixie", same kernel, boot path and board support
 #
 # Builds the unofficial Ubuntu 26.04 (resolute) image for every A733 board that runs edk2-a733:
 # Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4, Radxa Cubie A7A. EDK2 -> GRUB -> Linux 6.18 (linux-a733).
@@ -24,7 +25,8 @@
 #
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 set -euo pipefail
-FLAVOR=${1:?usage: build-ubuntu-image.sh <gnome|xfce>}
+FLAVOR=${1:?usage: [DISTRO=debian] build-ubuntu-image.sh <gnome|xfce|server>}
+DISTRO=${DISTRO:-ubuntu}
 KVER=6.18.65-a733
 # 0xa7330005 marks an image that takes its root from the disk GRUB booted from. The edk2-a733 installer replaces it
 # with a random disk ID while installing (only for this value: older images had 0xa7330004 written into grub.cfg);
@@ -35,8 +37,15 @@ ROOT_UUID=2b0f4a73-a733-4e2d-9c1a-0e6d6b2d0001
 ESP_ID=A7330001
 ESP_START=65536                    # sectors; a733-make-card refuses images whose first partition starts earlier
 ESP_MB=1024                        # the ESP cannot grow after install (root follows it), so leave headroom now
-SUITE=resolute
-MIRROR=http://ports.ubuntu.com/ubuntu-ports
+case $DISTRO in
+  ubuntu) SUITE=resolute; MIRROR=http://ports.ubuntu.com/ubuntu-ports; COMPONENTS="main restricted universe multiverse"
+          NAME=Ubuntu; IMGNAME=ubuntu-26.04; LOGIN=ubuntu; KEYRING= ;;
+  # Debian: the PowerVR Mesa build and libteflon in $ART are built against Ubuntu 26.04's libraries, so a Debian image
+  # leaves them out: the desktop draws with Mesa's software renderer and there is no NPU demo until they are rebuilt.
+  debian) SUITE=trixie; MIRROR=http://deb.debian.org/debian; COMPONENTS="main contrib non-free non-free-firmware"
+          NAME=Debian; IMGNAME=debian-13; LOGIN=debian; KEYRING=--keyring=/usr/share/keyrings/debian-archive-keyring.gpg ;;
+  *) echo "DISTRO must be ubuntu or debian"; exit 1 ;;
+esac
 ART=${ART:-/mnt/hdd-raid/r4-artifacts}
 OUT=${OUT:-/var/tmp/a733-img}
 HERE=$(dirname "$(readlink -f "$0")")
@@ -46,11 +55,15 @@ GPU_FW_SHA=1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2
 NPU_PIP="ai-edge-litert==2.4.1 numpy==2.5.5 pillow==13.0.0"   # the versions tested with libteflon on the boards
 CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_data, pinned
 
-case $FLAVOR in
-  gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
-  xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman" ;;
-  *) echo "flavor must be gnome or xfce"; exit 1 ;;
+case $DISTRO-$FLAVOR in
+  ubuntu-gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
+  ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman" ;;
+  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome" ;;
+  *-server)     DESKTOP= ;;                      # no desktop: console and SSH
+  *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
+[ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target
+[ $FLAVOR = server ] && EXTRA_ARGS="" || EXTRA_ARGS="quiet splash plymouth.ignore-serial-consoles"
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 if [ "$(uname -m)" != aarch64 ] && ! grep -qs '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64; then
   echo "not arm64 and no qemu-aarch64 binfmt with the F flag: install qemu-user-static"; exit 1
@@ -58,25 +71,37 @@ fi
 
 echo "== 0. inputs"
 (cd $ART && sha256sum -c --quiet SHA256SUMS)
-for f in Image-$KVER modules-$KVER.tgz libteflon.so $DTBS; do
+for f in Image-$KVER modules-$KVER.tgz $DTBS; do
   grep -q " $f\$" $ART/SHA256SUMS || { echo "$f is not listed in $ART/SHA256SUMS"; exit 1; }; done
 echo "$GPU_FW_SHA  $ART/gpu/$GPU_FW" | sha256sum -c --quiet
 [ -f $ART/gpu/LICENSE.powervr ] || { echo "missing $ART/gpu/LICENSE.powervr"; exit 1; }
-MESA_TAR=$(ls $ART/gpu/mesa-*-a733-arm64.tar.xz | head -1)
-[ -f "$MESA_TAR" ] || { echo "missing the PowerVR Mesa tarball in $ART/gpu"; exit 1; }
+if [ $DISTRO = ubuntu ]; then
+  grep -q " libteflon.so\$" $ART/SHA256SUMS || { echo "libteflon.so is not listed in $ART/SHA256SUMS"; exit 1; }
+  MESA_TAR=$(ls $ART/gpu/mesa-*-a733-arm64.tar.xz | head -1)
+  [ -f "$MESA_TAR" ] || { echo "missing the PowerVR Mesa tarball in $ART/gpu"; exit 1; }
+fi
 for f in $HERE/grub/grub.cfg $HERE/rootfs/a733-firstboot $HERE/rootfs/a733-esp-generator; do [ -f $f ] || { echo "missing $f"; exit 1; }; done
 
 mkdir -p $OUT
-W=$OUT/$FLAVOR; R=$W/rootfs
+W=$OUT/$([ $DISTRO = ubuntu ] || echo $DISTRO-)$FLAVOR; R=$W/rootfs
 umount -R $R 2>/dev/null || true
 if [ "${RESUME:-0}" = 1 ] && [ -x $R/usr/bin/apt-get ]; then
   echo "== 1. RESUME: reusing $R"
 else
   rm -rf $W; mkdir -p $W
   echo "== 1. base system ($SUITE arm64)"
-  mmdebstrap --arch=arm64 --variant=minbase --components="main restricted universe multiverse" \
+  mmdebstrap --arch=arm64 --variant=minbase --components="$COMPONENTS" $KEYRING \
   --include=apt,systemd-sysv,sudo,locales,tzdata,ca-certificates,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl,chrony,libdrm2,libexpat1 \
   $SUITE $R $MIRROR
+fi
+
+if [ $DISTRO = debian ]; then   # mmdebstrap writes only the release suite: add updates and security
+  cat > $R/etc/apt/sources.list <<EOF
+deb http://deb.debian.org/debian $SUITE $COMPONENTS
+deb http://deb.debian.org/debian $SUITE-updates $COMPONENTS
+deb http://deb.debian.org/debian-security $SUITE-security $COMPONENTS
+EOF
+  rm -f $R/etc/apt/sources.list.d/0000*.list
 fi
 
 echo "== 2. board support"
@@ -84,14 +109,16 @@ echo "== 2. board support"
 mkdir -p $R/usr/lib/modules; rm -rf $R/usr/lib/modules/$KVER
 tar -C $R/usr/lib/modules -xzf $ART/modules-$KVER.tgz
 rm -f $R/usr/lib/modules/$KVER/build $R/usr/lib/modules/$KVER/source   # links into the build host
-# GPU: Mesa with the PowerVR fixes (/usr/local only) + Imagination's firmware and its licence
-tar -C $R -xpJf "$MESA_TAR"
+# GPU: Mesa with the PowerVR fixes (/usr/local only; Ubuntu build) + Imagination's firmware and its licence
+[ $DISTRO = ubuntu ] && tar -C $R -xpJf "$MESA_TAR"
 install -D -m 644 $ART/gpu/$GPU_FW $R/usr/lib/firmware/powervr/$GPU_FW
 install -D -m 644 $ART/gpu/LICENSE.powervr $R/usr/share/doc/a733-powervr-firmware/LICENSE.powervr
 # NPU: Mesa Teflon delegate for TensorFlow Lite / LiteRT (libteflon.so; source: Mesa 3978c342 + linux-a733 mesa/npu)
-install -D -m 755 $ART/libteflon.so $R/usr/local/lib/aarch64-linux-gnu/libteflon.so
+NPU=0; [ $DISTRO = ubuntu ] && NPU=1
+[ $NPU = 1 ] && install -D -m 755 $ART/libteflon.so $R/usr/local/lib/aarch64-linux-gnu/libteflon.so
 # NPU demo: a733-npu-demo (MobileDet, CPU vs NPU) + sample models and picture from google-coral/test_data (Apache-2.0),
 # downloaded here and pinned by SHA-256. The LiteRT runtime goes into /opt/a733-npu in step 3.
+if [ $NPU = 1 ]; then
 NPU_SHARE=$R/usr/local/share/a733-npu; mkdir -p $NPU_SHARE
 CORAL=https://github.com/google-coral/test_data/raw/$CORAL_COMMIT
 while read -r sha f; do
@@ -106,6 +133,7 @@ SUMS
 printf '%s\n' "Sample models, picture and labels from https://github.com/google-coral/test_data ($CORAL_COMMIT)," \
   "Copyright Google LLC, Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0" > $NPU_SHARE/NOTICE
 install -m 755 $HERE/rootfs/a733-npu-demo $R/usr/local/bin/a733-npu-demo
+fi
 # AIC8800 WiFi/BT firmware is NOT shipped (redistribution licence unresolved upstream):
 # a733-wifi-firmware downloads it from Orange Pi's public repo on first boot.
 rm -rf $R/usr/lib/firmware/aic8800d80 $R/usr/local/bin/hciattach_opi
@@ -130,7 +158,7 @@ printf 'aic8800_fdrv\n' > $R/etc/modules-load.d/aic8800.conf
 install -m 755 $HERE/../../tools/a733-config/a733-config $R/usr/local/sbin/a733-config
 install -D -m 755 $HERE/../../tools/spi-release/flash-spi.sh $R/usr/local/lib/a733-config/flash-spi.sh
 cat > $R/etc/apt/preferences.d/no-generic-kernel <<'EOF'
-# The A733 boards need the linux-a733 kernel shipped in this image (Ubuntu's kernel lacks their drivers).
+# The A733 boards need the linux-a733 kernel shipped in this image (the distribution's kernel lacks their drivers).
 Package: linux-image-* linux-modules-* linux-generic* linux-headers-* linux-image linux-virtual* flash-kernel
 Pin: release *
 Pin-Priority: -1
@@ -151,14 +179,16 @@ chroot $R bash -euxc "
   apt-get install -y systemd-zram-generator
   apt-get install -y whiptail python3 curl mesa-utils iputils-ping   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
   # NPU runtime for a733-npu-demo and the user's own models: LiteRT (Apache-2.0) in a venv, versions pinned
-  apt-get install -y python3-venv
-  python3 -m venv /opt/a733-npu
-  /opt/a733-npu/bin/pip install --no-cache-dir $NPU_PIP
-  /opt/a733-npu/bin/python -c 'import ai_edge_litert.interpreter, numpy, PIL'
+  if [ $NPU = 1 ]; then
+    apt-get install -y python3-venv
+    python3 -m venv /opt/a733-npu
+    /opt/a733-npu/bin/pip install --no-cache-dir $NPU_PIP
+    /opt/a733-npu/bin/python -c 'import ai_edge_litert.interpreter, numpy, PIL'
+  fi
   systemctl mask fwupd-refresh.timer   # LVFS has no firmware for these boards; it only failed on clockless first boots
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
-  if [ $FLAVOR = xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
+  if [ $DISTRO-$FLAVOR = ubuntu-xfce ]; then   # Recommends pull in gnome-shell, which brings gdm3 as the login screen
     if apt-get -s purge gdm3 gnome-shell | grep -E '^Purg (xubuntu|xfce4-session|lightdm)'; then echo 'ABORT: would remove XFCE'; exit 1; fi
     apt-get -y purge gdm3 gnome-shell; apt-get -y autoremove --purge
     echo /usr/sbin/lightdm > /etc/X11/default-display-manager
@@ -168,15 +198,17 @@ chroot $R bash -euxc "
   ldconfig
   echo a733 > /etc/hostname        # a733-firstboot renames it after the board
   printf '127.0.0.1 localhost\n127.0.1.1 a733\n' > /etc/hosts
-  locale-gen en_US.UTF-8; update-locale LANG=en_US.UTF-8
-  useradd -m -s /bin/bash -G sudo,adm,audio,video,render,input,plugdev,netdev,bluetooth ubuntu || true
-  echo ubuntu:ubuntu | chpasswd; chage -d 0 ubuntu          # must change at first login
+  sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen 2>/dev/null || true   # Debian lists locales here
+  locale-gen en_US.UTF-8 || locale-gen; update-locale LANG=en_US.UTF-8
+  for g in sudo adm audio video render input plugdev netdev bluetooth kvm; do getent group \$g >/dev/null || groupadd -r \$g; done
+  id $LOGIN >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,adm,audio,video,render,input,plugdev,netdev,bluetooth $LOGIN
+  echo $LOGIN:$LOGIN | chpasswd; chage -d 0 $LOGIN          # must change at first login
   # Virtual machines: edk2-a733 v1.1+ starts Linux at EL2, so KVM works. QEMU for arm64 guests, its UEFI firmware
   # (qemu-efi-aarch64 = AAVMF), and the kvm group for the user (an SSH login does not get the desktop's ACL on /dev/kvm).
   apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils
-  usermod -aG kvm ubuntu
+  usermod -aG kvm $LOGIN
   systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service a733-wifi-firmware.service
-  systemctl set-default graphical.target
+  systemctl set-default $BOOT_TARGET
   apt-get clean; rm -rf /var/lib/apt/lists/*
   rm -f /etc/ssh/ssh_host_*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id
 "
@@ -184,7 +216,7 @@ umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
 
 # NetworkManager must own the network devices. GNOME's ubuntu-settings ships this netplan file; XFCE has no
 # equivalent (the Xubuntu installer writes it), so without it every device stays 'unmanaged' and nothing connects.
-if ! grep -qs 'renderer: NetworkManager' $R/usr/lib/netplan/*.yaml $R/etc/netplan/*.yaml; then
+if [ $DISTRO = ubuntu ] && ! grep -qs 'renderer: NetworkManager' $R/usr/lib/netplan/*.yaml $R/etc/netplan/*.yaml; then
   printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > $R/etc/netplan/01-network-manager-all.yaml
   chmod 600 $R/etc/netplan/01-network-manager-all.yaml
 fi
@@ -199,7 +231,7 @@ mkdir -p $R/boot/efi
 
 echo "== 4. disk image (MBR, ESP at sector $ESP_START)"
 ROOT_MB=$(( $(du -sm $R | cut -f1) * 13 / 10 + 512 ))
-IMG=$OUT/ubuntu-26.04-a733-edk2-$FLAVOR.img
+IMG=$OUT/$IMGNAME-a733-edk2-$FLAVOR.img
 rm -f $IMG; truncate -s $(( ESP_START / 2048 + ESP_MB + ROOT_MB ))M $IMG
 sfdisk -q $IMG <<EOF
 label: dos
@@ -221,7 +253,7 @@ for d in $DTBS; do install -m 644 $ART/$d $E/dtb/$d; done
 chroot $M grub-mkimage -O arm64-efi -p /EFI/BOOT -o /boot/efi/EFI/BOOT/BOOTAA64.EFI \
   part_msdos part_gpt fat ext2 normal linux fdt smbios configfile echo test regexp probe sleep ls cat \
   efi_gop gfxterm font all_video
-sed -e "s/@ROOT_PARTUUID@/$ROOT_PARTUUID/" -e "s/@EXTRA_ARGS@/quiet splash plymouth.ignore-serial-consoles/" \
+sed -e "s/@ROOT_PARTUUID@/$ROOT_PARTUUID/" -e "s/@EXTRA_ARGS@/$EXTRA_ARGS/" -e "s/\"Ubuntu - Linux/\"$NAME - Linux/" \
   $HERE/grub/grub.cfg > $E/EFI/BOOT/grub.cfg
 grep -q '@' $E/EFI/BOOT/grub.cfg && { echo "unfilled placeholder in grub.cfg"; exit 1; }
 sync; umount $M/boot/efi $M; losetup -d $LOOP
