@@ -61,6 +61,8 @@ Then power off, take the SD card out and power on. If the firmware does not come
 
 ### Known limits
 - Not run on a real board yet: the empty-flash path, and the 1.1.0 boot0.
-- We could not get Orange Pi's 4 Pro 1.1.0 `boot_package.fex` to check offline (the tests used the 1.0.6 package, and
-  the 6.6 packages of the Zero 4 and Zero 3W were compared earlier). The first run shows the result for your file.
+- Checked after release (2026-12-14) with the boot files from Orange Pi's own 4 Pro 1.1.0 image
+  (`Orangepi4pro_1.1.0_ubuntu_resolute_desktop_xfce_linux6.6.98`): its `boot_package.fex` (`b3c3bf61...`) gives
+  exactly the tested package `cfd4bee2...`, its `boot0_spinor_a733.fex` is `7f0babc2...`, and all 27 simulated-flash
+  checks pass with those two files. The first run shows the same check for the files on your board.
 - The firmware has only been tested on a 4 GB board.
