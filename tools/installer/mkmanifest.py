@@ -8,7 +8,8 @@ repacked. This tool reads the block index with `xz --robot -lvv`, parses every b
 whole image once to hash each block's output, and writes manifest.json (sign it with sign-manifest.sh).
 
 usage: mkmanifest.py --out manifest.json --serial N --base-url URL \\
-           --os ID "NAME" BOARD[,BOARD...] FILE.img.xz [--os ...] [--notice BOARDS|all "TEXT" ...]
+           --os ID "NAME" BOARD[,BOARD...] FILE.img.xz [--os ...] [--describe ID "SUMMARY" "DESCRIPTION" ...]
+           [--notice BOARDS|all "TEXT" ...]
 """
 import argparse, datetime, hashlib, json, lzma, os, subprocess, sys
 
@@ -91,9 +92,19 @@ def main():
     ap.add_argument('--base-url', required=True, help='URL prefix the image files are served under')
     ap.add_argument('--min-fw', default='0.8.0')
     ap.add_argument('--os', nargs=4, action='append', metavar=('ID', 'NAME', 'BOARDS', 'FILE'), required=True)
+    ap.add_argument('--describe', nargs=3, action='append', default=[], metavar=('ID', 'SUMMARY', 'DESCRIPTION'),
+                    help='optional one-line summary and longer description the graphical picker shows for OS ID')
     ap.add_argument('--notice', nargs=2, action='append', default=[], metavar=('BOARDS', 'TEXT'),
                     help='text the installer shows after verifying the list; BOARDS = comma list or "all"; \\n = new line')
     a = ap.parse_args()
+    describe = {}
+    for oid, summary, desc in a.describe:
+        if oid not in [o[0] for o in a.os]:
+            sys.exit(f'--describe {oid}: no such --os')
+        for what, text, limit in (('summary', summary, 95), ('description', desc, 380)):
+            if not text or len(text) > limit or any(ord(c) < 0x20 or ord(c) > 0x7e or c in '"\\' for c in text):
+                sys.exit(f'--describe {oid}: {what} must be printable ASCII without quotes or backslashes, at most {limit} characters')
+        describe[oid] = (summary, desc)
     oses = []
     for oid, name, boards, path in a.os:
         print(f'== {oid}: {path}', flush=True)
@@ -112,6 +123,8 @@ def main():
             'urls': [a.base_url.rstrip('/') + '/' + os.path.basename(path)],
             'blocks': blocks,
         })
+        if oid in describe:                            # optional keys: older firmware ignores them
+            oses[-1]['summary'], oses[-1]['description'] = describe[oid]
         print(f'   {len(blocks)} blocks, raw {raw_size} B, {sum(b["zero"] for b in blocks)} all-zero', flush=True)
     m = {'schema': 1, 'issued': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
          'serial': a.serial, 'os': oses}

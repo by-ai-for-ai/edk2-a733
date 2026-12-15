@@ -58,7 +58,8 @@ CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_dat
 case $DISTRO-$FLAVOR in
   ubuntu-gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
   ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman" ;;
-  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome" ;;
+  # Debian's standard XFCE task, without the office suite it recommends (about 400 MB; "apt install libreoffice" adds it)
+  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome libreoffice-core- libreoffice-common-" ;;
   *-server)     DESKTOP= ;;                      # no desktop: console and SSH
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
@@ -91,7 +92,7 @@ else
   rm -rf $W; mkdir -p $W
   echo "== 1. base system ($SUITE arm64)"
   mmdebstrap --arch=arm64 --variant=minbase --components="$COMPONENTS" $KEYRING \
-  --include=apt,systemd-sysv,sudo,locales,tzdata,ca-certificates,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,bluez,rfkill,mtd-utils,nano,less,curl,chrony,libdrm2,libexpat1 \
+  --include=apt,systemd-sysv,sudo,locales,tzdata,ca-certificates,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,wpasupplicant,wireless-regdb,iw,bluez,rfkill,mtd-utils,nano,less,curl,chrony,libdrm2,libexpat1 \
   $SUITE $R $MIRROR
 fi
 
@@ -153,6 +154,12 @@ cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
 install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-gpu-name.rules
 mkdir -p $R/etc/systemd/system.conf.d && install -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/etc/systemd/system.conf.d/60-a733-watchdog.conf
 mkdir -p $R/etc/X11/xorg.conf.d && install -m 644 $HERE/rootfs/20-a733-display.conf $R/etc/X11/xorg.conf.d/20-a733-display.conf
+if [ $DISTRO = debian ]; then
+  # Debian's own Mesa (no PowerVR build yet): Xorg's glamor picks the NPU (etnaviv, no 3D) as its render device and the
+  # server dies with "AddScreen/ScreenInit failed". Draw without glamor; OpenGL programs then use Mesa's llvmpipe.
+  sed -i 's|^\tDriver     "modesetting"$|&\n\tOption     "AccelMethod" "none"|' $R/etc/X11/xorg.conf.d/20-a733-display.conf
+  grep -q 'AccelMethod' $R/etc/X11/xorg.conf.d/20-a733-display.conf || { echo "display config: AccelMethod not inserted"; exit 1; }
+fi
 printf 'aic8800_fdrv\n' > $R/etc/modules-load.d/aic8800.conf
 # a733-config: SPI firmware status/backup/update (Orange Pi 4 Pro only; refuses other boards by compatible)
 install -m 755 $HERE/../../tools/a733-config/a733-config $R/usr/local/sbin/a733-config
