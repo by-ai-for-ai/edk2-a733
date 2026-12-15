@@ -304,6 +304,14 @@ FusbReadBurst (
 #define PD_REJECT     4
 #define PD_PS_RDY     6
 #define PD_GET_SRC    7
+#define PD_GET_SNK    8
+#define PD_DR_SWAP    9
+#define PD_PR_SWAP    10
+#define PD_VCONN_SWAP 11
+#define PD_WAIT       12
+#define PD_SOFT_RESET 13
+#define PD_NOT_SUPP   16     // PD 3.0
+#define PD_SNK_CAP    4      // data message
 #define PD_VDM        15
 #define PD_GOODCRC    1      // control message
 
@@ -311,7 +319,8 @@ FusbReadBurst (
 #define PL8_CFG_MASK  0x0000000FU            // PL_CFG1 nibble 0 = PL8
 #define PL8_BIT       BIT8
 
-STATIC UINT8  mTxId;
+STATIC UINT8   mTxId;
+STATIC UINT16  mHdrRoles = (1 << 5) | (1 << 8);   // message header: data role DFP (bit 5), power role source (bit 8)
 
 STATIC
 VOID
@@ -338,7 +347,7 @@ PdSend (
   UINT8       IntA;
   UINT8       IntB;
 
-  Hdr = (UINT16)(Type | (1 << 5) | (1 << 6) | (1 << 8) | ((mTxId & 7) << 9) | ((NumObj & 7) << 12));
+  Hdr = (UINT16)(Type | mHdrRoles | (1 << 6) | ((mTxId & 7) << 9) | ((NumObj & 7) << 12));
   Len = 0;
   Buf[Len++] = TK_SOP1; Buf[Len++] = TK_SOP1; Buf[Len++] = TK_SOP1; Buf[Len++] = TK_SOP2;
   Buf[Len++] = (UINT8)(TK_PACKSYM | (2 + 4 * NumObj));
@@ -451,6 +460,201 @@ PdVdm (
   return EFI_NOT_FOUND;
 }
 
+/**
+  The partner is a power SOURCE (a hub or dock with its own power supply, or a charger): attach as a sink so that it
+  turns VBUS on and starts its upstream port, then keep the USB host role.
+
+  A source shows Rp on one CC. With this port's own Rp switched on (the probe in CmdPdDp) that pin reads like an open
+  one, so a powered hub looked like "nothing attached" and was left alone: no VBUS from the hub, no USB devices. Here
+  the port presents Rd on both CCs (what Linux's tcpm does as a dual-role port), waits for VBUS, takes the source's 5 V
+  offer over USB PD and asks for the data-role swap that makes this side the USB host (DFP) while it stays the power
+  sink. A source without PD still attaches: USB 2.0 needs only the Rd.
+
+  @retval TRUE   A source is attached (VBUS seen).
+**/
+STATIC
+BOOLEAN
+SinkAttach (
+  VOID
+  )
+{
+  UINT8       L1;
+  UINT8       L2;
+  UINT8       Meas;
+  UINT8       TxCc;
+  UINTN       Ms;
+  UINT16      Hdr;
+  UINT32      Obj[7];
+  UINT32      Rdo;
+  UINT32      Cap;
+  UINT32      Ma;
+  UINTN       N;
+  UINTN       Idle;
+  BOOLEAN     Requested;
+  BOOLEAN     Contract;
+  BOOLEAN     SwapSent;
+  BOOLEAN     Host;
+  EFI_STATUS  Status;
+
+  // Never feed VBUS into a source: the port's own source switch (PL8) stays off.
+  MmioWrite32 (RPIO_PL_DAT, MmioRead32 (RPIO_PL_DAT) & ~PL8_BIT);
+  // Rd on both CCs; BC_LVL (STATUS0 bits 1:0) above 0 on a CC = the source's Rp is on that pin.
+  FusbW (R_SWITCHES0, BIT0 | BIT1 | BIT2);     // PDWN1 | PDWN2 | MEAS_CC1
+  MicroSecondDelay (5000);
+  L1 = FusbR (R_STATUS0) & 3;
+  FusbW (R_SWITCHES0, BIT0 | BIT1 | BIT3);     // PDWN1 | PDWN2 | MEAS_CC2
+  MicroSecondDelay (5000);
+  L2 = FusbR (R_STATUS0) & 3;
+  DEBUG ((DEBUG_ERROR, "DpProbe: as a sink: CC1 level %u, CC2 level %u (0 = no Rp)\n", L1, L2));
+  if ((L1 == 0) && (L2 == 0)) {
+    // Some sources switch Rp on only after they have seen Rd for a while: look once more.
+    for (Ms = 0; (Ms < 400) && (L1 == 0) && (L2 == 0); Ms += 20) {
+      FusbW (R_SWITCHES0, BIT0 | BIT1 | BIT2);
+      MicroSecondDelay (10000);
+      L1 = FusbR (R_STATUS0) & 3;
+      FusbW (R_SWITCHES0, BIT0 | BIT1 | BIT3);
+      MicroSecondDelay (10000);
+      L2 = FusbR (R_STATUS0) & 3;
+    }
+
+    if ((L1 == 0) && (L2 == 0)) {
+      DEBUG ((DEBUG_ERROR, "DpProbe: no source either: nothing attached (Rd left on, as after reset)\n"));
+      FusbW (R_SWITCHES0, BIT0 | BIT1);
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_ERROR, "DpProbe: source showed up: CC1 level %u, CC2 level %u\n", L1, L2));
+  }
+
+  if (L1 >= L2) {
+    Meas = BIT2; TxCc = BIT0;
+  } else {
+    Meas = BIT3; TxCc = BIT1;
+  }
+
+  FusbW (R_SWITCHES0, (UINT8)(BIT0 | BIT1 | Meas));
+  for (Ms = 0; (Ms < 1500) && !(FusbR (R_STATUS0) & BIT7); Ms += 10) {   // the source debounces Rd, then VBUS on
+    MicroSecondDelay (10000);
+    if ((Ms % 500) == 0) {
+      WdtPet ();
+    }
+  }
+
+  if (!(FusbR (R_STATUS0) & BIT7)) {
+    DEBUG ((DEBUG_ERROR, "DpProbe: source on CC%u but no VBUS after 1.5 s: stop (Rd left on)\n", (TxCc == BIT0) ? 1 : 2));
+    return FALSE;
+  }
+
+  DEBUG ((DEBUG_ERROR, "DpProbe: sink attached on CC%u, VBUS from the partner after %u ms\n", (TxCc == BIT0) ? 1 : 2, (UINT32)Ms));
+
+  // PD as sink + UFP: auto GoodCRC, rev 2.0, transmit on the source's CC.
+  mHdrRoles = 0;
+  FusbW (R_SWITCHES1, (UINT8)(BIT5 | BIT2 | TxCc));
+  FusbW (R_CONTROL3, 0x07);
+  FusbW (R_CONTROL0, 0x08 | BIT5 | BIT6);
+  FusbW (R_CONTROL1, BIT2);
+  FusbW (R_RESET, 0x02);
+  mTxId     = 0;
+  Requested = FALSE;
+  Contract  = FALSE;
+  SwapSent  = FALSE;
+  Host      = FALSE;
+  Idle      = 0;
+  for (Ms = 0; (Ms < 4000) && (Idle < (Contract ? 2 : 6)); Ms += 300) {
+    WdtPet ();
+    Status = PdRecv (300, &Hdr, Obj, &N);
+    if (EFI_ERROR (Status)) {
+      Idle++;
+      if (Contract && !SwapSent) {
+        SwapSent = TRUE;                       // quiet after the contract: ask to be the USB host
+        Idle     = 0;
+        if (EFI_ERROR (PdSend (PD_DR_SWAP, 0, NULL))) {
+          break;
+        }
+      }
+
+      continue;
+    }
+
+    Idle = 0;
+    if (N > 0) {
+      if ((Hdr & 0x1F) == PD_SRC_CAP) {
+        Cap = Obj[0];
+        Ma  = (Cap & 0x3FF) * 10;
+        if (Ma > 3000) {
+          Ma = 3000;
+        }
+
+        // Fixed 5 V (object 1): operating = maximum = what it offers (up to 3 A), USB communications capable, no suspend.
+        Rdo = (1U << 28) | BIT25 | BIT24 | ((Ma / 10) << 10) | (Ma / 10);
+        DEBUG ((DEBUG_ERROR, "DpProbe: Source_Capabilities: PDO1 0x%08x (%u mA%a) -> Request 0x%08x\n", Cap, Ma,
+                (Cap & BIT25) ? ", dual-role data" : "", Rdo));
+        Requested = !EFI_ERROR (PdSend (PD_REQUEST, 1, &Rdo));
+        Contract  = FALSE;
+      }
+
+      // VDMs and other data messages: not answered (no alternate mode as a sink).
+      continue;
+    }
+
+    switch (Hdr & 0x1F) {
+      case PD_ACCEPT:
+        if (SwapSent && Contract && !Host) {
+          Host       = TRUE;
+          mHdrRoles |= (1 << 5);
+          FusbW (R_SWITCHES1, (UINT8)(FusbR (R_SWITCHES1) | BIT4));
+          DEBUG ((DEBUG_ERROR, "DpProbe: data-role swap accepted: this port is the USB host (power sink)\n"));
+        }
+
+        break;
+      case PD_PS_RDY:
+        if (Requested) {
+          Contract = TRUE;
+          DEBUG ((DEBUG_ERROR, "DpProbe: PD contract as sink (5 V)\n"));
+        }
+
+        break;
+      case PD_DR_SWAP:                         // the partner asks for the same swap
+        PdSend (PD_ACCEPT, 0, NULL);
+        Host       = (BOOLEAN)!Host;
+        mHdrRoles ^= (1 << 5);
+        FusbW (R_SWITCHES1, (UINT8)(FusbR (R_SWITCHES1) ^ BIT4));
+        SwapSent = TRUE;
+        DEBUG ((DEBUG_ERROR, "DpProbe: partner's data-role swap accepted: this port is the USB %a\n", Host ? "host" : "device"));
+        break;
+      case PD_GET_SNK:
+        Cap = BIT26 | BIT25 | (100U << 10) | 300;   // fixed 5 V 3 A, USB communications capable, dual-role data
+        PdSend (PD_SNK_CAP, 1, &Cap);
+        break;
+      case PD_PR_SWAP:
+      case PD_VCONN_SWAP:
+      case PD_GET_SRC:
+        PdSend (PD_REJECT, 0, NULL);
+        break;
+      case PD_SOFT_RESET:
+        mTxId = 0;
+        PdSend (PD_ACCEPT, 0, NULL);
+        Requested = FALSE;
+        Contract  = FALSE;
+        break;
+      case PD_REJECT:
+      case PD_WAIT:
+      case PD_NOT_SUPP:
+        if (SwapSent && !Host) {
+          DEBUG ((DEBUG_ERROR, "DpProbe: data-role swap not granted (type %u): roles left as they are\n", Hdr & 0x1F));
+        }
+
+        break;
+      default:
+        break;
+    }
+  }
+
+  DEBUG ((DEBUG_ERROR, "DpProbe: sink attach done: PD contract %u, USB host role by swap %u (VBUS %u)\n", Contract, Host,
+          (FusbR (R_STATUS0) >> 7) & 1));
+  return TRUE;
+}
+
 STATIC
 BOOLEAN
 CmdPdDp (
@@ -492,7 +696,8 @@ CmdPdDp (
   DEBUG ((DEBUG_ERROR, "DpProbe: CC1 STATUS0 0x%02x (COMP %u), CC2 STATUS0 0x%02x (COMP %u), VBUSOK %u\n", Cc1,
           (Cc1 >> 5) & 1, Cc2, (Cc2 >> 5) & 1, (Cc2 >> 7) & 1));
   if (Cc2 & BIT7) {
-    DEBUG ((DEBUG_ERROR, "DpProbe: VBUS already present (a source is attached): not driving VBUS, stop\n"));
+    DEBUG ((DEBUG_ERROR, "DpProbe: VBUS already present (a source is attached): not driving VBUS\n"));
+    SinkAttach ();
     return FALSE;
   }
   if (!(Cc1 & BIT5) && (Cc2 & BIT5)) {
@@ -524,7 +729,8 @@ CmdPdDp (
       return FALSE;
     }
   } else {
-    DEBUG ((DEBUG_ERROR, "DpProbe: nothing attached (both CC open): stop\n"));
+    DEBUG ((DEBUG_ERROR, "DpProbe: no sink on either CC (both read open)\n"));
+    SinkAttach ();
     return FALSE;
   }
   // Rd (not Ra): at ~0.2 V threshold the CC must read ABOVE (Ra pulls it below).
@@ -532,7 +738,8 @@ CmdPdDp (
   FusbW (R_MEASURE, 0x05);
   MicroSecondDelay (5000);
   if (!(FusbR (R_STATUS0) & BIT5)) {
-    DEBUG ((DEBUG_ERROR, "DpProbe: CC below 0.2 V: Ra (cable/accessory), not a sink: stop\n"));
+    DEBUG ((DEBUG_ERROR, "DpProbe: CC below 0.2 V: Ra (powered cable), not a sink\n"));
+    SinkAttach ();
     return FALSE;
   }
   DEBUG ((DEBUG_ERROR, "DpProbe: sink (Rd) on CC%u -> VBUS on (PL8)\n", (TxCc == BIT0) ? 1 : 2));
