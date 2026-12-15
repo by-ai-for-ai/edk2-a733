@@ -23,12 +23,16 @@
   - Server: `apt-get update` against all three package sources, run inside the image on the drive from another system. **The final images never had a network connection of their own in this test**: the A7A's Ethernet cable was out and Debian has no Wi-Fi driver for that board. Ethernet, DHCP and an SSH login were seen on the first test build earlier the same day; the final build adds packages and a display setting but changes nothing in networking.
   - XFCE: LightDM and its greeter up on the first boot; a full XFCE session (panel, window manager, desktop, network and Bluetooth applets) started under a test login. Checked over the serial console: **nobody has looked at the picture on a monitor yet.**
   - **Through the firmware's installer:** the signed list from the public mirror, Debian server onto the NVMe drive over the board's Wi-Fi in **7 min 29 s** (165 pieces verified and read back, its own disk ID), and the installed system started.
+- **Orange Pi Zero 4** (6 GB, firmware v1.3.0-beta.8), USB drive behind a USB-C hub, installed through the firmware's installer over Ethernet:
+  - Server in **7 min 23 s** and XFCE in **13 min 31 s** (two failed downloads of a piece were retried by the installer), each verified and read back, each started afterwards: `running`, no failed units, Ethernet up.
+  - Server: **Wi-Fi works** (the chip firmware the installer copied was set up offline; joined a 5 GHz network, 50 MB downloaded over it at 1.8 MB/s), the Bluetooth controller is up, `apt-get update` works, SSH login.
+  - XFCE: LightDM and its greeter up. No monitor was connected: **not looked at on a screen here either.**
 - The list with the Debian entries was also read with the parser from firmware v0.7.1 and v1.2.0: boards on older firmware see the same Ubuntu entries as before, unchanged.
 
 ### Not tested
-- **Orange Pi Zero 4 and Orange Pi Zero 3W:** the images carry their device trees and board support (the same kernel runs Ubuntu r7 on both), but Debian has not been started on them. That is why the installer offers Debian only on the Cubie A7A for now; the other boards are added to the list as each one is tested. If you write the image to a drive by hand on one of them, please report on [issue #6](https://github.com/by-ai-for-ai/edk2-a733/issues/6).
+- **Orange Pi Zero 3W:** the images carry its device tree and board support (the same kernel runs Ubuntu r7 on it), but Debian has not been started on it. That is why the installer offers Debian on the Cubie A7A and the Zero 4 only; the Zero 3W is added to the list once it is tested. If you write the image to a drive by hand on a Zero 3W, please report on [issue #6](https://github.com/by-ai-for-ai/edk2-a733/issues/6).
 - **Orange Pi 4 Pro: expect it not to start.** A tester reports that the Ubuntu images with this same kernel do not start Linux on their 4 Pro (firmware v0.6.5). Until that is understood, do not use these images on a 4 Pro.
-- Wi-Fi and Bluetooth in Debian on any board (the A7A has no driver in the image; the boards with the SDIO chip were not run).
+- Wi-Fi in Debian on the A7A (no driver in the image). Bluetooth beyond "the controller is up" (no pairing was tried). Wi-Fi speed was not compared with Ubuntu's on the same board.
 - HDMI output seen on a monitor, sound, a long desktop session.
 
 ### Write it by hand
