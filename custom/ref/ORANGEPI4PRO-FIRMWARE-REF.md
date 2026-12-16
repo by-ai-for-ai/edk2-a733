@@ -154,13 +154,12 @@ allwinner/sun60i-a733-orangepi-4-pro.dtb`, `SUNXI_BOOT0_SDCARD_FEX boot0_sdcard_
 (`flash_erase` + `mtd_debug`). The two boot0 hashes equal the files installed on the board. Source:
 `armbian-build/config/boards/orangepi4pro.csc`, `packages/blobs/sunxi/sun60iw2/`.
 
-**[FACT]** `GmacGlue` is the one field that needs a live register read: the glue register `0x04508000` under the vendor
-kernel, as for the Zero 4 (`0x00011145`). It needs root on the board.
+**[FACT]** `GmacGlue`: glue register `0x04508000` read live on the 4 Pro under the vendor kernel 6.6.98 (python `mmap` of
+`/dev/mem`, root) = `0x00011145`, the same value as the Zero 4. Read on 2026-12-16.
 
-**[TASK B4]** Set in `OrangePi4ProBoardLib.c`: `HasWifiAic8800 TRUE`, `WifiReset A733_PIN_DEF('M', 1, 0)`, and
-`GmacGlue` from the live read of `0x04508000`; keep `GmacPhyReset A733_PIN_NONE`; each with a comment naming the live source.
-Accept when: the file has no field left at its placeholder, and the driver for each field enumerates its device
-in the firmware on the 4 Pro (Ethernet link/DHCP, SDIO function 2 of the AIC8800D80).
+**[FACT B4 done]** `OrangePi4ProBoardLib.c` now has `GmacGlue 0x00011145`, `HasWifiAic8800 TRUE`,
+`WifiReset A733_PIN_DEF('M', 1, 0)`, `GmacPhyReset A733_PIN_NONE`, each with a comment naming the live source.
+Still to prove on hardware: Ethernet link/DHCP and SDIO function 2 of the AIC8800D80 in the firmware (needs B5).
 
 **[TASK B5]** Build the 4 Pro from the Zero 4 DSC/FDF: keep `SunxiNorFvbDxe` and the PCIe/NVMe drivers of the 4 Pro,
 use the shared network, installer, TRNG and Wi-Fi drivers.
