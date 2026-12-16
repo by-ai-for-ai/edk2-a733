@@ -473,3 +473,19 @@ GRUB args `root=PARTUUID=... rootwait console=tty1 console=ttyS0,115200 clk_igno
 | C10 | `a733-firstboot` must not rewrite the disk ID / root UUID of an installed system (GRUB reads the PARTUUID at boot) | two consecutive boots keep the same disk ID |
 | C11 | Extra GRUB entry that boots the NVMe system's kernel (needs `CONFIG_EFI_STUB`; `# CONFIG_EFI is not set` in the vendor 6.6 config) | menu entry boots to the NVMe login |
 | C12 | One reproducible image build (script + patches in the repository), no hand-installed files | clean rebuild produces an image that passes C1..C10 |
+
+### 12.4 Result of the first V2 card boot (2026-12-16, measured over SSH on the board)
+
+Card: 7.4 GiB, image r7 + V2 layer + `boot0_sdcard.fex` (sector 16) + EDK2 r2 package (sector 32800), written and read back by SHA-256 per 32 MiB block.
+
+**[FACT]** The r7 image has zeros at sector 16: the ROM does not find a boot0 on a card written from the plain r7 image, falls back to the SPI boot0 and boots the NVMe system. Writing `boot0_sdcard.fex` (`9213f1c5...`) at sector 16 fixes it. Source: serial log 14:42 (`spinor id is` after boot0) versus 14:47 (`SD/MMC 0 init OK`), `dd`/`strings` of the image.
+
+**[FACT]** C1 passes on the first boot: `lspci` shows `01:00.0 Non-Volatile memory controller: WD Green SN350`, `nvme0n1` 232.9 GB, kernel 6.18.65-a733. The log still prints `link still reports up with PERST# asserted`. Source: `lspci`, `lsblk`, `journalctl -k` on the board.
+**[TASK C1b]** Repeat 5 cold boots (power off 10 s) and record `01:00.0` present in each. Accept when 5 of 5.
+
+**[FACT]** C3, C4 pass: command line has `quiet splash no_console_suspend rootdelay=1 cma=512M swiotlb=65536 usb-storage.quirks=...`; `RuntimeWatchdogUSec=0`; `efifb` 1366x768 and `fbcon` take the console; GDM active; `graphical.target` after 58 s in userspace; no failed unit; `end0` and `wlan0` up; Bluetooth controller listed. Source: `systemctl`, `journalctl`, `ip`, `bluetoothctl` on the board.
+
+**[FACT]** C5 passes: AIC8800D80 firmware loads from `/usr/lib/firmware/aic8800d80`, `a733-bluetooth` active with `hciattach_opi`. Source: serial log and `systemctl is-active`.
+
+**[FACT]** Open on this boot: `a733-board-init` fails (`/sys/class/gpio/gpio40` missing: `CONFIG_GPIO_SYSFS` off) = C6; the GPU runs the Ubuntu Mesa 26.0.3 with the mainline `powervr` and `etnaviv` modules, none of the `a733-*` packages is installed = C8; first boot took 3 min 0.7 s of userspace (growpart, host keys). Source: `journalctl -u a733-board-init`, `dpkg -l`, `lsmod`, `systemd-analyze`.
+**[TASK C6]** Add `CONFIG_GPIO_SYSFS=y` to `linux-a733/config-extra.fragment`, rebuild. Accept when `a733-board-init` finishes without error and `/sys/class/gpio/gpio40/value` reads 1.
