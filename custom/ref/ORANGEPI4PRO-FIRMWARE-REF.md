@@ -481,7 +481,7 @@ Card: 7.4 GiB, image r7 + V2 layer + `boot0_sdcard.fex` (sector 16) + EDK2 r2 pa
 **[FACT]** The r7 image has zeros at sector 16: the ROM does not find a boot0 on a card written from the plain r7 image, falls back to the SPI boot0 and boots the NVMe system. Writing `boot0_sdcard.fex` (`9213f1c5...`) at sector 16 fixes it. Source: serial log 14:42 (`spinor id is` after boot0) versus 14:47 (`SD/MMC 0 init OK`), `dd`/`strings` of the image.
 
 **[FACT]** C1 passes on the first boot: `lspci` shows `01:00.0 Non-Volatile memory controller: WD Green SN350`, `nvme0n1` 232.9 GB, kernel 6.18.65-a733. The log still prints `link still reports up with PERST# asserted`. Source: `lspci`, `lsblk`, `journalctl -k` on the board.
-**[TASK C1b]** Repeat 5 cold boots (power off 10 s) and record `01:00.0` present in each. Accept when 5 of 5.
+**[FACT]** C1 was a cold start: the maintainer unplugged the board from power, inserted the card and booted; the NVMe was present on that first boot. The 5-boot cold-start repeat is not required (maintainer, 2026-12-16). Source: maintainer's report and `lspci` over SSH.
 
 **[FACT]** C3, C4 pass: command line has `quiet splash no_console_suspend rootdelay=1 cma=512M swiotlb=65536 usb-storage.quirks=...`; `RuntimeWatchdogUSec=0`; `efifb` 1366x768 and `fbcon` take the console; GDM active; `graphical.target` after 58 s in userspace; no failed unit; `end0` and `wlan0` up; Bluetooth controller listed. Source: `systemctl`, `journalctl`, `ip`, `bluetoothctl` on the board.
 
