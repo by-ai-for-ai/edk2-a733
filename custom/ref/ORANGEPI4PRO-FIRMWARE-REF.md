@@ -488,4 +488,4 @@ Card: 7.4 GiB, image r7 + V2 layer + `boot0_sdcard.fex` (sector 16) + EDK2 r2 pa
 **[FACT]** C5 passes: AIC8800D80 firmware loads from `/usr/lib/firmware/aic8800d80`, `a733-bluetooth` active with `hciattach_opi`. Source: serial log and `systemctl is-active`.
 
 **[FACT]** Open on this boot: `a733-board-init` fails (`/sys/class/gpio/gpio40` missing: `CONFIG_GPIO_SYSFS` off) = C6; the GPU runs the Ubuntu Mesa 26.0.3 with the mainline `powervr` and `etnaviv` modules, none of the `a733-*` packages is installed = C8; first boot took 3 min 0.7 s of userspace (growpart, host keys). Source: `journalctl -u a733-board-init`, `dpkg -l`, `lsmod`, `systemd-analyze`.
-**[TASK C6]** Add `CONFIG_GPIO_SYSFS=y` to `linux-a733/config-extra.fragment`, rebuild. Accept when `a733-board-init` finishes without error and `/sys/class/gpio/gpio40/value` reads 1.
+**[FACT]** C6 is not needed: with `a733-board-init` failing on the missing `/sys/class/gpio`, the 4-port USB hub is enumerated with a keyboard on it and `otg_role` reads `usb_host`. The kernel is not rebuilt for it. Source: `lsusb -t`, `cat otg_role` over SSH, 2026-12-16.
