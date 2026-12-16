@@ -1,10 +1,12 @@
 #!/bin/bash
 # Orange Pi 4 Pro: apply the V2 layer (kernel 6.18 with the PCIe cold-start patch, config of the NVMe system, boot arguments of the NVMe system,
 # no hardware watchdog in systemd) onto an edk2-a733 Ubuntu r7 image whose ESP and root are mounted.
-# usage: apply-v2-layer.sh ESP_MOUNT ROOT_MOUNT LINUX_A733_WORK_DIR
+# usage: apply-v2-layer.sh ESP_MOUNT ROOT_MOUNT LINUX_A733_WORK_DIR [AIC8800D80_FIRMWARE_DIR]
+# The firmware directory holds the files and hashes of a733-wifi-firmware (SHA256SUMS + hciattach_opi_arm64); default: firmware-aic8800d80 next to the repository.
 # Run as root. Every file it replaces is kept once as <name>.r7. Idempotent.
 set -euo pipefail
 ESP=$1; ROOT=$2; W=$3
+FW=${4:-/srv/OrangePi4Pro/ref/by-ai-for-ai/firmware-aic8800d80}
 KREL=$(cat "$W/out/include/config/kernel.release")
 IMG=$W/out/arch/arm64/boot/Image
 MODS=$W/modules/lib/modules/$KREL
@@ -34,4 +36,14 @@ fi
 install -d "$ROOT/etc/systemd/system.conf.d"
 printf '[Manager]\n# The Orange Pi 4 Pro system that boots from the NVMe runs with the default (off). r7 sets 15 s in 60-a733-watchdog.conf.\nRuntimeWatchdogSec=off\n' \
   > "$ROOT/etc/systemd/system.conf.d/70-a733-orangepi4pro.conf"
+
+# 5. Wi-Fi/Bluetooth firmware and hciattach_opi, verified against the hashes pinned in a733-wifi-firmware, so the first boot needs no network
+( cd "$FW" && sha256sum -c --quiet SHA256SUMS ) && echo "5f0c2f7a57b75156b09185cdb0f0ee17864593af2af863cf273115c615ca8f5b  $FW/hciattach_opi_arm64" | sha256sum -c --quiet
+install -d "$ROOT/usr/lib/firmware/aic8800d80" "$ESP/aic8800d80" "$ROOT/usr/local/bin"
+for f in $(awk '{print $2}' "$FW/SHA256SUMS"); do
+  install -m 0644 "$FW/$f" "$ROOT/usr/lib/firmware/aic8800d80/$f"
+  install -m 0644 "$FW/$f" "$ESP/aic8800d80/$f"
+done
+install -m 0755 "$FW/hciattach_opi_arm64" "$ROOT/usr/local/bin/hciattach_opi"
+install -m 0755 "$FW/hciattach_opi_arm64" "$ESP/aic8800d80/hciattach_opi_arm64"
 echo "V2 layer applied: kernel $KREL"
