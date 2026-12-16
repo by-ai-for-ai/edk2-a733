@@ -46,4 +46,14 @@ for f in $(awk '{print $2}' "$FW/SHA256SUMS"); do
 done
 install -m 0755 "$FW/hciattach_opi_arm64" "$ROOT/usr/local/bin/hciattach_opi"
 install -m 0755 "$FW/hciattach_opi_arm64" "$ESP/aic8800d80/hciattach_opi_arm64"
+
+# 6. Boot speed and login of the maintainer's board: GRUB boots at once (no 5 s wait, menu hidden), GDM logs user ubuntu in.
+sed -i 's/^set timeout=5$/set timeout=0\nset timeout_style=hidden/' "$G"
+python3 - "$ROOT/etc/gdm3/custom.conf" <<'PY'
+import sys,re
+p=sys.argv[1]; s=open(p).read()
+s=re.sub(r'^\s*#?\s*AutomaticLogin(Enable)?\s*=.*\n','',s,flags=re.M)
+s=s.replace('[daemon]\n','[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=ubuntu\n',1)
+open(p,'w').write(s)
+PY
 echo "V2 layer applied: kernel $KREL"
