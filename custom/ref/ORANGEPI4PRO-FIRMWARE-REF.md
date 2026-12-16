@@ -413,3 +413,63 @@ then the preferred progressive mode, and falls back to VIC 16 when the EDID is m
 
 **[TASK H2]** Serial log of the first boot shows `HDMI: mode 1920x1080 pixel clock 148500 kHz, VIC 16` with the board's TV, then the logo and the
 boot menu on the TV; the owner confirms the picture. Accept with the log line and the owner's confirmation.
+
+## 12. Whole chain: the NVMe system that runs today versus the Ubuntu SD image (measured 2026-12-16)
+
+Sources: live read-only inventory of the board booted from the NVMe (`boot-test/live-nvme-inventory-2026-12-16/`), the SD card read read-only
+(`boot-test/sd-collect-2026-12-16/`: journals of three boots, `EFI/BOOT/grub.cfg`, `/etc`), and the serial capture of three boots through
+boot0, ATF, EDK2 r2 and GRUB (`~/opi-uart/r2-firmware-test-2026-12-16.log` on the Radxa).
+
+### 12.1 What runs today (NVMe)
+
+**[FACT]** Armbian 26.11.0-trunk.167 trixie, kernel `6.6.98-vendor-sun60iw2 #20`, boot0 + U-Boot from the SPI, `boot.scr` + `armbianEnv.txt`
+(`rootdelay=1 cma=512M coherent_pool=2M swiotlb=65536 clk_ignore_unused earlycon=uart8250,mmio32,0x02500000 no_console_suspend`, USB storage quirks
+`0x2537:0x1066/0x1068`), `MODULES=most` initramfs with `local-top/a733-nvme-pcie-recover`, DTB `allwinner/sun60i-a733-orangepi-4-pro.dtb`.
+`lspci` lists the root port `1f6d:abcd` and the NVMe `15b7:5019` (WD Green SN350); `end0` and `wlan0` are up; no failed units.
+
+**[FACT]** Kernel config on the NVMe system: `FHANDLE=y`, `PSI=y`, `HID_SONY=m`, `HID_PLAYSTATION=m`, `HID_NINTENDO=m`, `HID_STEAM=m`, `JOYSTICK_XPAD=m`,
+`INPUT_UINPUT=m`, `NTFS3_FS=y`, `ZRAM=m`, `USB_UAS=y`, `CEC_CORE=y`, `BLK_DEV_NVME=y`, `AIC8800_WLAN_SUPPORT=m`, `AIC8800_BTLPM_SUPPORT=m`, `WATCHDOG_HANDLE_BOOT_ENABLED=y`.
+
+**[FACT]** Userspace on the NVMe system: local packages `a733-cedar-ffmpeg 7.1.3+cedar1`, `a733-media-config 1.1.0`, `a733-mesa-open 27.0.0~git202610251245.e737139f66+a733.16`,
+`a733-powervr-modules 1.2.2`, `armbian-bsp-cli-orangepi4pro-vendor`, `armbian-firmware`; `/usr/local/lib/a733-cedar`, `/usr/local/lib/a733-gl`, `/usr/local/bin/mpv-cedar`,
+`/usr/local/sbin/a733-gpu-select`; units `a733-cpu-performance.service`, `aic8800-bluetooth.service` (`hciattach -n -s 1500000 /dev/ttyS1 any 1500000 flow nosleep`
+after `echo 1 > /proc/bluetooth/sleep/btwrite`), NetworkManager, `armbian-zram-config`, `armbian-hardware-optimize`, GDM; udev `99-sun60iw2-permissions.rules`
+(dma_heap, `cedar_dev`, `cedar_dev_ve2`, `g2d`, `vipcore`, `renderD128`); AIC8800D80 firmware in `/lib/firmware` (`fw_patch_table_8800d80_u02.bin`, `fmacfw_8800d80_u02.bin`, `lmacfw_rf_8800d80_u02.bin`, ...);
+systemd runs with `RuntimeWatchdogSec` at its default (off).
+
+### 12.2 What the Ubuntu SD image does (r7 from by-ai-for-ai, EDK2 r2 firmware)
+
+**[FACT]** The firmware r2 boots on the board three times in a row: `NORFVB: JEDEC 20 41 18`, `PCIE: attempt 0 link UP`, `HDMI: mode 1366x768 pixel clock 85500 kHz`, NVMe listed as `BLKDEV 3` (238 GB), GRUB with
+`Ubuntu - Linux 6.18 - Orange Pi 4 Pro`, kernel starts. The owner saw the picture on the TV all the time.
+
+**[FACT]** The SD image is the stock r7: kernel `6.18.65-a733`, DTB `sun60i-a733-orangepi-4-pro.dtb` (identical to `rel-v1.2.0`), ESP holds only `vmlinuz-618`, `dtb/`, `EFI/BOOT/{BOOTAA64.EFI,grub.cfg}` (no initrd),
+GRUB args `root=PARTUUID=... rootwait console=tty1 console=ttyS0,115200 clk_ignore_unused pd_ignore_unused regulator_ignore_unused cpufreq.default_governor=schedutil quiet splash plymouth.ignore-serial-consoles` + `video=HDMI-A-1:e`.
+
+**[FACT]** Journal of the three boots: the kernel logs `pcie is already link up`, `PCIe speed of Gen3` and enumerates only the root port (`PCI bridge to [bus 01-ff]`); no `0000:01:00.0`, no `nvme`.
+`sunxi-wdt` is armed and systemd uses it (`Using hardware watchdog /dev/watchdog0 ... 16s`); in boot 2 the journal ends at 59.8 s with no panic and the board resets. In boot 0 `dbus`, `polkit`, `snapd`,
+`accounts-daemon`, `switcheroo-control` hit `start operation timed out` (138 s), NetworkManager fails by dependency, `systemd-logind` activation through dbus times out (25 s, repeatedly),
+`a733-bluetooth.service` fails 6+ times (`/usr/local/bin/hciattach_opi` missing), `a733-board-init` fails (`/sys/class/gpio/export` missing), Wi-Fi fails
+(`/usr/lib/firmware/aic8800d80/fw_patch_table_8800d80_u02.bin` missing), `a733-firstboot` rewrites the disk ID and the root UUID during the boot.
+
+**[FACT]** The Armbian-side script `a733-nvme-pcie-recover` records the same symptom on the NVMe system ("root port enumerated with no device behind it"), and names the fix: the cold-start sequence in the kernel PCIe driver
+(`patch/kernel/archive/sun60iw2-opi-vendor/0014-pcie-sunxi-reset-endpoint-and-retrain-link-on-every-boot.patch`, drivers `bsp/drivers/pci/controller/allwinner/pcie-sunxi-rc.c`). The 6.18 driver prints the same message (`pcie is already link up`) that this patch removes.
+
+**[FACT]** The PCIe node (`compatible allwinner,sunxi-pcie-v300-rc`, `reset-gpios` PD22, `wake-gpios` PD21, supplies, clocks) is the same in the 6.18 DTB and in the live DTB. 583 nodes are common, 119 only in 6.18, 296 only live
+(`boot-test/dtb-compare-6.18-vs-live.txt`). Enabled live and disabled in 6.18: `ce@4603000`, `hwspinlock@3005000`, `msgbox@3004000`, `lradc@2524000`, `i2s4`, `rfkill`, `vind` (camera).
+
+### 12.3 Tasks (each ends when the acceptance criterion holds on the board)
+
+| Task | Content | Acceptance criterion |
+|---|---|---|
+| C1 | Port the PCIe cold-start patch (live `0014`) to the 6.18 BSP driver `pcie-sunxi-rc.c`; build kernel 6.18.65 | journal shows `0000:01:00.0` and `nvme0` in 5 of 5 cold boots |
+| C2 | Kernel config of the NVMe system into the 6.18 config: `FHANDLE`, `HID_SONY`, `HID_PLAYSTATION`, `HID_NINTENDO`, `HID_STEAM`, `NTFS3_FS`, `ZRAM`, `PSI`, `USB_UAS`, `CEC_CORE` | `zcat /proc/config.gz` of the new kernel contains each option |
+| C3 | Boot arguments of the NVMe system in `grub.cfg`: `rootdelay=1 cma=512M coherent_pool=2M swiotlb=65536 usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u no_console_suspend` (`panic=5` stays out) | `/proc/cmdline` lists them |
+| C4 | systemd without the 16 s hardware watchdog (`RuntimeWatchdogSec=off` drop-in) as on the NVMe system | `systemctl show -p RuntimeWatchdogUSec` prints `0` and a 60 s stall does not reset the board |
+| C5 | Wi-Fi: AIC8800D80 firmware files of the NVMe system in `/usr/lib/firmware/aic8800d80/`; Bluetooth unit equal to `aic8800-bluetooth.service` (`/usr/bin/hciattach`) | `wlan0` associates; `hciconfig` lists `hci0` |
+| C6 | Remove `a733-board-init` GPIO sysfs writes that do not exist; compare USB hub power with the live DT | no failed unit; USB hub devices enumerate |
+| C7 | Network ready at boot: NetworkManager starts, `end0` gets DHCP | `ip -br a` shows `end0` UP with an address within 60 s of boot |
+| C8 | GPU and media packages of the NVMe system for 6.18: `a733-powervr-modules`, `a733-mesa-open`, `a733-cedar-ffmpeg`, `a733-media-config`, `mpv-cedar`, udev rules `99-sun60iw2-permissions` | `vulkaninfo --summary` lists the PowerVR device; `mpv-cedar` plays a file with hardware decode |
+| C9 | DTB: nodes enabled live and disabled in 6.18 (`msgbox`, `hwspinlock`, `ce`, `lradc`) enabled where the 6.18 drivers use them | each driver probes without error in the journal |
+| C10 | `a733-firstboot` must not rewrite the disk ID / root UUID of an installed system (GRUB reads the PARTUUID at boot) | two consecutive boots keep the same disk ID |
+| C11 | Extra GRUB entry that boots the NVMe system's kernel (needs `CONFIG_EFI_STUB`; `# CONFIG_EFI is not set` in the vendor 6.6 config) | menu entry boots to the NVMe login |
+| C12 | One reproducible image build (script + patches in the repository), no hand-installed files | clean rebuild produces an image that passes C1..C10 |
