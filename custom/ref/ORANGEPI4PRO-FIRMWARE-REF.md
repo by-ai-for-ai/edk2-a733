@@ -203,25 +203,45 @@ confirms the picture. The SD card is reserved; the maintainer decides when it is
 
 ## 4. HDMI
 
-**[FACT]** `SunxiHdmiDxe.c` programs one mode: 1920x1080p60, top-PHY PLL `0xE80F5A00` (148.5 MHz from the 26 MHz DCXO),
-copied from a live Linux dump (lines 4, 332-340). The driver links `UefiDriverEntryPoint`, `UefiBootServicesTableLib`,
-`DebugLib`, `IoLib`, `CacheMaintenanceLib`, `PcdLib` and no EDID library (`SunxiHdmiDxe.inf`).
+**[FACT]** `SunxiHdmiDxe.c` programs one fixed mode, 1920x1080p60, and one fixed PLL value, `0xE80F5A00` (148.5 MHz from the 26 MHz DCXO),
+copied from a live Linux dump (lines 4, 332-340). The Synopsys PHY rows, the frame composer bytes, the TCON-TV timing and the DE size
+are fixed too. The driver links no EDID library and has no DDC code (`SunxiHdmiDxe.inf`). `A733EdidLib` (`EdidBlock.c`, `EdidCea.c`,
+`EdidDtd.c`, `EdidModes.c`) exists with host unit tests and no firmware module lists it.
 
-**[FACT]** `A733EdidLib` (`EdidBlock.c`, `EdidCea.c`, `EdidDtd.c`, `EdidModes.c`) exists with host unit tests
-(`Test/UnitTest/A733EdidLib`); no `.inf` of a firmware module lists it.
+**[FACT]** Defect class, found on this board: the PLL table of the Allwinner U-Boot driver holds a fixed list of pixel clocks (13.5,
+27, 54, 65, 74.25, 108, 148.5, 185.625, 297, 371.25, 594 MHz for the 26 MHz reference) and, for a clock outside the list, used the
+nearest entry: 74.25 MHz for a mode that needs 85.5 MHz. The picture was rejected by the display. The defect is the table, not the
+display: any mode outside the list fails the same way. Source: `docs/hdmi-and-cec.md`, `sun60i_phypll_26m[]` in
+`bsp/drivers/drm/sunxi_device/hardware/lowlevel_hdmi20/phy_top.c`.
 
-**[FACT]** The maintainer's TV (Samsung, 2017) reports a preferred mode of 1366x768 at 85.5 MHz. A pixel clock that does not match
-the mode made the TV show "invalid resolution" on its own screen (message seen on the TV, not in logs).
-Source: `docs/hdmi-and-cec.md` of the project repository, series patch `0012`.
+**[FACT]** The Linux driver (`top_phy_config`, `phy_top.c`) selects the PLL in this order: a table row within 0.1 % of the clock;
+otherwise an exact search over M in 1..2, N in 1..255, P in 1..128 with VCO between 1 260 000 and 2 250 000 kHz, the smallest
+difference first, then M = 1 preferred, then the highest VCO; value `0xE8000000 | (M-1)<<1 | (N-1)<<8 | (P-1)<<16`,
+LDO `0x00035000`, patterns `0x00000000` and `0x30000000`. The measured result for 85.5 MHz on this board under Linux is
+`0xE819AA02` (N=171, M1=2, P0=26). Series patch `0012` of the project ports this order to U-Boot.
 
-**[FACT]** The PLL setting for 85.5 MHz with the 26 MHz reference is N=171, M1=2, P0=26 (`0xE819AA02`, `0x00035000`,
-`0x00000000`, `0x30000000`), VCO range 1.26 to 2.25 GHz, fields as in the A733 User Manual V1.00 and the Allwinner
-HDMI2.0 DRM guide section 6.5.2. Source: `armbian/series/0012-sun60iw2-u-boot-calculate-the-HDMI-top-PHY-PLL.patch`.
+**[FACT]** The Synopsys PHY is programmed per pixel clock (`phy_snps.c`): `mpll` registers `0x06`, `0x10`, `0x11` from the row of
+`sun60i_mpll_rep0[]` for the 8-bit depth (nearest row), and `drive` registers `0x19`, `0x0E`, `0x09` from `sun60i_drive[]` by TMDS clock
+(`25000-165000`: `0x0007, 0x8160, 0x8188`; `165000-340000`: `0x0004, 0x8040, 0x8E85`; `340000-600000`: `0x0000, 0x80C0, 0x82F6`).
+The firmware's fixed 148.5 MHz values are one row of these tables.
 
-**[TASK H1]** Make `SunxiHdmiDxe` read the EDID with `A733EdidLib`, pick the preferred mode, and compute the PLL as in
-the Linux driver and series `0012` (table entry within 0.1 %, otherwise N/M1/P0 search).
-Accept when: on the maintainer's TV the firmware screen appears without "invalid resolution", and the same build
-shows 1080p on a 1080p monitor; the maintainer confirms both on screen.
+**[FACT]** EDID is read by the DW I2C master (`dw_i2cm.c`): slave `0x50`, segment pointer `0x30`, registers `I2CM_* 0x7E00..0x7E0F`,
+`IH_I2CM_STAT0 0x0105`, reads of 8 bytes with `RD8`/`RD8_EXT`, 5 retries.
+
+**[FACT]** The OS-side items already proven on this board and not part of the firmware: DT property `hdmi-prefer-1080p`
+(kernel patch `0017`, series `0011`), `hdmi_cec_enable = 1` (CEC adapter `/dev/cec0`, tested with the Samsung TV), forced timing flags
+only when the VIC matches a CEA mode (`d15cc0676` in `armbian-build`), and the calculated PLL of the Linux driver.
+
+**[TASK H1]** Make `SunxiHdmiDxe` mode-driven. Acceptance, each point checked by a host test or on the board:
+1. PLL: table row within 0.1 %, otherwise the exact search above. Host test: 148.5 MHz gives `0xE80F5A00`; 85.5 MHz gives `0xE819AA02`;
+   74.25, 27, 25.175, 65, 108, 119, 138.5, 162 MHz each give a value whose output is within the search's minimum difference.
+2. PHY: `mpll` and `drive` rows selected by clock; for 148.5 MHz the values equal the six writes of the current driver.
+3. Frame composer, AVI InfoFrame VIC, TCON-TV and DE registers computed from the timing; for 1080p60 every value equals the current tables.
+4. EDID read by DDC, parsed by `A733EdidLib`; selection 1080p60 first, otherwise the EDID preferred mode, otherwise VIC 16 without EDID.
+5. The GOP mode (width, height, pitch) follows the selected mode.
+6. Wait for HPD before enabling; a bounded wait; no hang when nothing is connected.
+Accept on the board when the maintainer confirms the picture on the TV, and the same build on a second display with a different
+preferred mode.
 
 ## 5. Kernel and userspace of the same project, and what the by-ai-for-ai tree contains
 
