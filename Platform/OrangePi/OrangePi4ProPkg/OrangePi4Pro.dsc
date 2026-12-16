@@ -65,6 +65,8 @@
 
 ################################################################################
 [LibraryClasses.common]
+  A733EdidLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733EdidLib/A733EdidLib.inf
+  A733HdmiModeLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733HdmiModeLib/A733HdmiModeLib.inf
   DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf   # OhciDxe (32-bit DMA, see PcdDmaDeviceLimit)
   #
   # Platform/SoC libraries (our custom code)

@@ -18,6 +18,12 @@
   ##  @libraryclass  EDID parsing, pure logic, host-testable.
   A733EdidLib|Include/Library/A733EdidLib.h
 
+  ##  @libraryclass  HDMI mode arithmetic (PLL, PHY, frame composer, TCON), pure logic, host-testable.
+  A733HdmiModeLib|Include/Library/A733HdmiModeLib.h
+
+[Protocols]
+  gSunxiDisplayModeProtocolGuid = { 0x7C1B2D54, 0x9E38, 0x4A6F, { 0xB1, 0x0D, 0x63, 0xF2, 0x8A, 0x5E, 0x94, 0x17 } }
+
 [Guids]
   gOrangePi4ProTokenSpaceGuid = { 0x4E2C9F1A, 0x6B5D, 0x4F3E, { 0x8A, 0x71, 0xC2, 0xD4, 0xE5, 0xF6, 0x07, 0x18 } }
 

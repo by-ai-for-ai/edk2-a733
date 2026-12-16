@@ -393,3 +393,23 @@ with the log saved, before any other test.
 
 **[TASK R2]** Upstream finding to keep in mind: on a Zero 4 powered from a PC USB port the board shut down when Linux loaded the Ethernet
 and Wi-Fi drivers (issue 6, comment of 2026-12-09). Power the board from the supply it runs on today.
+
+## 11. Build r2 (everything of sections 4, 8, 9, 10 in one image)
+
+**[FACT]** Firmware build r2 of `orangepi4pro-custom`, Ubuntu 24.04 container `edk2-a733-build:u2404`, 18 s, RC 0:
+`SunxiHdmiDxe` mode-driven (EDID over the DesignWare DDC master, `A733HdmiModeLib`, `A733EdidLib`), `SunxiSimpleFbGopDxe` follows the mode
+through `gSunxiDisplayModeProtocolGuid`, `SunxiPcieDxe` with the cold-start sequence and the controller shutdown at `ExitBootServices`,
+`SunxiNorFvbDxe` with the capacity and non-blank guards, BoardLib without PL3. Entry patched `0x14000000 -> 0x140128a4` (`_ModuleEntryPoint` at
+FD+0x4a294). Package: `mkpackage.py --stub stub.bin` over the board's own `boot_package.fex` (sha256 `7650f29c...`), Gate A PASS, Gate B PASS,
+`0x390000` bytes (flash `0x40000-0x3d0000`), package sha256 `283bd913cd8722c7a39cab06ff208dc6099b768d43956d0a62c10d68201c5597`, FD sha256
+`adc1e36f8b9023f809ffa5cf1b62e9170e39b00001fc058989984ecf44d6f19b`.
+
+**[FACT]** `custom/test/hdmi-mode/test.c` (host, gcc with address and undefined-behaviour sanitizers) passes: 148.5 MHz at the 26 MHz reference
+gives `0xE80F5A00`; 85.5 MHz gives `0xE819AA02`; 74.176 MHz uses the 74.25 row; every probed clock from 25.175 to 297 MHz at 24, 26 and 19.2 MHz
+references gets a setting with the VCO inside 1.26-2.25 GHz and a difference of at most 1 percent for integer settings; the Synopsys PHY values for
+148.5 MHz equal the six writes of the proven driver; for 1080p60 the frame-composer bytes, the TCON-TV registers (`07000000 8ca 077f0437 089700bf
+08ca0028 002b0004 466000 465000 800001f0`) and the Display Engine size `0x0437077f` equal the proven constants; the mode choice takes 1080p60 first,
+then the preferred progressive mode, and falls back to VIC 16 when the EDID is missing, interlaced-only or does not fit the 8 MB frame buffer.
+
+**[TASK H2]** Serial log of the first boot shows `HDMI: mode 1920x1080 pixel clock 148500 kHz, VIC 16` with the board's TV, then the logo and the
+boot menu on the TV; the owner confirms the picture. Accept with the log line and the owner's confirmation.
