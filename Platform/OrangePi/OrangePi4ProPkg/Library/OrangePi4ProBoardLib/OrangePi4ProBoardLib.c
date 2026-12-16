@@ -18,7 +18,8 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   "Orange Pi",
   "Xunlong",
   "xunlong,orangepi-4-pro",
-  A733_PIN_DEF ('L', 3, 1),        // PciePower: M.2 slot 3.3 V enable, active-high
+  A733_PIN_NONE,                   // PciePower: the working board drives no slot-power GPIO; the slot 3.3 V is the always-on axp8191-dcdc1
+                                   // (live DT pcie3v3-supply). PL3 is the S-UART pin in the vendor DT (arisc_config, function 3).
   A733_PIN_DEF ('D', 22, 0),       // PciePerst: PERST# asserted = low
   A733_PIN_DEF ('D', 21, 1),       // PcieWake: driven high as output (as before)
   A733_PIN_DEF ('B', 7, 0),        // UsbVbus1: active-low
