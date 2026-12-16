@@ -1,0 +1,223 @@
+# Orange Pi 4 Pro: reference for the firmware contribution
+
+Maintainer of this fork: Djair Guilherme da Silva Junior (the 4 Pro in this document is the maintainer's board).
+Base: `by-ai-for-ai/edk2-a733` at commit `f29a5ac` (2026-12-15). Date of this document: 2026-12-16.
+
+Every line carries one indicator:
+
+- **[FACT]** measured or read in a named source; the source follows on the same line.
+- **[TASK]** work to be done, with the acceptance criterion that closes it.
+
+Nothing else appears here.
+
+---
+
+## 1. Build of the 4 Pro firmware
+
+**[FACT]** `ORANGEPI4PRO_EFI.fd` is built from three inputs: the TianoCore core at tag `edk2-stable202605`
+(`b03a21a6`), the platform overlay (`Platform/`, `Silicon/`) and the two core patches in `patches/`
+(`0001-prepi-debug-instrumentation.patch`, `0002-ehci-nondiscoverable-dma-workingtree.patch`).
+Source: `build_edk2.sh`, `docs/superpowers/plans/2026-08-25-a733-display-plan1-edid.md`, `git apply` of both patches on the tag.
+
+**[FACT]** The repository contains no EDK2 core and no submodule. Without the two patches the result has no
+`movz x10,#0x250; lsl x10,x10,#16` prologue, and the post-build step of `build_edk2.sh` finds no entry point.
+Source: build in container, `entry offset -0x1` without the patches; `0x49ecc` with them.
+
+**[FACT]** The post-build step writes a `b <_ModuleEntryPoint>` at FD offset 4 (`build_edk2.sh`, python block).
+Released v0.6.5 holds `0x140127d8` there, target FD offset `0x49f64`.
+
+**[FACT]** A build of tag `v0.6.5` (overlay and patches taken from that tag) reproduces the published firmware when:
+- toolchain is Ubuntu 24.04 `aarch64-linux-gnu-gcc 13.3.0` (Ubuntu 26.04 gives GCC 15.2 and entry `0x49c78`);
+- the build runs at path `/home/jacob/edk2` with the platform merged into the EDK2 root (the path is embedded:
+  `strings` of the published FD shows `/home/jacob/edk2/Build/OrangePi4Pro/DEBUG_GCC/...`);
+- `SOURCE_DATE_EPOCH` fixes `__DATE__`/`__TIME__` (GCC reads it).
+
+Result: entry offset `0x49f64` and branch word `0x140127d8`, identical to the published file. The decompressed FVMAIN
+(5 383 392 bytes, LZMA section at FD `0x4c618`) differs from the published one in 2 bytes, the day digits of the
+`__DATE__` string in `SunxiSmbiosDxe.c:191`: published `Nov 30 2026`, ours `Nov 29 2026`. The published PrePi string at
+FD `0x4b3f7` reads `Nov 29 2026 12:04:35`, so the two modules of the published file were compiled on different days.
+The LZMA stream is 1 502 872 bytes in the published file and 1 502 911 bytes in ours (section header at `0x4c610`).
+Source: `custom/build/cmp-fd.py`, python `lzma` decode of both files.
+
+**[FACT]** The conclusion for the contribution: the pipeline (core tag, two patches, GCC 13.3, entry-branch step,
+path, date strings) is understood to the byte level; the only content difference left is a date string.
+
+**[FACT]** Build time in the container: 23 to 27 s for `build`, 33 s wall including BaseTools. Build scripts and
+container recipes are in `custom/build/`.
+
+**[FACT]** `libfaketime` with a frozen clock makes the EDK2 `build` python loops spin at 100 % CPU; it is not used.
+
+**[TASK B1]** Move the 4 Pro to the build pattern of the other boards (Section 3) so that one container recipe,
+pinned to an EDK2 tag, produces the 4 Pro firmware without hand-applied patches.
+Accept when: `custom/build/build-4pro.sh` run on a clean checkout ends with `ORANGEPI4PRO_EFI.fd` and a recorded SHA-256.
+
+## 2. Boot chain on the 4 Pro (facts of this board)
+
+**[FACT]** Board storage: NVMe `nvme0n1`, SPI-NOR `mtd0` 16 MB (`spi0.0`), no `/dev/mmcblk*` device with the SD slot empty.
+Source: `lsblk`, `/proc/mtd` on the board, 2026-12-15.
+
+**[FACT]** Files shipped by Armbian `linux-u-boot-vendor-orangepi4pro 26.11.0-trunk.167`:
+
+| File | SHA-256 (first 16) | Size |
+|---|---|---|
+| `boot0_sdcard.fex` | `9213f1c56ef93293` | 245 760 |
+| `boot0_spinor.fex` | `7f0babc242c1e461` | 237 568 |
+| `boot_package.fex` | `7650f29c06bdbc02` | 1 392 640 |
+
+Source: `sha256sum` on the board, `/usr/lib/linux-u-boot-vendor-orangepi4pro/`.
+
+**[FACT]** `boot0_spinor.fex` equals the boot0 `7f0babc2...` in the install kit v0.6.7 table
+("Orange Pi Linux 6.6 images, untested"). Source: `release/v0.6.7/install.sh`, `BOOT0_TABLE`.
+
+**[FACT]** Armbian writes `boot0_sdcard.fex` at 8 KiB and `boot_package.fex` at 16400 KiB
+(sectors 16 and 32800). Source: `/usr/lib/u-boot/platform_install.sh` on the board, `sun60iw2.conf:160-162` in `armbian-build`.
+The card maker for the Zero boards uses the same sectors (`a733-make-card`: `boot0_sector 16`, `package_sector 32800`).
+
+**[FACT]** The Zero 3W/Zero 4 `boot0` of the card maker is `5ec7f17b...`; the 4 Pro SD `boot0` is `9213f1c5...`.
+They are different files. `a733-make-card` has no `orangepi-4-pro` entry in `BOARDS`.
+Source: `tools/sdcard-maker/a733-make-card`, `docs/ports/A733-BOARD-FACTS.md`.
+
+**[FACT]** `mkpackage.py` (kit v0.6.7) with Armbian's `boot_package.fex`, the v0.6.5 `ORANGEPI4PRO_EFI.fd` and its
+`stub.bin`: Gate A PASS (`valid_len 0x154000`), Gate B PASS, package `0x390000` bytes, SHA-256 `a58c9fcd552bb404...`.
+The kit pins `RESULT_SHA=cfd4bee2...` (`install.sh:26`), so `install.sh` refuses the Armbian-derived package.
+
+**[FACT]** The vendor `u-boot` item of the Armbian package is the project's patched U-Boot (series 0012, calculated HDMI PLL),
+not Orange Pi's stock U-Boot. The DTB the stub hands to the SCP is read from that item
+(`mkpackage.py`: "DTB for scp: 0xa7de bytes from vendor item").
+
+**[TASK B2]** Add `orangepi-4-pro` to `BOARDS` in `a733-make-card`: `boot0_sha 9213f1c5...`, `boot0_sector 16`,
+`package_sector 32800`, vendor input accepted by hash (the Armbian files above, or Orange Pi's official 4 Pro image).
+Accept when: `a733-make-card --board orangepi-4-pro ... --out card.img` writes an image whose boot0 and package read back by SHA-256.
+
+**[TASK B3]** Boot the r7 Ubuntu image from an SD card through the firmware on the 4 Pro.
+Accept when: the maintainer confirms the GRUB menu and the desktop on the TV. A log without errors does not count.
+
+## 3. Pattern of the other boards
+
+**[FACT]** Shared drivers live in `Silicon/Allwinner/A733Pkg/Drivers`: `SunxiAic8800Dxe` (Wi-Fi), `SunxiCeTrngDxe`,
+`SunxiGmacPlatformDxe`, `SunxiSdFvbDxe` (settings on the SD card), `UsbBusDxe`, `UsbCdcEcm`, `EhciDxe`, `OhciDxe`,
+and `Application/InstallOs`. Source: `ls Silicon/Allwinner/A733Pkg/Drivers`.
+
+**[FACT]** Each board has one table, `A733_BOARD_DESC`, in `Platform/<Vendor>/<Board>Pkg/Library/<Board>BoardLib`.
+Rule in the header: every entry is checked against that board's live pin and PMIC dump before it is set.
+Source: `Silicon/Allwinner/A733Pkg/Include/Library/A733BoardLib.h`.
+
+**[FACT]** `OrangePiZero3W.dsc` and `OrangePiZero4.dsc` (587 and 588 lines) add to the 4 Pro DSC (496 lines): `InstallOs`,
+`NetworkPkg` IPv4/DHCP/HTTP, USB network drivers (CDC ECM/NCM, RNDIS), `BaseCryptLib`/`OpensslLib`, `Hash2DxeCrypto`,
+`SunxiCeTrngDxe`, `SunxiAic8800Dxe`, `SunxiSdFvbDxe`, the XZ decoder library, and the EL2 hand-off probe.
+The 4 Pro DSC keeps `SunxiNorFvbDxe` and its own `UsbBusDxe`. Source: `diff` of the three `.dsc` files.
+
+**[FACT]** `OrangePi4Pro.dsc` line 42 maps `A733BoardLib` to `OrangePi4ProBoardLib.inf` (library class `A733BoardLib`,
+one source file, 42 lines, one `STATIC CONST A733_BOARD_DESC mOrangePi4Pro`). The DSC is already wired to the board
+table; what is missing is values, not wiring. Source: `OrangePi4Pro.dsc:41-42`, `OrangePi4ProBoardLib.inf`.
+
+**[FACT]** Format of the table (`A733BoardLib.h`, `A733GpioLib.h`): `A733_PIN` is `{Present, Bank, Num, Level}`,
+written `A733_PIN_DEF('D', 22, 0)` or `A733_PIN_NONE`; `Bank` is the ASCII letter ('B'..'K' main PIO, 'L'/'M' R_PIO);
+`Level` is the level that means "on" for that job. Fields, in order, and the driver that reads each:
+
+| Field | Type | Read by |
+|---|---|---|
+| `Name`, `Vendor`, `Manufacturer`, `Compatible` | strings | SMBIOS, USB, install UI, boot manager; `Compatible` is for logs only |
+| `PciePower`, `PciePerst`, `PcieWake` | `A733_PIN` | `SunxiPcieDxe.c` |
+| `UsbVbus1`, `UsbVbus0` | `A733_PIN` | `SunxiUsbDxe.c` |
+| `EnableDc1Sw1` | BOOLEAN | `SunxiPmicDxe.c` |
+| `HasSpiNor` | BOOLEAN | not read by any `.c` outside the board file |
+| `HasEthernet`, `GmacGlue`, `GmacPhyReset` | BOOLEAN, UINT32, `A733_PIN` | `SunxiGmacPlatformDxe.c` (`GmacGlue` 0 = the driver does not register) |
+| `HasWifiAic8800`, `WifiReset` | BOOLEAN, `A733_PIN` | `AicDxe.c`, `AicSdio.c` |
+| `UsbWifiPower`, `UsbWifiEnable` | `A733_PIN` | `AicDxe.c`, `AicUsbBus.c`, `SunxiUsbDxe.c` |
+
+Rule in the header: no voltages in the table; each entry is checked against the board's live pin and PMIC dump.
+
+**[FACT]** Live device tree of the 4 Pro (`custom/board-facts/live-4pro.dts`, `dtc -I fs /proc/device-tree`, vendor kernel
+6.6.98, compatible `xunlong,orangepi-4-pro arm,sun60iw2p1`, SHA-256 `7d304402...`) against the table:
+
+| Field | Live value | Table today |
+|---|---|---|
+| `UsbVbus1` | `usb1-vbus gpio = <0x33 1 7 1>`, `enable-active-low` (bank index 1 = B, pin 7) | `('B', 7, 0)` matches |
+| `PciePerst` | `pcie reset-gpios = <0x33 3 0x16 0>` (bank index 3 = D, pin 22) | `('D', 22, 0)` matches |
+| `PcieWake` | `pcie wake-gpios = <0x33 3 0x15 0>` (D21) | `('D', 21, 1)` pin matches |
+| `GmacPhyReset` | `ethernet-phy@1 reset-gpios;` empty | `A733_PIN_NONE` matches |
+| `EnableDc1Sw1` | `ethernet@4500000 phy3v3-supply`, node `axp8191-dc1sw1` exists | `TRUE` matches |
+| Ethernet | `phy-mode = "rgmii"`, `tx-delay = 12`, `rx-delay = 10`, `aw,rgmii-clk-ext`, PHY at MDIO address 1, reg `0x04508000` (glue) | `HasEthernet TRUE` matches |
+| `HasWifiAic8800` | `rfkill/wlan`: `wlan_busnum = 1`, `wlan_regon = <0x32 1 1 0>`, `wlan_power = axp8191-bldo5, axp8191-cldo1` at 1 800 000 uV; `sdmmc@4021000` `device_type = "sdc1"`, `cap-sdio-irq`, `no-sd`, `no-mmc` | `FALSE` |
+| `WifiReset` | `wlan_regon` controller `0x32` (R_PIO), bank index 1 = M, pin 1, flag 0 | `A733_PIN_NONE` |
+| Bluetooth | `rfkill/bt`: `bt_rst_n = <0x32 1 2 1>` (M2); `btlpm`: `bt_wake` M3, `bt_hostwake` M4, `uart_index = 1` | not a table field |
+
+**[FACT]** These values equal the Zero 4 entries: `HasWifiAic8800 TRUE`, `WifiReset A733_PIN_DEF('M', 1, 0)`,
+bus 1, rails bldo5 + cldo1 at 1.8 V. Source: `OrangePiZero4BoardLib.c`.
+
+**[FACT]** Armbian's board file `config/boards/orangepi4pro.csc` (armbian-build) names: `BOOT_FDT_FILE
+allwinner/sun60i-a733-orangepi-4-pro.dtb`, `SUNXI_BOOT0_SDCARD_FEX boot0_sdcard_orangepi4pro.fex`
+(SHA-256 `9213f1c5...`), `SUNXI_BOOT0_SPINOR_FEX boot0_spinor_orangepi4pro.fex` (`7f0babc2...`),
+`SUNXI_SYS_CONFIG_FEX sys_config_orangepi.fex` (`eb598823...`), `SUN60IW2_UART_BT yes`, and a
+`write_uboot_platform_mtd` that writes `boot0_spinor.fex` at SPI offset 0 and `boot_package.fex` at offset 262144
+(`flash_erase` + `mtd_debug`). The two boot0 hashes equal the files installed on the board. Source:
+`armbian-build/config/boards/orangepi4pro.csc`, `packages/blobs/sunxi/sun60iw2/`.
+
+**[FACT]** `GmacGlue` is the one field that needs a live register read: the glue register `0x04508000` under the vendor
+kernel, as for the Zero 4 (`0x00011145`). It needs root on the board.
+
+**[TASK B4]** Set in `OrangePi4ProBoardLib.c`: `HasWifiAic8800 TRUE`, `WifiReset A733_PIN_DEF('M', 1, 0)`, and
+`GmacGlue` from the live read of `0x04508000`; keep `GmacPhyReset A733_PIN_NONE`; each with a comment naming the live source.
+Accept when: the file has no field left at its placeholder, and the driver for each field enumerates its device
+in the firmware on the 4 Pro (Ethernet link/DHCP, SDIO function 2 of the AIC8800D80).
+
+**[TASK B5]** Build the 4 Pro from the Zero 4 DSC/FDF: keep `SunxiNorFvbDxe` and the PCIe/NVMe drivers of the 4 Pro,
+use the shared network, installer, TRNG and Wi-Fi drivers.
+Accept when: the firmware boots the r7 image and "Install an OS" lists the signed OS list on the 4 Pro over the on-board Ethernet.
+
+## 4. HDMI
+
+**[FACT]** `SunxiHdmiDxe.c` programs one mode: 1920x1080p60, top-PHY PLL `0xE80F5A00` (148.5 MHz from the 26 MHz DCXO),
+copied from a live Linux dump (lines 4, 332-340). The driver links `UefiDriverEntryPoint`, `UefiBootServicesTableLib`,
+`DebugLib`, `IoLib`, `CacheMaintenanceLib`, `PcdLib` and no EDID library (`SunxiHdmiDxe.inf`).
+
+**[FACT]** `A733EdidLib` (`EdidBlock.c`, `EdidCea.c`, `EdidDtd.c`, `EdidModes.c`) exists with host unit tests
+(`Test/UnitTest/A733EdidLib`); no `.inf` of a firmware module lists it.
+
+**[FACT]** The maintainer's TV (Samsung, 2017) reports a preferred mode of 1366x768 at 85.5 MHz. A pixel clock that does not match
+the mode made the TV show "invalid resolution" on its own screen (message seen on the TV, not in logs).
+Source: `docs/hdmi-and-cec.md` of the project repository, series patch `0012`.
+
+**[FACT]** The PLL setting for 85.5 MHz with the 26 MHz reference is N=171, M1=2, P0=26 (`0xE819AA02`, `0x00035000`,
+`0x00000000`, `0x30000000`), VCO range 1.26 to 2.25 GHz, fields as in the A733 User Manual V1.00 and the Allwinner
+HDMI2.0 DRM guide section 6.5.2. Source: `armbian/series/0012-sun60iw2-u-boot-calculate-the-HDMI-top-PHY-PLL.patch`.
+
+**[TASK H1]** Make `SunxiHdmiDxe` read the EDID with `A733EdidLib`, pick the preferred mode, and compute the PLL as in
+the Linux driver and series `0012` (table entry within 0.1 %, otherwise N/M1/P0 search).
+Accept when: on the maintainer's TV the firmware screen appears without "invalid resolution", and the same build
+shows 1080p on a 1080p monitor; the maintainer confirms both on screen.
+
+## 5. Kernel and userspace of the same project, and what the by-ai-for-ai tree contains
+
+**[FACT]** `linux-a733` (commit `675757c`) kernel 6.18.65 config of release r7: `CONFIG_CEC_CORE=y`,
+`CONFIG_MEDIA_CEC_SUPPORT=y`, `CONFIG_JOYSTICK_XPAD=m`, `CONFIG_INPUT_UINPUT=m`, `CONFIG_DRM_POWERVR=m`,
+`CONFIG_DRM_ETNAVIV=m`, `CONFIG_TMPFS_POSIX_ACL=y`, `CONFIG_PSI=y`, `CONFIG_ZRAM=m`, `CONFIG_AW_DRM=y`;
+`# CONFIG_HID_SONY is not set`, `# CONFIG_HID_PLAYSTATION is not set`, `# CONFIG_VIDEO_SUNXI is not set`;
+no `CEDAR` or `CEDRUS` symbol (`grep -ci` returns 0). Source: `rel-v1.2.0/config-6.18.65-a733-r7`, SHA-256 `5b66ac8d...`.
+
+**[FACT]** The 6.18 HDMI driver is the Allwinner BSP driver (`drivers/drm/sunxi_drm_hdmi.c`, patch `0016`).
+Source: `linux-a733/patches/0016-drm-sunxi-hdmi-keep-the-output-on-when-the-connector.patch`.
+
+**[FACT]** The project's hardware video decoding is the vendor engine `libcedarc` through `a733-cedar-ffmpeg`,
+`a733-media-config` and the `mpv-cedar` launcher, installed as custom packages; the packages copy `vendor/` and `tools/`
+from a running board. Source: `docs/video-decoding.md`, `packages/build-scripts/`.
+
+**[TASK V1]** Express the Cedar decoder as patches in the two build systems the project controls: the Armbian
+`armbian-build` tree (kernel driver, libraries, ffmpeg/mpv integration, configuration) and the image build of this repository.
+Accept when: an image built from those sources alone (no package installed by hand, no files copied from a running board)
+plays an H.264 1080p and an HEVC 10-bit file with `mpv` using the Cedar decoder, confirmed by the maintainer on the TV.
+
+**[TASK V2]** Carry into the 6.18 kernel of this repository the pieces that exist in the project and not in `linux-a733`:
+wired Xbox pads and `uinput` (done in `linux-a733` config), the NVMe endpoint reset on every boot (series `0001`),
+and the HDMI behaviour of series `0012`/`d15cc0676` (forced timing flags only when it matches a CEA mode).
+Accept when: each item is a patch in this repository with the series number of its origin.
+
+## 6. State of the media prepared for the test
+
+**[FACT]** SD card `/dev/sda` (14.6 GB, "SD Transcend") holds the image `ubuntu-26.04-a733-edk2-gnome-r7.img.xz`
+(SHA-256 `93ca08c0...`, matches `SHA256SUMS` of release v1.2.0) and nothing else: no boot0, no boot package.
+Source: `dd` finished with `GRAVADO_OK`, 2026-12-16.
+
+**[FACT]** `write-boot-to-sd.sh` (kept in the build workspace, not in this repository) writes the 4 Pro boot0 at sector 16 and the
+EDK2 package at sector 32800 of that card after verifying both areas are zero. It has not been run.

@@ -1,0 +1,7 @@
+# Build environment for edk2-a733 firmware (Orange Pi 4 Pro): same distribution as the target OS image (Ubuntu 26.04). Cross-compiles AArch64 on x86_64.
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential gcc-aarch64-linux-gnu python3 python3-venv python3-pip \
+    uuid-dev nasm iasl acpica-tools git ca-certificates u-boot-tools device-tree-compiler faketime \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
