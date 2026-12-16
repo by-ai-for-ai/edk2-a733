@@ -40,8 +40,8 @@ ESP_MB=1024                        # the ESP cannot grow after install (root fol
 case $DISTRO in
   ubuntu) SUITE=resolute; MIRROR=http://ports.ubuntu.com/ubuntu-ports; COMPONENTS="main restricted universe multiverse"
           NAME=Ubuntu; IMGNAME=ubuntu-26.04; LOGIN=ubuntu; KEYRING= ;;
-  # Debian: the PowerVR Mesa build and libteflon in $ART are built against Ubuntu 26.04's libraries, so a Debian image
-  # leaves them out: the desktop draws with Mesa's software renderer and there is no NPU demo until they are rebuilt.
+  # Debian: its own PowerVR Mesa build ($ART/gpu/mesa-*-trixie-arm64). libteflon is built against Ubuntu 26.04's
+  # libraries only, so there is no NPU demo in a Debian image yet.
   debian) SUITE=trixie; MIRROR=http://deb.debian.org/debian; COMPONENTS="main contrib non-free non-free-firmware"
           NAME=Debian; IMGNAME=debian-13; LOGIN=debian; KEYRING=--keyring=/usr/share/keyrings/debian-archive-keyring.gpg ;;
   *) echo "DISTRO must be ubuntu or debian"; exit 1 ;;
@@ -57,9 +57,9 @@ CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_dat
 
 case $DISTRO-$FLAVOR in
   ubuntu-gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
-  ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman" ;;
+  ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman labwc xwayland wlr-randr" ;;
   # Debian's standard XFCE task, without the office suite it recommends (about 400 MB; "apt install libreoffice" adds it)
-  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome libreoffice-core- libreoffice-common-" ;;
+  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome labwc xwayland wlr-randr libreoffice-core- libreoffice-common-" ;;
   *-server)     DESKTOP= ;;                      # no desktop: console and SSH
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
@@ -78,9 +78,9 @@ echo "$GPU_FW_SHA  $ART/gpu/$GPU_FW" | sha256sum -c --quiet
 [ -f $ART/gpu/LICENSE.powervr ] || { echo "missing $ART/gpu/LICENSE.powervr"; exit 1; }
 if [ $DISTRO = ubuntu ]; then
   grep -q " libteflon.so\$" $ART/SHA256SUMS || { echo "libteflon.so is not listed in $ART/SHA256SUMS"; exit 1; }
-  MESA_TAR=$(ls $ART/gpu/mesa-*-a733-arm64.tar.xz | head -1)
-  [ -f "$MESA_TAR" ] || { echo "missing the PowerVR Mesa tarball in $ART/gpu"; exit 1; }
 fi
+MESA_TAR=$(ls $ART/gpu/mesa-*-a733-$SUITE-arm64.tar.xz | head -1)   # built against this release's libraries
+[ -f "$MESA_TAR" ] || { echo "missing the PowerVR Mesa tarball for $SUITE in $ART/gpu"; exit 1; }
 for f in $HERE/grub/grub.cfg $HERE/rootfs/a733-firstboot $HERE/rootfs/a733-esp-generator; do [ -f $f ] || { echo "missing $f"; exit 1; }; done
 
 mkdir -p $OUT
@@ -110,8 +110,8 @@ echo "== 2. board support"
 mkdir -p $R/usr/lib/modules; rm -rf $R/usr/lib/modules/$KVER
 tar -C $R/usr/lib/modules -xzf $ART/modules-$KVER.tgz
 rm -f $R/usr/lib/modules/$KVER/build $R/usr/lib/modules/$KVER/source   # links into the build host
-# GPU: Mesa with the PowerVR fixes (/usr/local only; Ubuntu build) + Imagination's firmware and its licence
-[ $DISTRO = ubuntu ] && tar -C $R -xpJf "$MESA_TAR"
+# GPU: Mesa with the PowerVR fixes (/usr/local and /etc/glvnd) + Imagination's firmware and its licence
+tar -C $R -xpJf "$MESA_TAR"
 install -D -m 644 $ART/gpu/$GPU_FW $R/usr/lib/firmware/powervr/$GPU_FW
 install -D -m 644 $ART/gpu/LICENSE.powervr $R/usr/share/doc/a733-powervr-firmware/LICENSE.powervr
 # NPU: Mesa Teflon delegate for TensorFlow Lite / LiteRT (libteflon.so; source: Mesa 3978c342 + linux-a733 mesa/npu)
@@ -154,12 +154,15 @@ cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
 install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-gpu-name.rules
 mkdir -p $R/etc/systemd/system.conf.d && install -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/etc/systemd/system.conf.d/60-a733-watchdog.conf
 mkdir -p $R/etc/X11/xorg.conf.d && install -m 644 $HERE/rootfs/20-a733-display.conf $R/etc/X11/xorg.conf.d/20-a733-display.conf
-if [ $DISTRO = debian ]; then
-  # Debian's own Mesa (no PowerVR build yet): Xorg's glamor picks the NPU (etnaviv, no 3D) as its render device and the
-  # server dies with "AddScreen/ScreenInit failed". Draw without glamor; OpenGL programs then use Mesa's llvmpipe.
+if [ $FLAVOR = xfce ]; then
+  # Xorg (login screen, and the X11 session as the fallback) draws with the CPU: glamor on zink is 10 to 30 times slower.
   sed -i 's|^\tDriver     "modesetting"$|&\n\tOption     "AccelMethod" "none"|' $R/etc/X11/xorg.conf.d/20-a733-display.conf
   grep -q 'AccelMethod' $R/etc/X11/xorg.conf.d/20-a733-display.conf || { echo "display config: AccelMethod not inserted"; exit 1; }
+  install -m 644 $HERE/rootfs/62-a733-display-link.rules $R/etc/udev/rules.d/62-a733-display-link.rules
 fi
+for t in man-db fstrim e2scrub_all apt-daily apt-daily-upgrade fwupd-refresh; do
+  install -D -m 644 $HERE/rootfs/a733-after-boot.conf $R/etc/systemd/system/$t.timer.d/a733-after-boot.conf
+done
 printf 'aic8800_fdrv\n' > $R/etc/modules-load.d/aic8800.conf
 # a733-config: SPI firmware status/backup/update (Orange Pi 4 Pro only; refuses other boards by compatible)
 install -m 755 $HERE/../../tools/a733-config/a733-config $R/usr/local/sbin/a733-config
@@ -192,6 +195,7 @@ chroot $R bash -euxc "
     /opt/a733-npu/bin/pip install --no-cache-dir $NPU_PIP
     /opt/a733-npu/bin/python -c 'import ai_edge_litert.interpreter, numpy, PIL'
   fi
+  systemctl disable e2scrub_reap.service 2>/dev/null || true   # LVM snapshots only; 11 s of SD card reads at every boot
   systemctl mask fwupd-refresh.timer   # LVFS has no firmware for these boards; it only failed on clockless first boots
   printf '[zram0]\\nzram-size = min(ram / 2, 4096)\\ncompression-algorithm = lzo-rle\\nswap-priority = 100\\n' > /etc/systemd/zram-generator.conf
   apt-get -y purge 'linux-image-*' 'linux-modules-*' 2>/dev/null || true
@@ -220,6 +224,24 @@ chroot $R bash -euxc "
   rm -f /etc/ssh/ssh_host_*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id
 "
 umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
+if [ $FLAVOR = xfce ]; then   # after the packages: these must win over their files
+  [ -f $R/usr/share/wayland-sessions/xfce-wayland.desktop ] || { echo "no XFCE Wayland session in this image"; exit 1; }
+  cat $HERE/rootfs/a733-wayland.env >> $R/etc/environment
+  install -D -m 644 $HERE/rootfs/50-a733-xfce-session.conf $R/etc/lightdm/lightdm.conf.d/50-a733-xfce-session.conf
+  for d in $(ls -d $R/etc/xdg/xdg-*/xfce4 $R/etc/xdg/xfce4 2>/dev/null); do
+    X=$d/xfconf/xfce-perchannel-xml/xfwm4.xml
+    if [ -f $X ]; then
+      python3 - $X <<'PY'
+import sys, xml.etree.ElementTree as E
+t = E.parse(sys.argv[1]); g = t.getroot().find("property[@name='general']")
+if g is None: g = E.SubElement(t.getroot(), 'property', name='general', type='empty')
+v = g.find("property[@name='vblank_mode']")
+if v is None: v = E.SubElement(g, 'property', name='vblank_mode')
+v.set('type', 'string'); v.set('value', 'off'); t.write(sys.argv[1], encoding='UTF-8', xml_declaration=True)
+PY
+    else install -D -m 644 $HERE/rootfs/a733-xfwm4.xml $X; fi
+  done
+fi
 
 # NetworkManager must own the network devices. GNOME's ubuntu-settings ships this netplan file; XFCE has no
 # equivalent (the Xubuntu installer writes it), so without it every device stays 'unmanaged' and nothing connects.

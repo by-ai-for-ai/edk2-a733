@@ -1,0 +1,3 @@
+# /dev/dri/a733-display = the display controller (HDMI/DP). The by-path name contains a ':', which separates devices in
+# wlroots' WLR_DRM_DEVICES, so it cannot be used there.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="sunxi-drm", SYMLINK+="dri/a733-display"

@@ -1,0 +1,8 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!-- X11 session only. vblank_mode=auto takes xfwm4's OpenGL compositor, which aborts at login on this GPU's GLX
+     (no GLX_EXT_texture_from_pixmap) and leaves the desktop without a window manager. "off" = XRender compositor. -->
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="vblank_mode" type="string" value="off"/>
+  </property>
+</channel>
