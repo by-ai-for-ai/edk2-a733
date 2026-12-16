@@ -26,10 +26,10 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   TRUE,                            // EnableDc1Sw1: YT8531 Ethernet PHY 3.3 V
   TRUE,                            // HasSpiNor: 16 MB XMC
   TRUE,                            // HasEthernet
-  0,                               // GmacGlue: not measured on a 4 Pro yet (firmware Ethernet not built for it)
-  A733_PIN_NONE,                   // GmacPhyReset: vendor DT reset-gpios is empty
-  FALSE,                           // HasWifiAic8800: not brought up in the firmware on this board yet
-  A733_PIN_NONE                    // WifiReset
+  0x00011145,                      // GmacGlue: read live at 0x04508000 under vendor Linux 6.6.98 (RGMII, transmit clock from the PHY, aw,rgmii-clk-ext)
+  A733_PIN_NONE,                   // GmacPhyReset: none - vendor DT ethernet-phy@1 reset-gpios is empty
+  TRUE,                            // HasWifiAic8800: vendor DT rfkill/wlan wlan_busnum 1 (SMHC1), rails bldo5 + cldo1 at 1.8 V
+  A733_PIN_DEF ('M', 1, 0)         // WifiReset: vendor DT wlan_regon <R_PIO 1 1 0> = PM1, active low
 };
 
 CONST A733_BOARD_DESC *
