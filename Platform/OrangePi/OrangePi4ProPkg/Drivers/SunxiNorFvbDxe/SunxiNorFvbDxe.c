@@ -1284,6 +1284,12 @@ NorBringUp (
   if ((Id[0] == 0x00) || (Id[0] == 0xFF)) {
     return FALSE;
   }
+  // The guard windows sit at 0xF00000 and 0xFFF000: only valid on a flash of at least 16 MB (JEDEC capacity
+  // byte 0x18 = 2^24). On a smaller part the 24-bit address wraps and an erase would land on the boot code.
+  if (Id[2] < 0x18) {
+    DEBUG ((DEBUG_ERROR, "NORFVB: JEDEC capacity %02x is below 16 MB, not touching the flash\n", Id[2]));
+    return FALSE;
+  }
   // Winbond-style layout (verified): BP2..0 = SR1[4:2], CMP = SR2[6], WPS = SR3[2].
   if (((Sr1 & 0x1C) != 0) || ((Sr2 & BIT6) != 0) || ((Sr3 & BIT2) != 0)) {
     DEBUG ((DEBUG_ERROR, "NORFVB: flash is write-protected, not touching it\n"));
@@ -1340,6 +1346,13 @@ SunxiNorFvbDxeEntry (
   } else {
     // The window is ours alone (guarded; blank in the factory image), so an
     // invalid header means blank or our own interrupted format: reformat.
+    if (mFlashOk && !Blank) {
+      // Never erase what is not provably ours: a non-blank window without a valid header could be another
+      // program's data. The variables stay in RAM for this boot; erase the window by hand to get them back.
+      DEBUG ((DEBUG_ERROR, "NORFVB: window is not blank and has no valid header, refusing to format\n"));
+      mFlashOk = FALSE;
+      SetMem (mShadow, FVB_LENGTH, 0xFF);
+    }
     DEBUG ((DEBUG_ERROR, "NORFVB: %a -> formatting\n", Blank ? "blank" : "INVALID header"));
     Status = FvbFormat ();
     if (EFI_ERROR (Status)) {
