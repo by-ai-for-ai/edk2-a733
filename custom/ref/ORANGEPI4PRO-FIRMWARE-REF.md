@@ -161,9 +161,45 @@ allwinner/sun60i-a733-orangepi-4-pro.dtb`, `SUNXI_BOOT0_SDCARD_FEX boot0_sdcard_
 `WifiReset A733_PIN_DEF('M', 1, 0)`, `GmacPhyReset A733_PIN_NONE`, each with a comment naming the live source.
 Still to prove on hardware: Ethernet link/DHCP and SDIO function 2 of the AIC8800D80 in the firmware (needs B5).
 
-**[TASK B5]** Build the 4 Pro from the Zero 4 DSC/FDF: keep `SunxiNorFvbDxe` and the PCIe/NVMe drivers of the 4 Pro,
-use the shared network, installer, TRNG and Wi-Fi drivers.
-Accept when: the firmware boots the r7 image and "Install an OS" lists the signed OS list on the 4 Pro over the on-board Ethernet.
+**[FACT B5 built]** `OrangePi4Pro.dsc` and `.fdf` are now the Zero 4 shared stack with the 4 Pro parts kept
+(commit following `5420d65`). Source: `git diff` of both files against `5420d65`.
+
+Kept from the previous 4 Pro DSC/FDF (checked with `comm` over every `.inf` and PCD line: nothing else missing):
+`SunxiNorFvbDxe` (persistent UEFI variables on the 16 MB SPI-NOR, NV region PCDs `0x412C0000/0x41300000/0x41302000`,
+`PcdEmuVariableNvModeEnable FALSE`), `SunxiPcieDxe` + `NvmExpressDxe` + `SunxiNonDiscoverablePciDeviceDxe` (NVMe),
+`SunxiHdmiDxe` + `SunxiSimpleFbGopDxe` + `OrangePiLogoDxe`, `SunxiMmcDxe`, `SunxiUsbDxe`, `SunxiPmicDxe`,
+`SunxiSmbiosDxe`, `SunxiSocHandoffDxe`, `SunxiSpiDxe`, `BootDebian`, `ByaiUiApp`, `OrangePi4ProBoardLib`, `FD base 0x41000000`.
+
+Replaced: `MdeModulePkg` `UsbBusDxe` by `Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe` (upstream plus CDC configuration
+choice, needed by USB network adapters); `NetLib` by `NetworkPkg/NetworkLibs.dsc.inc`.
+
+Added from the Zero 4: `SunxiGmacPlatformDxe`, `DwcEqosSnpDxe` (on-board Ethernet), `NetworkCommon`, `UsbCdcEcm`,
+`UsbCdcNcm`, `UsbRndis` (USB network adapters), NetworkPkg IPv4/DHCP/DNS/TCP/HTTP, `Hash2DxeCrypto`, `SunxiCeTrngDxe`,
+`SunxiAic8800Dxe` (Wi-Fi), `InstallOs` (`PcdInstallOsBoardId "opi4pro"`, the id used by the installer plan) and `ByaiMenu`.
+
+Left out on purpose: `SunxiSdFvbDxe` (settings on an SD card; the 4 Pro has SPI-NOR), `SunxiTypecDpDxe` and `DpProbe`
+(USB-C DisplayPort exists on the Zero 3W only; `A733-BOARD-FACTS.md` lines 42-46 record that the OPi 4 Pro tree has no DP),
+`WifiTest` (bench application).
+
+**[FACT]** Build: `custom/build/build-4pro.sh` in container `edk2-a733-build:u2404` (GCC 13.3), 67 s wall including BaseTools;
+RC 0; FD 3 416 064 bytes, sha256 `51ecedbc5393f800...` before the entry patch. Module sizes in the FD: `InstallOs` 1 691 648,
+`SunxiAic8800Dxe` 811 008, `ByaiMenu` 495 616, `DwcEqosSnpDxe` 45 056, `SunxiGmacPlatformDxe` 24 576, `SunxiNorFvbDxe` 32 768.
+
+**[FACT]** First build failed in `XzDecodeLib.c`: `xz.h` includes `<stdint.h>`, GCC's header then includes the build machine's
+`/usr/include/stdint.h`, which needs `bits/libc-header-start.h` (error `fatal error: bits/libc-header-start.h: No such file`).
+Fix in this commit: `-ffreestanding` in `XzDecodeLib.inf` `[BuildOptions]`; the XZ Embedded sources stay untouched.
+
+**[FACT]** Entry patch with `custom/build/patch-entry.py`: `0x14000000 -> 0x140128a4`, `_ModuleEntryPoint` at FD `+0x4a294`.
+The tool header records the same target (`FD+0x4a294`) for the working v0.7.0-beta.1 `a7a-inst3.fd`.
+
+**[FACT]** `mkpackage.py` with the Armbian `boot_package.fex` (`7650f29c...`) and `stub.bin`: Gate A PASS, Gate B PASS,
+package `0x390000` bytes, sha256 `30d902a78aba6bb0e3db57eae5ff0a8dc9b8dcf1f0144873d58091555298bab3`; stub reports
+"EDK2 entered at EL2 (KVM)", vendor BL31 TF-A v2.5.
+
+**[TASK B5-test]** Boot this package on the 4 Pro (SD route, boot0 `9213f1c5...` at sector 16, package at sector 32800).
+Accept when, on the serial console and the TV: the firmware reaches the boot menu, GMAC0 obtains a DHCP lease,
+"Install an OS" lists the signed list, the variable store survives a power cycle, the NVMe disk appears, the maintainer
+confirms the picture. The SD card is reserved; the maintainer decides when it is written.
 
 ## 4. HDMI
 
