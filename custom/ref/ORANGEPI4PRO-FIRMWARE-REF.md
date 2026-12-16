@@ -346,3 +346,11 @@ decision for this firmware, over the choices of the upstream project.
 
 **[FACT]** Ethernet PHY reset: the maintainer's working board never drives PH16; the vendor device tree has `reset-gpios` empty.
 Decision: `GmacPhyReset = A733_PIN_NONE` in `OrangePi4ProBoardLib.c`.
+
+**[FACT]** PCIe slot power: the maintainer's working board drives no GPIO for it. The vendor device tree gives the PCIe node
+`pcie3v3-supply = <axp8191-dcdc1>` (always-on, 3.3 V, live) and `reset-gpios` = PD22, `wake-gpios` = PD21; PL3 appears only as
+the S-UART pin pair PL2/PL3 (`arisc_config/s_uart_config`, function 3, status disabled). Decision: `PciePower = A733_PIN_NONE`
+(the earlier firmware drove PL3 high as "M.2 slot 3.3 V enable"; that pin is not driven by the working board).
+
+**[FACT]** PCIe WAKE#: the vendor driver (`pcie-sunxi-plat.c:1005-1009`) requests `wake` with `GPIOD_OUT_HIGH` and sets it as an output
+at level 1; the firmware does the same (`PcieWake = PD21`, level 1). Matches the working board.
