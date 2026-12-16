@@ -57,9 +57,9 @@ CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_dat
 
 case $DISTRO-$FLAVOR in
   ubuntu-gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
-  ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman labwc xwayland wlr-randr" ;;
+  ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman labwc xwayland wlr-randr swaylock" ;;
   # Debian's standard XFCE task, without the office suite it recommends (about 400 MB; "apt install libreoffice" adds it)
-  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome labwc xwayland wlr-randr libreoffice-core- libreoffice-common-" ;;
+  debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome labwc xwayland wlr-randr swaylock libreoffice-core- libreoffice-common-" ;;
   *-server)     DESKTOP= ;;                      # no desktop: console and SSH
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
@@ -228,18 +228,21 @@ if [ $FLAVOR = xfce ]; then   # after the packages: these must win over their fi
   [ -f $R/usr/share/wayland-sessions/xfce-wayland.desktop ] || { echo "no XFCE Wayland session in this image"; exit 1; }
   cat $HERE/rootfs/a733-wayland.env >> $R/etc/environment
   install -D -m 644 $HERE/rootfs/50-a733-xfce-session.conf $R/etc/lightdm/lightdm.conf.d/50-a733-xfce-session.conf
+  install -m 755 $HERE/rootfs/a733-lock $R/usr/local/bin/a733-lock
   for d in $(ls -d $R/etc/xdg/xdg-*/xfce4 $R/etc/xdg/xfce4 2>/dev/null); do
-    X=$d/xfconf/xfce-perchannel-xml/xfwm4.xml
-    if [ -f $X ]; then
-      python3 - $X <<'PY'
-import sys, xml.etree.ElementTree as E
-t = E.parse(sys.argv[1]); g = t.getroot().find("property[@name='general']")
-if g is None: g = E.SubElement(t.getroot(), 'property', name='general', type='empty')
-v = g.find("property[@name='vblank_mode']")
-if v is None: v = E.SubElement(g, 'property', name='vblank_mode')
-v.set('type', 'string'); v.set('value', 'off'); t.write(sys.argv[1], encoding='UTF-8', xml_declaration=True)
+    python3 - $d/xfconf/xfce-perchannel-xml $HERE/rootfs <<'PY'
+# set one default per channel: edit the distribution's file if there is one, else install ours
+import os, shutil, sys, xml.etree.ElementTree as E
+d, src = sys.argv[1:]; os.makedirs(d, exist_ok=True)
+for ch, key, val in (('xfwm4', 'vblank_mode', 'off'), ('xfce4-session', 'LockCommand', '/usr/local/bin/a733-lock')):
+    f = f'{d}/{ch}.xml'
+    if not os.path.exists(f): shutil.copyfile(f'{src}/a733-{ch}.xml', f); os.chmod(f, 0o644); continue
+    t = E.parse(f); r = t.getroot(); g = r.find("property[@name='general']")
+    if g is None: g = E.SubElement(r, 'property', name='general', type='empty')
+    v = g.find(f"property[@name='{key}']")
+    if v is None: v = E.SubElement(g, 'property', name=key)
+    v.set('type', 'string'); v.set('value', val); t.write(f, encoding='UTF-8', xml_declaration=True)
 PY
-    else install -D -m 644 $HERE/rootfs/a733-xfwm4.xml $X; fi
   done
 fi
 

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lock the screen (xflock4 runs this: the panel's Lock Screen and Ctrl+Alt+L). light-locker and xfce4-screensaver only work
+# on X11, so the Wayland session uses swaylock: type the password and press Enter (nothing is shown until a key is pressed).
+if [ -n "$WAYLAND_DISPLAY" ]; then exec swaylock -f -c 1b2440 --indicator-idle-visible; fi
+if command -v light-locker-command >/dev/null; then exec light-locker-command -l; fi
+exec xfce4-screensaver-command --lock
