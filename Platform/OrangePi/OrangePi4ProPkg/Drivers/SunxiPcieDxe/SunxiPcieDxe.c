@@ -28,6 +28,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
 #include <Library/A733BoardLib.h>
+#include <Guid/EventGroup.h>
 
 #define CCU                 0x02002000UL
 #define CCU_PCIE_AUX        (CCU + 0x1380)   // 24M /1, gate b31
@@ -210,6 +211,40 @@ AtuOutbound (
 #define NVME_BAR0       0x22100000UL
 #define NVME_BAR0_SIZE  0x4000UL
 
+//
+// OS hand-off: NvmExpressDxe shuts the controller down on reset/shutdown only, so at ExitBootServices
+// the SSD is still enabled with live queues that point into firmware memory - the "wedged SSD" state
+// that the project's kernel patch 0001 has to reset on every boot. Leave it clean: normal shutdown
+// (CC.SHN = 01, flushes the SSD's cache), wait for it, then CC.EN = 0 and wait for CSTS.RDY = 0.
+// Bounded waits, no allocation, no prints (ExitBootServices context).
+//
+STATIC EFI_EVENT  mNvmeExitBsEvent;
+
+STATIC
+VOID
+EFIAPI
+NvmeOnExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  UINT32  Cc;
+  UINTN   T;
+
+  if ((MmioRead32 (NVME_BAR0 + 0x1c) == 0xFFFFFFFF) || ((MmioRead32 (NVME_BAR0 + 0x14) & 1) == 0)) {
+    return;                                                    // not reachable, or already disabled
+  }
+  Cc = MmioRead32 (NVME_BAR0 + 0x14);
+  MmioWrite32 (NVME_BAR0 + 0x14, (Cc & ~(UINT32)(3 << 14)) | (1 << 14));        // SHN = normal shutdown
+  for (T = 0; (T < 100) && (((MmioRead32 (NVME_BAR0 + 0x1c) >> 2) & 3) != 2); T++) {
+    gBS->Stall (1000);                                         // SHST = shutdown complete, up to 100 ms
+  }
+  MmioWrite32 (NVME_BAR0 + 0x14, MmioRead32 (NVME_BAR0 + 0x14) & ~(UINT32)(1 | (3 << 14)));   // EN = 0
+  for (T = 0; (T < 500) && ((MmioRead32 (NVME_BAR0 + 0x1c) & 1) != 0); T++) {
+    gBS->Stall (1000);                                         // RDY = 0, up to 500 ms
+  }
+}
+
 STATIC
 VOID
 NvmeHandOff (
@@ -243,23 +278,35 @@ NvmeHandOff (
              (UINT64)NVME_BAR0_SIZE
              );
   DEBUG ((DEBUG_ERROR, "PCIE: NVMe registered for NvmExpressDxe: %r\n", Status));
+  if (!EFI_ERROR (Status)) {
+    gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_NOTIFY, NvmeOnExitBootServices, NULL,
+                        &gEfiEventExitBootServicesGuid, &mNvmeExitBsEvent);
+  }
 }
 
+//
+// Cold-start link sequence, as the project's kernel patch 0001 (pcie-sunxi-rc.c) does on every boot:
+// a previous stage may have left the link up and the SSD wedged, and is_link_up can read "up" for a
+// while after PERST# is asserted. So the link state decides nothing at the start: assert PERST#, wait
+// until the link really drops, release PERST#, restart the LTSSM explicitly, wait for the link, then
+// give the SSD time to answer configuration reads (300 ms in the kernel). The initramfs recovery rescans
+// up to five times when the root port has no endpoint: the same bounded retry is done here.
+//
+#define PCIE_ATTEMPTS        5
+#define PCIE_TPVPERL_US      100000     // PERST# asserted time (kernel msleep(100))
+#define PCIE_DROP_TRIES      50         // wait up to 500 ms for the link to drop under PERST#
+#define PCIE_TRAIN_START_US  200000     // let the training start before trusting the status bits
+#define PCIE_LINK_TRIES      30         // then poll up to 3 s for the link
+#define PCIE_SSD_SETTLE_US   300000     // the SSD needs time before it answers configuration reads
+
 STATIC
-BOOLEAN
-PcieLinkUp (
+VOID
+PcieSetupRoot (
   VOID
   )
 {
   UINT32  V;
   UINT8   Cap;
-  UINTN   T;
-
-  MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);           // ltssm disable
-  MmioOr32 (LTSSM_CTRL, BIT6);                     // RC (live Linux 0x41)
-  // PERST#: asserted since M1; hold 100 ms then release.
-  gBS->Stall (100000);
-  A733GpioSetLevel (&A733GetBoardDesc ()->PciePerst, (UINT8)!A733GetBoardDesc ()->PciePerst.Level);
 
   // set_rate: link cap/ctl2 = Gen3, 1 lane.
   Cap = (UINT8)MmioRead32 (DBI + 0x34);
@@ -287,26 +334,69 @@ PcieLinkUp (
   MmioWrite16 (DBI + 0x0a, 0x0604);                                  // class: PCI bridge
   MmioAnd32 (DBI + 0x8bc, ~(UINT32)BIT0);
   MmioOr32 (DBI + 0x80c, BIT17);                                     // speed change
+}
 
-  // establish_link
-  MmioOr32 (LTSSM_CTRL, BIT0);
-  for (T = 0; T < 20; T++) {
-    V = MmioRead32 (LINK_STAT);
-    if ((V & 0x3) == 0x3) {
-      break;
+STATIC
+BOOLEAN
+PcieLinkUp (
+  VOID
+  )
+{
+  CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
+  UINT32                 V;
+  UINT8                  Cap;
+  UINTN                  T;
+  UINTN                  Attempt;
+  BOOLEAN                Up;
+
+  Cap = (UINT8)MmioRead32 (DBI + 0x34);
+  while ((Cap != 0) && ((MmioRead32 (DBI + Cap) & 0xFF) != 0x10)) {
+    Cap = (UINT8)(MmioRead32 (DBI + Cap) >> 8);
+  }
+
+  for (Attempt = 0; Attempt < PCIE_ATTEMPTS; Attempt++) {
+    // 1. Endpoint reset: LTSSM off, RC mode, PERST# asserted for Tpvperl (asserted since the entry on the first attempt).
+    MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);
+    MmioOr32 (LTSSM_CTRL, BIT6);                                     // RC (live Linux 0x41)
+    A733GpioSetLevel (&Board->PciePerst, Board->PciePerst.Level);
+    gBS->Stall (PCIE_TPVPERL_US);
+    // 2. Wait until the link really drops (kernel: 50 x 10 ms); report if it does not.
+    for (T = 0; (T < PCIE_DROP_TRIES) && ((MmioRead32 (LINK_STAT) & 0x3) == 0x3); T++) {
+      gBS->Stall (10000);
     }
-    gBS->Stall (100000);
-  }
-  DEBUG ((DEBUG_ERROR, "PCIE: link %a after %u x100ms: linkstat=%08x ltssm=%08x lnksta=%08x\n",
-          ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
-          MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
-  if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+    if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+      DEBUG ((DEBUG_ERROR, "PCIE: link still reports up with PERST# asserted (attempt %u)\n", (UINT32)Attempt));
+    }
+    // 3. Release PERST#, program the root port, restart the LTSSM explicitly.
+    A733GpioSetLevel (&Board->PciePerst, (UINT8)!Board->PciePerst.Level);
+    PcieSetupRoot ();
+    MmioOr32 (LTSSM_CTRL, BIT0);
+    gBS->Stall (PCIE_TRAIN_START_US);
+    for (T = 0; T < PCIE_LINK_TRIES; T++) {
+      if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+        break;
+      }
+      gBS->Stall (100000);
+    }
+    Up = ((MmioRead32 (LINK_STAT) & 0x3) == 0x3);
+    DEBUG ((DEBUG_ERROR, "PCIE: attempt %u link %a after %u x100ms: linkstat=%08x ltssm=%08x lnksta=%08x\n",
+            (UINT32)Attempt, Up ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
+            MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
+    if (!Up) {
+      continue;
+    }
+    // 4. The SSD needs time before it answers configuration reads, then it must actually answer.
+    gBS->Stall (PCIE_SSD_SETTLE_US);
     AtuOutbound (0, 0x4 /* CFG0 */, CFG_WIN, 0x01000000 /* bus 1 dev 0 fn 0 */, 0x01000000);
+    V = MmioRead32 (CFG_WIN);
     DEBUG ((DEBUG_ERROR, "PCIE: bus1 dev0: id=%08x class=%08x bar0=%08x\n",
-            MmioRead32 (CFG_WIN), MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
-    NvmeHandOff ();
-    return TRUE;
+            V, MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
+    if ((V != 0) && (V != 0xFFFFFFFF)) {
+      NvmeHandOff ();
+      return TRUE;
+    }
   }
+  DEBUG ((DEBUG_ERROR, "PCIE: no endpoint after %u attempts\n", (UINT32)PCIE_ATTEMPTS));
   return FALSE;
 }
 
