@@ -1,0 +1,18 @@
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = A733HdmiModeLib
+  FILE_GUID      = 6B3C8E52-0D47-4F1A-9A2E-5C71D8B40F93
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = A733HdmiModeLib
+
+[Sources]
+  A733HdmiModeLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Platform/OrangePi/OrangePi4ProPkg/OrangePi4ProPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib

@@ -1,7 +1,9 @@
 // Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /** @file
-  SunxiHdmiDxe - Allwinner A733 HDMI bring-up, stage 1: a solid colour from the
-  DesignWare HDMI 2.0 TX "force video" generator, at CEA 1920x1080p60.
+  SunxiHdmiDxe - Allwinner A733 HDMI bring-up. The mode comes from the sink's EDID (read over the DesignWare DDC
+  master): 1920x1080p60 when the sink lists it, else its preferred progressive mode, else CEA 1920x1080p60 (VIC 16)
+  when no EDID can be read. The top-PHY PLL, the Synopsys PHY, the frame composer, TCON-TV and the Display Engine are
+  all programmed from that mode (A733HdmiModeLib, host-tested: for 1080p60 every value equals the proven constants).
 
   No Display Engine, no framebuffer: this proves clocks, TCON-TOP1 routing,
   the top-PHY PLL (pixel clock), the Synopsys PHY and TCON-TV timing.
@@ -20,6 +22,9 @@
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/PcdLib.h>
 #include <Guid/EventGroup.h>
+#include <Library/A733EdidLib.h>
+#include <Library/A733HdmiModeLib.h>
+#include <Protocol/SunxiDisplayMode.h>
 
 #define CCU          0x02002000UL
 #define RTC_CCU      0x07090000UL
@@ -99,26 +104,144 @@ Wait32 (
 }
 
 //
-// Live Linux 1080p60 values of the DW frame composer / video path that are
-// non-zero (byte offset, value); every other FC timing byte is zero.
+// DDC: the DesignWare I2C master reads the sink's EDID (address 0x50, segment pointer 0x30 for blocks 2 and up).
+// Register layout and timing (sfr clock 2400, standard mode 9184/10204) from the vendor dw_i2cm.c.
 //
-typedef struct {
-  UINT16  Off;
-  UINT8   Val;
-} DW_BYTE;
+#define I2CM_SLAVE       0x7E00
+#define I2CM_ADDRESS     0x7E01
+#define I2CM_OPERATION   0x7E04
+#define I2CM_DIV         0x7E07
+#define I2CM_SEGADDR     0x7E08
+#define I2CM_SOFTRSTZ    0x7E09
+#define I2CM_SEGPTR      0x7E0A
+#define I2CM_SS_HCNT_1   0x7E0B
+#define I2CM_SS_HCNT_0   0x7E0C
+#define I2CM_SS_LCNT_1   0x7E0D
+#define I2CM_SS_LCNT_0   0x7E0E
+#define I2CM_READ_BUFF0  0x7E20
+#define IH_I2CM_STAT0    0x0105       // b0 error, b1 done
 
-STATIC CONST DW_BYTE  mDwVideo[] = {
-  // TX video sampler, video packetizer
-  { 0x0200, 0x01 }, { 0x0201, 0x07 }, { 0x0802, 0x07 }, { 0x0804, 0x47 },
-  // FC: INVIDCONF (HDMI mode, +sync, DE high), active/blank/front/sync (1080p)
-  { 0x1000, 0x78 }, { 0x1001, 0x80 }, { 0x1002, 0x07 }, { 0x1003, 0x18 }, { 0x1004, 0x01 },
-  { 0x1005, 0x38 }, { 0x1006, 0x04 }, { 0x1007, 0x2d }, { 0x1008, 0x58 }, { 0x100a, 0x2c },
-  { 0x100c, 0x04 }, { 0x100d, 0x05 }, { 0x1011, 0x0c }, { 0x1012, 0x20 }, { 0x1013, 0x01 },
-  { 0x1014, 0x0b }, { 0x1015, 0x16 }, { 0x1016, 0x21 },
-  // FC: AVI infoframe (VIC 16) and packet scheduling as live
-  { 0x1018, 0x01 }, { 0x1019, 0x4c }, { 0x101a, 0xa8 }, { 0x101b, 0x08 }, { 0x101c, 0x10 },
-  { 0x1025, 0x10 }, { 0x1029, 0x03 }, { 0x102a, 0x1b }, { 0x1030, 0x0c },
-};
+STATIC
+VOID
+DdcInit (
+  VOID
+  )
+{
+  Wr8Mask (I2CM_SOFTRSTZ, BIT0, FALSE);
+  Wr8Mask (I2CM_DIV, BIT3, FALSE);                  // standard mode
+  Wr8 (I2CM_SS_LCNT_1, (UINT8)(245 >> 8));          // ceil (2400 * 10204 / 100000)
+  Wr8 (I2CM_SS_LCNT_0, (UINT8)245);
+  Wr8 (I2CM_SS_HCNT_1, (UINT8)(221 >> 8));          // ceil (2400 * 9184 / 100000)
+  Wr8 (I2CM_SS_HCNT_0, (UINT8)221);
+}
+
+STATIC
+BOOLEAN
+DdcReadBlock (
+  IN  UINT8  Block,
+  OUT UINT8  *Out
+  )
+{
+  UINT8    Seg;
+  UINT8    Base;
+  UINT8    Done;
+  UINT8    St;
+  UINTN    I;
+  UINTN    K;
+  UINTN    T;
+  UINTN    Retry;
+
+  Seg  = Block / 2;
+  Base = (UINT8)((Block % 2) * 128);
+  Wr8 (I2CM_SLAVE, 0x50);
+  if (Seg != 0) {
+    Wr8 (I2CM_SEGADDR, 0x30);
+    Wr8 (I2CM_SEGPTR, Seg);
+  }
+  for (I = 0; I < 128; I += 8) {
+    Done = 0;
+    for (Retry = 0; (Retry < 6) && !Done; Retry++) {
+      Wr8 (IH_I2CM_STAT0, 0x03);
+      Wr8 (I2CM_ADDRESS, (UINT8)(Base + I));
+      Wr8 (I2CM_OPERATION, (Seg != 0) ? 0x08 : 0x04);          // RD8 (EXT with a segment)
+      St = 0;
+      for (T = 0; (T < 200) && (St == 0); T++) {
+        gBS->Stall (100);                                       // up to 20 ms (vendor: 10 ms)
+        St = Rd8 (IH_I2CM_STAT0);
+      }
+      Wr8 (IH_I2CM_STAT0, St);
+      if (((St & 0x01) == 0) && ((St & 0x02) != 0)) {
+        Done = 1;
+      }
+    }
+    if (!Done) {
+      return FALSE;
+    }
+    for (K = 0; K < 8; K++) {
+      Out[I + K] = Rd8 (I2CM_READ_BUFF0 + K);
+    }
+  }
+  return TRUE;
+}
+
+#define EDID_MAX_BLOCKS  4
+
+STATIC A733_EDID_INFO  mEdidInfo;
+STATIC UINT8           mEdid[EDID_MAX_BLOCKS * A733_EDID_BLOCK_SIZE];
+
+//
+// Wait (bounded) for the sink's hot-plug line, then read and parse the EDID. FALSE: no usable EDID.
+//
+STATIC
+BOOLEAN
+ReadSinkEdid (
+  VOID
+  )
+{
+  UINTN    T;
+  UINTN    Attempt;
+  UINTN    Blocks;
+  UINTN    B;
+  BOOLEAN  Ok;
+
+  DdcInit ();
+  Wr8Mask (PHY_CONF0, BIT2, TRUE);                  // ENHPDRXSENSE: the HPD level is readable in PHY_STAT0
+  for (T = 0; T < 40; T++) {                        // up to 2 s
+    if ((Rd8 (PHY_STAT0) & BIT1) != 0) {
+      break;
+    }
+    gBS->Stall (50000);
+  }
+  DEBUG ((DEBUG_ERROR, "HDMI: HPD=%u after %u x 50 ms\n", (Rd8 (PHY_STAT0) >> 1) & 1, (UINT32)T));
+
+  for (Attempt = 0; Attempt < 3; Attempt++) {
+    gBS->Stall (50000);
+    DdcInit ();
+    if (!DdcReadBlock (0, mEdid) || !A733EdidBlockIsValid (mEdid) || !A733EdidHeaderIsValid (mEdid)) {
+      continue;
+    }
+    Blocks = 1 + A733EdidExtensionCount (mEdid);
+    if (Blocks > EDID_MAX_BLOCKS) {
+      Blocks = EDID_MAX_BLOCKS;
+    }
+    Ok = TRUE;
+    for (B = 1; B < Blocks; B++) {
+      if (!DdcReadBlock ((UINT8)B, mEdid + B * A733_EDID_BLOCK_SIZE)) {
+        Ok = FALSE;
+        break;
+      }
+    }
+    if (!Ok) {
+      Blocks = 1;                                   // the base block alone still gives the timings
+    }
+    if (!EFI_ERROR (A733EdidParse (mEdid, Blocks * A733_EDID_BLOCK_SIZE, &mEdidInfo))) {
+      DEBUG ((DEBUG_ERROR, "HDMI: EDID %u block(s), %u mode(s), monitor '%a'\n", (UINT32)Blocks, (UINT32)mEdidInfo.ModeCount,
+              mEdidInfo.MonitorName));
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
 
 STATIC
 BOOLEAN
@@ -175,9 +298,10 @@ PpuOn (
 #define DE_VCH0       (DE + 0x101000)
 #define DE_BLD        (DE + 0x281000)
 #define DE_FMT        (DE + 0x285000)
-#define FB_W          1920
-#define FB_H          1080
-#define FB_PITCH      (FB_W * 4)
+STATIC UINT32  mW = 1920;
+STATIC UINT32  mH = 1080;
+#define FB_SIZE_REG   ((((UINT32)mH - 1) << 16) | ((UINT32)mW - 1))
+#define FB_PITCH      ((UINT32)mW * 4)
 
 EFI_PHYSICAL_ADDRESS  mFb;
 
@@ -232,19 +356,19 @@ DeStage2 (
   MmioWrite32 (DE_TOP + 0x090, 0x01000100);
   MmioWrite32 (DE_TOP + 0x094, 0x01000008);
   MmioWrite32 (DE_TOP + 0x0e0, 0x00000010);
-  MmioWrite32 (DE_TOP + 0x108, 0x0437077f);
+  MmioWrite32 (DE_TOP + 0x108, FB_SIZE_REG);
   MmioWrite32 (DE_TOP + 0x100, 0x00000001);
   MmioWrite32 (DE_TOP + 0x10c, 0x00000001);
-  // VCH0 overlay layer 0: XRGB8888 1920x1080, pitch 7680, our framebuffer.
-  MmioWrite32 (DE_VCH0 + 0x04, 0x0437077f);
+  // VCH0 overlay layer 0: XRGB8888 at the chosen mode, our framebuffer.
+  MmioWrite32 (DE_VCH0 + 0x04, FB_SIZE_REG);
   MmioWrite32 (DE_VCH0 + 0x0c, FB_PITCH);
   MmioWrite32 (DE_VCH0 + 0x18, (UINT32)mFb);
-  MmioWrite32 (DE_VCH0 + 0xe8, 0x0437077f);
+  MmioWrite32 (DE_VCH0 + 0xe8, FB_SIZE_REG);
   MmioWrite32 (DE_VCH0 + 0x00, 0xff008405);
   // Blender: pipe 0 from channel 0, black background, 1920x1080; formatter as live.
   MmioWrite32 (DE_BLD + 0x04, 0xff000000);
-  MmioWrite32 (DE_BLD + 0x08, 0x0437077f);
-  MmioWrite32 (DE_BLD + 0x8c, 0x0437077f);
+  MmioWrite32 (DE_BLD + 0x08, FB_SIZE_REG);
+  MmioWrite32 (DE_BLD + 0x8c, FB_SIZE_REG);
   MmioWrite32 (DE_BLD + 0x90, 0x03010301);
   MmioWrite32 (DE_BLD + 0x00, 0x00000101);
   MmioWrite32 (DE_FMT + 0x18, 0x00000005);
@@ -282,8 +406,20 @@ SunxiHdmiDxeEntry (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  UINTN    I;
-  BOOLEAN  Lock;
+  UINTN                        I;
+  BOOLEAN                      Lock;
+  A733_DISPLAY_TIMING          Mode;
+  A733_HDMI_PLL                Pll;
+  A733_HDMI_PHY                Phy;
+  A733_HDMI_TCON               Tcon;
+  A733_HDMI_REG8               Fc[A733_HDMI_FC_MAX_REGS];
+  UINTN                        FcCount;
+  UINT8                        Vic;
+  UINT32                       ClockKhz;
+  UINT32                       RefKhz;
+  UINT32                       XoCtrl;
+  EFI_HANDLE                   ModeHandle;
+  STATIC SUNXI_DISPLAY_MODE_PROTOCOL  ModeProtocol;
 
   // 1. Power domains: DE (pd1) and HDMI/VO1 (pd10).
   PpuOn (1);
@@ -318,38 +454,76 @@ SunxiHdmiDxeEntry (
           MmioRead32 (PCK + 0x1008), MmioRead32 (PCK + 0xA008), MmioRead32 (CCU + 0x168c),
           MmioRead32 (TCON_TOP1 + 0x20)));
 
+  // 4b. The mode: the sink's EDID, else CEA 1080p60. The frame buffer of the GOP follows it.
+  if (ReadSinkEdid ()) {
+    A733HdmiChooseMode (&mEdidInfo, (UINT32)PcdGet64 (PcdSunxiFramebufferSize), &Mode);
+  } else {
+    DEBUG ((DEBUG_ERROR, "HDMI: no EDID, using CEA 1920x1080p60\n"));
+    A733HdmiFallbackTiming (&Mode);
+  }
+  mW       = Mode.HActive;
+  mH       = Mode.VActive;
+  ClockKhz = Mode.PixelClockHz / 1000;
+  Vic      = A733HdmiVicFor (&Mode);
+  XoCtrl   = MmioRead32 (RTC_CCU + 0x160);
+  RefKhz   = A733HdmiXoRefKhz (XoCtrl);
+  DEBUG ((DEBUG_ERROR, "HDMI: mode %ux%u pixel clock %u kHz, VIC %u, hsync %c vsync %c, DCXO %u kHz (XO_CTRL %08x)\n",
+          mW, mH, ClockKhz, (UINT32)Vic, Mode.HSyncPositive ? '+' : '-', Mode.VSyncPositive ? '+' : '-', RefKhz, XoCtrl));
+  if (!A733HdmiSelectPll (RefKhz, ClockKhz, &Pll) || !A733HdmiSelectPhy (ClockKhz, &Phy)) {
+    DEBUG ((DEBUG_ERROR, "HDMI: no PLL/PHY setting for %u kHz at %u kHz reference, using 1080p60\n", ClockKhz, RefKhz));
+    A733HdmiFallbackTiming (&Mode);
+    mW       = Mode.HActive;
+    mH       = Mode.VActive;
+    ClockKhz = Mode.PixelClockHz / 1000;
+    Vic      = 16;
+    A733HdmiSelectPll (RefKhz, ClockKhz, &Pll);
+    A733HdmiSelectPhy (ClockKhz, &Phy);
+  }
+  A733HdmiTconRegs (&Mode, &Tcon);
+  FcCount = A733HdmiFcRegs (&Mode, Vic, Fc, A733_HDMI_FC_MAX_REGS);
+  DEBUG ((DEBUG_ERROR, "HDMI: PLL %08x/%08x/%08x/%08x  mpll %04x %04x %04x  drive %04x %04x %04x\n",
+          Pll.Value, Pll.Ldo, Pll.Pattern0, Pll.Pattern1, Phy.Mpll[0], Phy.Mpll[1], Phy.Mpll[2],
+          Phy.Drive[0], Phy.Drive[1], Phy.Drive[2]));
+
+  // The GOP driver publishes the frame buffer with this size; install it before anything below can fail.
+  ModeProtocol.Width  = mW;
+  ModeProtocol.Height = mH;
+  ModeProtocol.Pitch  = mW * 4;
+  ModeHandle          = NULL;
+  gBS->InstallProtocolInterface (&ModeHandle, &gSunxiDisplayModeProtocolGuid, EFI_NATIVE_INTERFACE, &ModeProtocol);
+
   // 5. DW: PHY standby, then video path config (live values).
   Wr8Mask (MC_PHYRSTZ, BIT0, TRUE);
   Wr8Mask (PHY_CONF0, BIT4, TRUE);                 // PDDQ
   Wr8Mask (PHY_CONF0, BIT3, FALSE);                // TXPWRON off
-  for (I = 0; I < ARRAY_SIZE (mDwVideo); I++) {
-    Wr8 (mDwVideo[I].Off, mDwVideo[I].Val);
+  for (I = 0; I < FcCount; I++) {
+    Wr8 (Fc[I].Off, Fc[I].Val);
   }
   Wr8 (MC_FLOWCTRL, 0x00);                         // CSC bypass
   Wr8 (MC_CLKDIS, 0x40);                           // live: all clocks on except HDCP
   Wr8Mask (MC_SWRSTZREQ, 0x02, FALSE);             // TMDS soft reset request (self-clearing)
 
-  // 6. Top PHY: power on, PLL = 148.5 MHz from the 26 MHz DCXO (live 0xE80F5A00).
+  // 6. Top PHY: power on, PLL for the pixel clock from the DCXO (1080p60 at 26 MHz = live 0xE80F5A00).
   MmioWrite32 (TPHY + 0x00, MmioRead32 (TPHY + 0x00) | 0x17);
   MmioAnd32 (TPHY + 0x20, ~(UINT32)BIT27);         // output gate off
   MmioAnd32 (TPHY + 0x24, ~(UINT32)BIT8);          // pixel clock from PHY PLL
-  MmioAndThenOr32 (TPHY + 0x20, ~(UINT32)(0x7FFFE2), (0x0FU << 16) | (0x5AU << 8));
-  MmioWrite32 (TPHY + 0x28, 0x00035000);
-  MmioWrite32 (TPHY + 0x2C, 0x80000000);
-  MmioWrite32 (TPHY + 0x30, 0x30000000);
+  MmioAndThenOr32 (TPHY + 0x20, ~(UINT32)(0x7FFFE2), Pll.Value & 0x7FFFE2);
+  MmioWrite32 (TPHY + 0x28, Pll.Ldo);
+  MmioWrite32 (TPHY + 0x2C, Pll.Pattern0);
+  MmioWrite32 (TPHY + 0x30, Pll.Pattern1);
   MmioOr32 (TPHY + 0x20, BIT31 | BIT30);           // PLL + LDO enable
   MmioOr32 (TPHY + 0x24, BIT7);                    // level shifter gate
   MmioOr32 (TPHY + 0x20, BIT29);                   // lock detect enable
   Lock = Wait32 (TPHY + 0x40, BIT0, BIT0, 200, 100);   // vendor: 20 ms
   gBS->Stall (20);
   MmioOr32 (TPHY + 0x20, BIT27);                   // output gate on
-  DEBUG ((DEBUG_ERROR, "HDMI: TOPPHY lock=%u r00=%08x r20=%08x r24=%08x (live 00000017/E80F5A00/00000080)\n",
+  DEBUG ((DEBUG_ERROR, "HDMI: TOPPHY lock=%u r00=%08x r20=%08x r24=%08x (1080p60 at 26 MHz: 00000017/E80F5A00/00000080)\n",
           Lock, MmioRead32 (TPHY), MmioRead32 (TPHY + 0x20), MmioRead32 (TPHY + 0x24)));
   if (!Lock) {
-    return EFI_DEVICE_ERROR;
+    return EFI_SUCCESS;   // stay loaded: the display-mode protocol points into this image
   }
 
-  // 7. Synopsys PHY over the DW PHY I2C master (sun60i, 148.5 MHz, 8-bit).
+  // 7. Synopsys PHY over the DW PHY I2C master (sun60i, 8-bit; 148.5 MHz = 06:0001 10:2080 11:020A 19:0007 0E:8160 09:8188).
   Wr8Mask (MC_PHYRSTZ, BIT0, TRUE);
   Wr8Mask (PHY_CONF0, BIT4, TRUE);
   Wr8Mask (PHY_CONF0, BIT3, FALSE);
@@ -359,10 +533,10 @@ SunxiHdmiDxeEntry (
   Wr8Mask (MC_PHYRSTZ, BIT0, FALSE);
   Wr8 (JTAG_PHY_CONFIG, 0x10);                     // I2C interface
   Wr8 (PHY_I2CM_SLAVE, 0x69);
-  if (!(PhyI2cWrite (0x06, 0x0001) && PhyI2cWrite (0x10, 0x2080) && PhyI2cWrite (0x11, 0x020A) &&
-        PhyI2cWrite (0x19, 0x0007) && PhyI2cWrite (0x0E, 0x8160) && PhyI2cWrite (0x09, 0x8188)))
+  if (!(PhyI2cWrite (0x06, Phy.Mpll[0]) && PhyI2cWrite (0x10, Phy.Mpll[1]) && PhyI2cWrite (0x11, Phy.Mpll[2]) &&
+        PhyI2cWrite (0x19, Phy.Drive[0]) && PhyI2cWrite (0x0E, Phy.Drive[1]) && PhyI2cWrite (0x09, Phy.Drive[2])))
   {
-    return EFI_DEVICE_ERROR;
+    return EFI_SUCCESS;   // stay loaded: the display-mode protocol points into this image
   }
   Wr8Mask (PHY_CONF0, BIT2 | BIT1, TRUE);          // ENHPDRXSENSE, SELDATAENPOL (live 0x2e)
   Wr8Mask (PHY_CONF0, BIT4, FALSE);                // PDDQ off
@@ -372,20 +546,21 @@ SunxiHdmiDxeEntry (
   DEBUG ((DEBUG_ERROR, "HDMI: SNPS PHY lock=%u PHY_CONF0=%02x PHY_STAT0=%02x (b1=HPD, b7:4=RXSENSE)\n",
           Lock, Rd8 (PHY_CONF0), Rd8 (PHY_STAT0)));
 
-  // 8. TCON-TV: CEA 1080p60 timing, live values; enable last.
+  // 8. TCON-TV: the mode's timing (1080p60 gives the live values 07000000 8ca 077f0437 089700bf 08ca0028 002b0004
+  //    466000 465000 800001f0); enable last.
   MmioWrite32 (TCON_TV + 0x000, 0x80000000);
-  MmioWrite32 (TCON_TV + 0x088, 0x07000000);
+  MmioWrite32 (TCON_TV + 0x088, Tcon.IoPol);
   MmioWrite32 (TCON_TV + 0x08c, 0x0fffffff);
-  MmioWrite32 (TCON_TV + 0x098, 0x000008ca);
-  MmioWrite32 (TCON_TV + 0x09c, 0x077f0437);       // 1920 x 1080
-  MmioWrite32 (TCON_TV + 0x0a0, 0x089700bf);       // HT 2200, HBP+HS 192
-  MmioWrite32 (TCON_TV + 0x0a4, 0x08ca0028);       // VT 1125, VBP+VS 41
-  MmioWrite32 (TCON_TV + 0x0a8, 0x002b0004);       // HS 44, VS 5
-  MmioWrite32 (TCON_TV + 0x304, 0x00466000);
-  MmioWrite32 (TCON_TV + 0x308, 0x00465000);
+  MmioWrite32 (TCON_TV + 0x098, Tcon.Basic4);
+  MmioWrite32 (TCON_TV + 0x09c, Tcon.Basic0);
+  MmioWrite32 (TCON_TV + 0x0a0, Tcon.Basic3);
+  MmioWrite32 (TCON_TV + 0x0a4, Tcon.Basic4B);
+  MmioWrite32 (TCON_TV + 0x0a8, Tcon.Basic5);
+  MmioWrite32 (TCON_TV + 0x304, Tcon.FillStart);
+  MmioWrite32 (TCON_TV + 0x308, Tcon.FillEnd);
   MmioWrite32 (TCON_TV + 0x338, 0x00000000);       // IO tri-state OFF: outputs enabled (reset = all tri-stated!)
   MmioWrite32 (TCON_TV + 0x33c, 0x00000000);
-  MmioWrite32 (TCON_TV + 0x090, 0x800001f0);       // enable, start delay
+  MmioWrite32 (TCON_TV + 0x090, Tcon.Ctl);          // enable, start delay
   DEBUG ((DEBUG_ERROR, "HDMI: TCON-TV +90=%08x +9c=%08x io_tri=%08x/%08x\n",
           MmioRead32 (TCON_TV + 0x90), MmioRead32 (TCON_TV + 0x9c), MmioRead32 (TCON_TV + 0x338), MmioRead32 (TCON_TV + 0x33c)));
 
@@ -398,7 +573,7 @@ SunxiHdmiDxeEntry (
   if (DeStage2 () == EFI_SUCCESS) {
     Wr8Mask (FC_DBGFORCE, BIT0, FALSE);            // stop forcing; show the DE / framebuffer
     MmioAndThenOr32 (TCON_TV + 0x90, ~(UINT32)0x3, 0x0);   // TCON source = DE
-    DEBUG ((DEBUG_ERROR, "HDMI: up - 1920x1080p60, framebuffer %lx via DE352 VCH0\n", mFb));
+    DEBUG ((DEBUG_ERROR, "HDMI: up - %ux%u, framebuffer %lx via DE352 VCH0\n", mW, mH, mFb));
     gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_NOTIFY, HdmiOnExitBootServices, NULL,
                         &gEfiEventExitBootServicesGuid, &mExitBsEvent);
   }
