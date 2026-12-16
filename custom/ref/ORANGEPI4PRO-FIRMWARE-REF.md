@@ -354,3 +354,42 @@ the S-UART pin pair PL2/PL3 (`arisc_config/s_uart_config`, function 3, status di
 
 **[FACT]** PCIe WAKE#: the vendor driver (`pcie-sunxi-plat.c:1005-1009`) requests `wake` with `GPIOD_OUT_HIGH` and sets it as an output
 at level 1; the firmware does the same (`PcieWake = PD21`, level 1). Matches the working board.
+
+## 10. Hardware-write audit of the Orange Pi 4 Pro build, and the risk register
+
+**[FACT]** Context: the upstream project reports that its own Orange Pi 4 Pro test board "died this week"
+(`by-ai-for-ai/edk2-a733` issue 6, comment of 2026-12-12); no cause is stated. Treat every firmware write to hardware as a risk
+until it matches what the maintainer's working board does.
+
+Audit, one line per write path (source: this tree, live device tree `custom/board-facts/live-4pro.dts`, vendor BSP in `ktree-clean/bsp`):
+
+| Path | What the firmware writes | Working board | Result |
+|---|---|---|---|
+| PCIe PERST# PD22, WAKE# PD21 | outputs | `reset-gpios` PD22; driver sets `wake` output high | equal |
+| PCIe slot power PL3 | was an output high | not driven; slot 3.3 V is always-on dcdc1 | **removed** (`PciePower = A733_PIN_NONE`) |
+| USB1 VBUS PB7 | output, active low | live `usb1-vbus` B7 active low | equal |
+| PMIC AXP8191 | reg 0x11 bit 3 (DC1SW1) only, after identity check and read-back | DC1SW1 `boot-on`, `always-on` | equal; no voltage register is written |
+| Ethernet PHY reset PH16 | nothing | not driven | equal (decision, section 9) |
+| GMAC glue `0x04508000` | `0x00011145` | read live 2026-12-16 | equal |
+| Wi-Fi AIC8800 (SMHC1, `0x04021000`, pins PG0-PG5 function 2, pull-ups) | 1-bit, 400 kHz; `WL_REG_ON` PM1 low then high | live `sdc1@0`/`sdc1@2` use PG0-PG5; `wlan_regon` PM1; rails bldo5/cldo1 1.8 V on at hand-off | equal; bank I/O voltage register (`PIO+0x40`) is read, never written, by every driver |
+| SoC hand-off | `SYS_CFG 0x03000008` bit 1 cleared (NPU SRAM to NPU) | Orange Pi's U-Boot does the same | equal |
+| SPI-NOR variable store | erase/program only `[0xF00000,0xF82000)` and `[0xFFF000,0x1000000)` | 2026-12-05 backup of the board's SPI (`/srv/OrangePi4Pro/spi/spi-backup-2026-12-05.bin`, sha256 `33cd4e18...82eb`): last non-0xFF byte at `0x193FFF`; both windows are all 0xFF | safe; two guards added below |
+| `SunxiRegDumpDxe` | writes pin muxes | not in the DSC/FDF of this build | not built |
+
+**[FACT]** Two guards added to `SunxiNorFvbDxe.c` in this tree: (1) flash access is refused unless the JEDEC capacity byte is at least
+`0x18` (16 MB), because the windows sit at `0xF00000` and `0xFFF000` and a smaller part would wrap the 24-bit address onto the boot code;
+(2) the window is never formatted when it is not blank and has no valid header (the earlier code erased it); variables then stay in RAM
+for that boot.
+
+**[FACT]** Modules in this build that the hardware-tested v0.6.5 for the 4 Pro did not have (`comm` of the two FDF files): GMAC platform
+and `DwcEqosSnpDxe` (Ethernet), `SunxiAic8800Dxe` (Wi-Fi), `SunxiCeTrngDxe`, the network stack, `InstallOs`, `ByaiMenu`, Silicon `UsbBusDxe`.
+Only the first three write to board hardware; their values are in the table above and were taken from the live board.
+
+**[TASK R1]** First boot of any new firmware, in this order: (a) full read of `/dev/mtd0` and `sha256sum`, saved outside the board
+(the 2026-12-05 backup exists but predates later SPI writes); (b) firmware on the SD card only, never SPI; (c) serial console on UART0
+115200 attached and logged from power-on; (d) the supply is the one the board runs on now; (e) first check of the serial log: line
+`NORFVB: JEDEC ...` shows capacity `18`, no `NORGUARD REFUSED`, `PCIE: attempt 0 link UP`. Accept when the board reaches GRUB three times in a row
+with the log saved, before any other test.
+
+**[TASK R2]** Upstream finding to keep in mind: on a Zero 4 powered from a PC USB port the board shut down when Linux loaded the Ethernet
+and Wi-Fi drivers (issue 6, comment of 2026-12-09). Power the board from the supply it runs on today.
