@@ -27,7 +27,7 @@ depmod -b "$ROOT" -a "$KREL"
 # 3. boot arguments of the NVMe system (armbianEnv extraargs + swiotlb + usb quirks); panic=5 stays out
 G=$ESP/EFI/BOOT/grub.cfg; keep "$G"
 if ! grep -q 'a733-v2-args' "$G"; then
-  sed -i 's/ quiet splash plymouth.ignore-serial-consoles/ loglevel=6 no_console_suspend rootdelay=1 cma=512M coherent_pool=2M swiotlb=65536 usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u # a733-v2-args/' "$G"
+  sed -i 's/ quiet splash plymouth.ignore-serial-consoles/ quiet splash plymouth.ignore-serial-consoles no_console_suspend rootdelay=1 cma=512M coherent_pool=2M swiotlb=65536 usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u # a733-v2-args/' "$G"
   # the trailing comment must not land inside the quoted string: move it to its own line
   sed -i 's/ # a733-v2-args"/"\n# a733-v2-args: boot arguments of the Orange Pi 4 Pro system that boots from the NVMe/' "$G"
 fi
