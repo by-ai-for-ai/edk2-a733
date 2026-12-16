@@ -276,3 +276,73 @@ Source: `dd` finished with `GRAVADO_OK`, 2026-12-16.
 
 **[FACT]** `write-boot-to-sd.sh` (kept in the build workspace, not in this repository) writes the 4 Pro boot0 at sector 16 and the
 EDK2 package at sector 32800 of that card after verifying both areas are zero. It has not been run.
+
+## 7. Ledger of the armbian-build work (82 commits by the maintainer in 8 branches) and where each item lands
+
+Source: `git log --all --author=Djair` in `/srv/OrangePi4Pro/armbian-build` (remote `nicolaudosbrinquedos`), and
+`git diff upstream-armbian-build-READONLY/main...djair/opi4pro-all-test`.
+
+| # | Item (commits) | Lands in | Status |
+|---|---|---|---|
+| 1 | PCIe: reset the NVMe endpoint, retrain the link on every boot (`9127fa536`, `4a1c8af88`, `91816c988`; series `0001`) | firmware `SunxiPcieDxe` and OS kernel | firmware: done in this tree (section 8); OS: TASK V2 |
+| 2 | initramfs `a733-nvme-pcie-recover`, `MODULES=most` (`0eed46322`, `5c5579b69`) | OS image | TASK V2 |
+| 3 | HDMI PHY PLL calculated for clocks not in the table (`8bf4e9d17`, `d5d665dff`; series `0012`) | firmware `SunxiHdmiDxe` | TASK H1 |
+| 4 | U-Boot prefers 1080p60 when the sink offers it (`4919dcb17`) | firmware mode policy | TASK H1 (`A733EdidSelectBootMode`) |
+| 5 | HDMI forced timing: sync flags and aspect only when the timing matches a CEA VIC (`78c07f113`, `17d79a6ed`, `d15cc0676`) | firmware AVI InfoFrame and OS | TASK H1 (VIC only on a CEA match); OS: V2 |
+| 6 | `a733-hdmi-reenable` script, udev rule, service: removed after the PLL fix (`dbe40c326`, `88cf7f7ca`) | none | nothing to carry; TV power-cycle after boot untested |
+| 7 | `hdmi-prefer-1080p` DT property, kernel patch `0017`, series `0011` | OS kernel and DT | TASK V2 |
+| 8 | Boot environment: `rootdelay=1`, `cma=512M`, `coherent_pool=2M`, `swiotlb=65536`, `clk_ignore_unused`, `earlycon=uart8250,mmio32,0x02500000`, `bootlogo=true`, UAS quirks `0x2537:0x1066`/`0x1068`; `panic=5` dropped (`770ce70db`) | OS image (GRUB/kernel arguments) | TASK V2; firmware console UART is `0x02500000` 115200 (`OrangePi4Pro.dsc:224-226`), same as earlycon |
+| 9 | Board defaults: LABEL/PARTLABEL roots, console font, console loglevel, journald (`dc652e64b`, `9efeb410d`) | OS image | TASK V2 |
+| 10 | Kernel config of the working board: NVMe, eMMC, AIC8800 Wi-Fi/BT, HDMI 2.0, CEC, Type-C/OTG, thermal, watchdog, RTC, LOGO (`dd5c664d4`, `5e9ba43da`, `a6a896743`) | OS kernel | r7 config checked, below |
+| 11 | Game controllers: `JOYSTICK_XPAD`, `HID_SONY`, `HID_PLAYSTATION`, `HID_NINTENDO`, `HID_STEAM`, uinput (`7e017a339`, `e75077251`) | OS kernel | r7 has XPAD and uinput; `HID_SONY` and `HID_PLAYSTATION` are not set in r7; TASK V2 |
+| 12 | tmpfs ACL, PSI, FHANDLE, socket diag (`592974b7e`) | OS kernel | r7: `TMPFS_POSIX_ACL=y`, `PSI=y`; `# CONFIG_FHANDLE is not set` in r7; TASK V2 |
+| 13 | disp2 driver ported to kernel 6.6 (`04a670922`) | none | 6.6 only; not needed on 6.18 |
+| 14 | `orangepi4pro.csc`: boot0 SD/SPI blobs, `sys_config_orangepi.fex`, `write_uboot_platform_mtd` (SPI offsets 0 and 262144) | image builder | blobs equal the board's files (section 3); SPI offsets equal the package layout; `sys_config` is not read by EDK2 |
+| 15 | MSI-X NVMe stall, Armbian patch `0013` | OS kernel | firmware `NvmExpressDxe` polls, no interrupts: not applicable |
+| 16 | GPU Mesa and PowerVR module packages | OS packages | out of firmware scope |
+| 17 | Cedar hardware decoding, `a733-cedar-ffmpeg`, `mpv-cedar`, Stremio | OS packages | TASK V1 |
+| 18 | CEC (`hdmi_cec_enable`), SC Controller, Xbox pad ACLs | OS | TASK V2 |
+| 19 | Documentation and pull-request texts | repository | kept in the project repository |
+
+**[FACT]** `r7` kernel config (6.18.65): `CONFIG_LOGO=y`, `BLK_DEV_NVME=y` (built in), `USB_UAS=y`, `MMC_SUNXI=y`,
+`BT_HCIUART=m`, `JOYSTICK_XPAD=m`, `INPUT_UINPUT=m`, `CEC_CORE=y`; `HID_SONY` and `HID_PLAYSTATION` not set; `FHANDLE` not set.
+Source: `rel-v1.2.0/config-6.18.65-a733-r7`.
+
+**[FACT]** The 6.18 stack's own kernel patches cover the PMIC rails of the board: patch `0007` records `axp8191-bldo5` and
+`axp8191-cldo1` at 1800 mV "ON at hand-off (hand-off register)", patch `0008` records `bldo1` (1.8 V) and `dcdc1` (3.3 V) on and pinned,
+patch `0014` the AIC8800D80 Wi-Fi on `mmc1` with `WL_REG_ON = PM1`. The firmware therefore enables no rail besides DC1SW1.
+The live regulators of this board under vendor Linux: `bldo1` 1 800 000 uV, `bldo5` 1 800 000 uV, `cldo1` 1 800 000 uV,
+`dcdc1` 3 300 000 uV, all enabled (`/sys/class/regulator`, 2026-12-16).
+
+**[FACT]** The Ethernet PHY reset exists on the board: PH16 drives `RGMII1_PHYRSTB` through a 0-ohm resistor (Rev 1.0 schematic,
+sheet 08, patch `0019` of `linux-a733`); both Orange Pi's 5.15 tree and the 6.18 stack leave it unused ("the firmware hands the PHY over out of
+reset"). The vendor device tree of this board has `reset-gpios` empty. `GmacPhyReset` stays `A733_PIN_NONE`.
+
+## 8. NVMe in the firmware: what the maintainer's findings require, and what this tree does
+
+**[FACT]** Findings (`docs/boot-and-storage.md`, kernel patch `0014`, `a733-nvme-pcie-recover`):
+the SSD (Sandisk 15b7:5019) links at 8 GT/s x1; after a warm reset, or when the previous boot stage read the kernel from the SSD, the
+root port had no device behind it; `is_link_up()` can read "up" after PERST# is pulsed; the cold-start sequence is PERST# assert,
+100 ms, wait until the link drops (50 x 10 ms), restart the LTSSM explicitly, 200 ms, wait for the link, 300 ms before configuration
+reads; the initramfs rescans up to 5 times.
+
+**[FACT]** Before this change `SunxiPcieDxe.c` released PERST# after 100 ms without waiting for the link to drop, polled the link for
+2 s with no start delay, read the endpoint with no settle time, tried once, and left the controller enabled with live queues at
+`ExitBootServices` (`NvmExpressDxe` shuts the controller down on reset and shutdown only: `NvmeRegisterShutdownNotification`,
+`NvmExpressHci.c`).
+
+**[FACT]** Change in this tree (`SunxiPcieDxe.c`): up to 5 attempts of the sequence above (assert PERST# for 100 ms, wait up to 500 ms for the
+link to drop and report if it does not, release, program the root port, LTSSM on, 200 ms, poll up to 3 s, 300 ms settle, accept only an
+endpoint whose configuration ID is not `0` or `0xFFFFFFFF`); at `ExitBootServices` the NVMe controller gets `CC.SHN = 01`, a bounded wait
+for `CSTS.SHST = 10`, then `CC.EN = 0` and a bounded wait for `CSTS.RDY = 0`.
+
+**[TASK N1]** Prove on the board: the SSD enumerates in 10 of 10 cold starts and 10 of 10 warm resets from the firmware, and the
+OS finds the root file system without the kernel endpoint reset. Accept with the serial log of each boot.
+
+## 9. Decisions of the maintainer (they override the upstream project wherever the maintainer's board works)
+
+**[FACT]** Rule, 2026-12-16: where the maintainer's Orange Pi 4 Pro (about one month of uptime) works in a given way, that way is the
+decision for this firmware, over the choices of the upstream project.
+
+**[FACT]** Ethernet PHY reset: the maintainer's working board never drives PH16; the vendor device tree has `reset-gpios` empty.
+Decision: `GmacPhyReset = A733_PIN_NONE` in `OrangePi4ProBoardLib.c`.
