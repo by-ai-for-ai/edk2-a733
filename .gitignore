@@ -12,3 +12,7 @@ Conf/
 spi_factory_backup.bin
 .superpowers/
 release/*.tar.gz
+
+# Python bytecode
+__pycache__/
+*.pyc

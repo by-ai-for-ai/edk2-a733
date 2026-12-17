@@ -13,7 +13,10 @@ usage: mkmanifest.py --out manifest.json --serial N --base-url URL \\
 """
 import argparse, datetime, hashlib, json, lzma, os, subprocess, sys
 
-ZERO_HASH = {}
+# Limits of every released installer (InstallOsImage.c, InstallOs.h, InstallOs.c). A list that breaks one of them is
+# refused by the firmware as a whole: nobody could install anything.
+MAX_BLOCK_RAW, MAX_BLOCK_COMP = 64 << 20, 32 << 20
+MAX_LIST, MAX_TOKENS, TOKENS_PER_BLOCK = 256 << 10, 32768, 21
 
 
 def varint(b, i):
@@ -54,6 +57,8 @@ def block_index(path):
             props = h[i]
             if hdr_usize != usize:
                 sys.exit(f'{path}: block at {coff}: header size {hdr_usize} != index size {usize}')
+            if usize > MAX_BLOCK_RAW or hsize + dsize > MAX_BLOCK_COMP:
+                sys.exit(f'{path}: block at {coff} is too big for the installer ({usize} raw, {hsize + dsize} compressed)')
             f.seek(coff); raw = f.read(hsize + dsize)
             blocks.append({'coff': coff, 'hsize': hsize, 'dsize': dsize, 'props': props, 'uoff': uoff, 'usize': usize,
                            'csha256': hashlib.sha256(raw).hexdigest(), '_csize_total': csize_total})
@@ -139,9 +144,13 @@ def main():
         notices.append(n)
     if notices:
         m['notices'] = notices
+    text = json.dumps(m, separators=(',', ':'))
+    nblocks = sum(len(o['blocks']) for o in oses)
+    if len(text) > MAX_LIST or nblocks * TOKENS_PER_BLOCK > MAX_TOKENS * 9 // 10:
+        sys.exit(f'the list is too big for the installer: {len(text)} of {MAX_LIST} bytes, {nblocks} blocks; not written')
     with open(a.out, 'w') as f:
-        json.dump(m, f, separators=(',', ':'))
-    print(f'wrote {a.out}: {os.path.getsize(a.out)} bytes')
+        f.write(text)
+    print(f'wrote {a.out}: {len(text)} of {MAX_LIST} bytes, {nblocks} blocks')
 
 
 if __name__ == '__main__':

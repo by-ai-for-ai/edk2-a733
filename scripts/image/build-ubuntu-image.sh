@@ -60,10 +60,17 @@ case $DISTRO-$FLAVOR in
   ubuntu-xfce)  DESKTOP="xubuntu-desktop-minimal lightdm blueman labwc xwayland wlr-randr swaylock" ;;
   # Debian's standard XFCE task, without the office suite it recommends (about 400 MB; "apt install libreoffice" adds it)
   debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome labwc xwayland wlr-randr swaylock libreoffice-core- libreoffice-common-" ;;
-  *-server)     DESKTOP= ;;                      # no desktop: console and SSH
+  # no desktop: console and SSH. The board answers to <hostname>.local (avahi), security updates install themselves.
+  *-server)     DESKTOP="avahi-daemon libnss-mdns unattended-upgrades cron logrotate man-db bash-completion vim-tiny htop rsync usbutils pciutils" ;;
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
 [ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target
+# A server has no use for glxinfo and QEMU's GTK window: together they bring GTK, LLVM and Mesa (about 400 MB).
+[ $FLAVOR = server ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
+[ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-block-extra-" || QEMU_LESS=""
+# The installer list holds one entry of about 255 bytes per xz block and may not pass 256 KB; the server image uses the
+# largest block every released installer accepts (64 MiB raw, 32 MiB compressed: MAX_BLOCK_* in InstallOsImage.c).
+[ $FLAVOR = server ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
 [ $FLAVOR = server ] && EXTRA_ARGS="" || EXTRA_ARGS="quiet splash plymouth.ignore-serial-consoles"
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 if [ "$(uname -m)" != aarch64 ] && ! grep -qs '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64; then
@@ -187,7 +194,7 @@ chroot $R bash -euxc "
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
-  apt-get install -y whiptail python3 curl mesa-utils iputils-ping   # a733-config; mesa-utils = glxinfo -B, to see the GPU in use
+  apt-get install -y whiptail python3 curl iputils-ping $GUI_TOOLS   # whiptail, python3, curl: a733-config
   # NPU runtime for a733-npu-demo and the user's own models: LiteRT (Apache-2.0) in a venv, versions pinned
   if [ $NPU = 1 ]; then
     apt-get install -y python3-venv
@@ -216,7 +223,7 @@ chroot $R bash -euxc "
   echo $LOGIN:$LOGIN | chpasswd; chage -d 0 $LOGIN          # must change at first login
   # Virtual machines: edk2-a733 v1.1+ starts Linux at EL2, so KVM works. QEMU for arm64 guests, its UEFI firmware
   # (qemu-efi-aarch64 = AAVMF), and the kvm group for the user (an SSH login does not get the desktop's ACL on /dev/kvm).
-  apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils
+  apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils $QEMU_LESS
   usermod -aG kvm $LOGIN
   systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service a733-wifi-firmware.service
   systemctl set-default $BOOT_TARGET
@@ -224,6 +231,8 @@ chroot $R bash -euxc "
   rm -f /etc/ssh/ssh_host_*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id
 "
 umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
+# mmdebstrap copies the build machine's resolv.conf (needed until here); NetworkManager writes the real one at boot.
+rm -f $R/etc/resolv.conf; echo "# Written by NetworkManager when a connection comes up" > $R/etc/resolv.conf
 if [ $FLAVOR = xfce ]; then   # after the packages: these must win over their files
   [ -f $R/usr/share/wayland-sessions/xfce-wayland.desktop ] || { echo "no XFCE Wayland session in this image"; exit 1; }
   cat $HERE/rootfs/a733-wayland.env >> $R/etc/environment
@@ -292,5 +301,6 @@ sync; umount $M/boot/efi $M; losetup -d $LOOP
 echo "image: $IMG"
 [ "${NO_XZ:-0}" = 1 ] && { ls -lh $IMG; echo "NO_XZ=1: not compressed"; exit 0; }
 echo "== 5. compress"
-xz -T0 -6 -k -f $IMG
+xz -T0 -6 --block-size=$XZ_BLOCK -k -f $IMG
+xz --robot -lvv $IMG.xz | awk -F'\t' '$1=="block" && ($7 > 32*1048576 || $8 > 64*1048576) {print "block", $2, "is too big for the installer:", $7, $8; bad=1} END {exit bad}'
 ls -lh $IMG $IMG.xz; sha256sum $IMG.xz
