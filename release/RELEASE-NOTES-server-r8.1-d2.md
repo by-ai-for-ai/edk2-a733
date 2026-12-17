@@ -31,7 +31,7 @@ If the board does not come back, put the drive in another computer and copy `vml
 
 ### Tested
 - **Orange Pi Zero 3W, HDMI captured** (firmware v1.3.0-beta.10, unreleased), both images from a USB drive: the login prompt on the screen on `tty1`, where r8 went black after GRUB on the same board and cable. `running`, no failed units, the console on the display driver's framebuffer. Debian's first start still shows the generic name `a733` on the screen while first-boot setup finishes; from the second start it says `orangepizero3w`. This is also the first Debian 13 start we checked on a Zero 3W, so the installer now offers Debian server there too.
-- **The kernel swap above:** the fix was first tested exactly that way, on the Zero 3W's r8 drive.
+- **The kernel swap above:** the fix was first tested by replacing these two files (kernel and modules) on the Zero 3W's r8 drive, with the drive mounted from another system; the commands above do the same on the running system.
 - **Through the firmware's installer** (list serial 12, the installer of the released firmware v1.2.0) on an Orange Pi Zero 4: Debian server d2 onto a USB drive over Ethernet in 7 min 24 s, 51 pieces checked, the drive read back; the installed system started (`running`, its own disk ID, Ethernet, `orangepizero4.local`). Ubuntu r8.1 has the same layout as r8, which was installed the same way.
 - Not tested with these builds: the Cubie A7A and Zero 4 on a screen (same display driver), Debian d2's Wi-Fi.
 
