@@ -96,10 +96,13 @@ for f in $HERE/grub/grub.cfg $HERE/rootfs/a733-firstboot $HERE/rootfs/a733-esp-g
 mkdir -p $OUT
 W=$OUT/$([ $DISTRO = ubuntu ] || echo $DISTRO-)$FLAVOR; R=$W/rootfs
 umount -R $R 2>/dev/null || true
+# The build machine's /dev is bind-mounted in here while packages install. Deleting this folder with that mount still in
+# place would delete the machine's own device files, so stop if anything is left mounted.
+if grep -q " $(readlink -f $W 2>/dev/null || echo $W)/" /proc/mounts; then echo "still mounted below $W: unmount it first"; exit 1; fi
 if [ "${RESUME:-0}" = 1 ] && [ -x $R/usr/bin/apt-get ]; then
   echo "== 1. RESUME: reusing $R"
 else
-  rm -rf $W; mkdir -p $W
+  rm -rf --one-file-system $W; mkdir -p $W
   echo "== 1. base system ($SUITE arm64)"
   mmdebstrap --arch=arm64 --variant=minbase --components="$COMPONENTS" $KEYRING \
   --include=apt,systemd-sysv,sudo,locales,tzdata,ca-certificates,grub-efi-arm64-bin,dosfstools,e2fsprogs,cloud-guest-utils,gdisk,openssh-server,network-manager,wpasupplicant,wireless-regdb,iw,bluez,rfkill,mtd-utils,nano,less,curl,chrony,libdrm2,libexpat1 \
