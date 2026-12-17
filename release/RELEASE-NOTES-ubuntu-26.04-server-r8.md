@@ -10,7 +10,7 @@
 - **Login:** `ubuntu` / `ubuntu`, on the console or over SSH. The first login asks for a new password and ends the session; log in again with the new one.
 - **Finding it on the network:** the board takes its host name from its model and answers to `orangepizero4.local`, `orangepizero3w.local`, `cubiea7a.local` or `orangepi4pro.local`.
 - **Network:** Ethernet comes up by itself with DHCP. Wi-Fi: `sudo nmtui`. On the Orange Pi boards the Wi-Fi chip's firmware is fetched on the first start with a network connection (see the r2 notes for doing it without a cable).
-- **Updates:** security updates install themselves (`unattended-upgrades`). The image ships with every update up to 2026-12-16.
+- **Updates:** security updates install themselves (`unattended-upgrades`). The image ships with every update up to 2026-12-17.
 - **Inside:** SSH server, NetworkManager, chrony, zram swap, QEMU/KVM (no window: use `-nographic` or VNC), the NPU runtime with `a733-npu-demo`, `a733-config`, and the usual console tools (htop, rsync, vim, nano, lspci, lsusb). 312 packages, 1.2 GB.
 
 ### If you run an older Ubuntu image (r7 or earlier, GNOME or XFCE): turn updates on
@@ -30,7 +30,7 @@ sudo apt update && sudo apt full-upgrade
 Tried in a virtual machine on the r7 GNOME image (491 updates, nothing removed, restarted into the login screen) and simulated on r7 XFCE (372 updates, nothing removed). On an Orange Pi Zero 4 running r7 from its SD card: 373 updates, then a cold power cycle back into a running system. The A733 kernel is not touched: it does not come from a package. The Debian 13 images have the right sources.
 
 ### Tested
-- **Radxa Cubie A7A** (6 GB, firmware v1.2.0 from its SPI flash), the image written to an NVMe drive: first start 12 s to the login prompt, `running` with no failed units, root grown to 457 GB, its own disk ID, `cubiea7a.local` on the first start, Ethernet with DHCP, SSH, network time, `apt update` with nothing to upgrade, a KVM guest started (UEFI), `a733-npu-demo` on the NPU (25 ms per picture).
+- **Radxa Cubie A7A** (6 GB board, of which firmware v1.2.0 gives Linux 4 GB; firmware started from its SPI flash), the image written to an NVMe drive: first start 12 s to the login prompt, `running` with no failed units, root grown to 457 GB, its own disk ID, `cubiea7a.local` on the first start, Ethernet with DHCP, SSH, network time, `apt update` with nothing to upgrade, a KVM guest started (UEFI), `a733-npu-demo` on the NPU (25 ms per picture).
 - **Orange Pi Zero 4** (6 GB, firmware v1.3.0-beta.10), from a USB drive (Start from a drive): `running`, `orangepizero4.local` on the first start, Ethernet, the Wi-Fi chip's firmware fetched on the first start and Wi-Fi scanning, Bluetooth up, KVM.
 - **Orange Pi Zero 3W** (4 GB, firmware v1.3.0-beta.10), from a USB drive: `running`, the right name on the first start, 289 MB of memory in use. Without a network cable it has no network until the Wi-Fi firmware is there. On the previous build of this image the offline way was tested on this board (the 8 files in `aic8800d80` on the drive's UBUNTU-EFI partition): the firmware installed, Wi-Fi joined and `apt update` worked.
 - Earlier builds of this image were also started several times on these boards; what they found is fixed here (the first start announced `a733.local`; login sessions; graphics libraries a server does not need).
