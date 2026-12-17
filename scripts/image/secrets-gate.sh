@@ -14,7 +14,7 @@ IMG=${1:?usage: secrets-gate.sh <image.img> <secret-file>...}; shift
 [ $# -gt 0 ] || { echo "give at least one secret file"; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 2; }
 FAIL=0
-T=$(mktemp -d); trap 'umount -q $T/p1 $T/p2 2>/dev/null; [ -n "${L:-}" ] && losetup -d $L; rm -rf $T' EXIT
+T=$(mktemp -d); trap 'umount -q $T/p1 $T/p2 2>/dev/null; [ -n "${L:-}" ] && losetup -d $L; rmdir $T/p1 $T/p2 $T 2>/dev/null' EXIT
 
 echo "== raw image: $(basename "$IMG")"
 for f in "$@"; do
