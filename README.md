@@ -79,7 +79,7 @@ running). On the Zero 3W this beta has the graphical installer, but its main men
 
 **[⬇ Ubuntu 26.04 images r7 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working, and QEMU/KVM for virtual machines**, no setup. Includes `a733-config`. Unofficial.
 
-**[⬇ Ubuntu 26.04 server r8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-server-2026.12.17-r8)**: no desktop, console and SSH, a 177 MB download. Ubuntu 26.04.1 with every update so far, security updates that install themselves, and the board's name on the network (`cubiea7a.local`, `orangepizero4.local`, ...). **Started on the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W.** Not in the firmware's installer list yet. Unofficial.
+**[⬇ Ubuntu 26.04 server r8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-server-2026.12.17-r8)**: no desktop, console and SSH, a 177 MB download. Ubuntu 26.04.1 with every update so far, security updates that install themselves, and the board's name on the network (`cubiea7a.local`, `orangepizero4.local`, ...). **Started on the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W**, and offered on those three in the firmware's installer (Install an OS, list serial 11). Unofficial.
 
 > **Running r7 or an older Ubuntu image? Turn updates on.** Those images were built without Ubuntu's update and security sources, so `apt` never offered a single fix. The two commands that add them are in the [r8 notes](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-server-2026.12.17-r8).
 
@@ -102,8 +102,8 @@ boot ROM -> boot0 -> ATF -> EDK2 -> GRUB -> Ubuntu 26.04 desktop, no U-Boot.</su
 ### Install an OS straight from the firmware
 
 No PC, no image writer. Connect Ethernet (or have your Wi-Fi password ready) and a USB drive, press **I** at power-on
-(or **Esc**, then **Install an OS**, the first item in Setup). Pick Ubuntu 26.04 (XFCE or GNOME), or on the
-Cubie A7A and the Zero 4 Debian 13 (XFCE or server), and the drive, type
+(or **Esc**, then **Install an OS**, the first item in Setup). Pick Ubuntu 26.04 (XFCE or GNOME, or the server
+without a desktop on the Cubie A7A, Zero 4 and Zero 3W), or on the Cubie A7A and the Zero 4 Debian 13 (XFCE or server), and the drive, type
 `ERASE`, and the firmware downloads, checks and writes it. When it finishes, the board restarts into the new system.
 
 <p align="center"><img src="docs/photos/v0.7.1-splash.jpg" width="820"
