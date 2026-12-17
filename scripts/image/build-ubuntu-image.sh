@@ -106,7 +106,20 @@ else
   $SUITE $R $MIRROR
 fi
 
-if [ $DISTRO = debian ]; then   # mmdebstrap writes only the release suite: add updates and security
+# mmdebstrap writes only the release suite: add updates and security. (The Ubuntu images up to r7 lacked this: they never
+# saw an update.)
+if [ $DISTRO = ubuntu ]; then
+  cat > $R/etc/apt/sources.list.d/ubuntu.sources <<EOF
+Types: deb
+URIs: $MIRROR
+Suites: $SUITE $SUITE-updates $SUITE-security
+Components: $COMPONENTS
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+  echo "# Ubuntu's package sources are in /etc/apt/sources.list.d/ubuntu.sources" > $R/etc/apt/sources.list
+  rm -f $R/etc/apt/sources.list.d/0000*.list
+fi
+if [ $DISTRO = debian ]; then
   cat > $R/etc/apt/sources.list <<EOF
 deb http://deb.debian.org/debian $SUITE $COMPONENTS
 deb http://deb.debian.org/debian $SUITE-updates $COMPONENTS
@@ -194,6 +207,7 @@ trap 'umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true' EXIT
 chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
+  apt-get -y full-upgrade              # the base system came from the release suite alone
   apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
