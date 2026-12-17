@@ -27,6 +27,7 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/PcdLib.h>
+#include <Protocol/SunxiDisplayMode.h>
 #include <Library/IoLib.h>
 #include <Library/CacheMaintenanceLib.h>
 #include <Protocol/GraphicsOutput.h>
@@ -241,6 +242,18 @@ SunxiSimpleFbGopEntry (
   Height = PcdGet32 (PcdSunxiFramebufferHeight);
   Pitch  = PcdGet32 (PcdSunxiFramebufferPitch);
   Format = PcdGet32 (PcdSunxiFramebufferFormat);
+
+  // The size follows the mode SunxiHdmiDxe chose from the sink's EDID; the PCDs are the fallback.
+  {
+    SUNXI_DISPLAY_MODE_PROTOCOL  *Mode;
+
+    if (!EFI_ERROR (gBS->LocateProtocol (&gSunxiDisplayModeProtocolGuid, NULL, (VOID **)&Mode)) &&
+        (Mode->Width != 0) && (Mode->Height != 0) && ((UINT64)Mode->Pitch * Mode->Height <= FbSize)) {
+      Width  = Mode->Width;
+      Height = Mode->Height;
+      Pitch  = Mode->Pitch;
+    }
+  }
 
   if ((FbBase == 0) || (Width == 0) || (Height == 0)) {
     DEBUG ((DEBUG_WARN, "SunxiSimpleFbGop: framebuffer PCDs not set, skipping\n"));

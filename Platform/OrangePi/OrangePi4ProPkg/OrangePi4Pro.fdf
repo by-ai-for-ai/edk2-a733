@@ -130,17 +130,33 @@
   INF  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   INF  Silicon/Allwinner/A733Pkg/Drivers/EhciDxe/EhciDxe.inf
   INF  Silicon/Allwinner/A733Pkg/Drivers/OhciDxe/OhciDxe.inf
-  INF  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/UsbBusDxe/UsbBusDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   INF  MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiUsbDxe/SunxiUsbDxe.inf
+
+  # Network: GMAC0 glue + Synopsys EQoS SNP, USB adapters, NetworkPkg stack, RNG, OS installer
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiGmacPlatformDxe/SunxiGmacPlatformDxe.inf
+  INF  Silicon/Synopsys/DesignWare/Drivers/DwcEqosSnpDxe/DwcEqosSnpDxe.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcEcm/UsbCdcEcm.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  INF  MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
+  INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
+!include NetworkPkg/Network.fdf.inc
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiCeTrngDxe/SunxiCeTrngDxe.inf
+  INF  Silicon/Allwinner/A733Pkg/Drivers/SunxiAic8800Dxe/SunxiAic8800Dxe.inf
+!if $(A733_INSTALLER) == TRUE
+  INF  Silicon/Allwinner/A733Pkg/Application/InstallOs/InstallOs.inf
+  INF  Silicon/Allwinner/A733Pkg/Application/ByaiMenu/ByaiMenu.inf      # graphical main menu: Esc/F2 at the countdown
+!endif
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiPmicDxe/SunxiPmicDxe.inf
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiSocHandoffDxe/SunxiSocHandoffDxe.inf
 
   # SD card: SMHC0 state-replay BlockIo (PIO) so EDK2 reads /boot from SD.
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiMmcDxe/SunxiMmcDxe.inf
 
-  # SPI0 master + SPI-NOR probe (read-only): toward EDK2-owned flash + NV vars.
+  # SPI-NOR backed FVB for persistent UEFI variables
   INF  Platform/OrangePi/OrangePi4ProPkg/Drivers/SunxiNorFvbDxe/SunxiNorFvbDxe.inf
   INF  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
 

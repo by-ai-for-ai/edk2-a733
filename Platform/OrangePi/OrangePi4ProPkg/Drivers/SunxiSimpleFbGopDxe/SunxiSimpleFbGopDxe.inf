@@ -45,6 +45,7 @@
 [Protocols]
   gEfiGraphicsOutputProtocolGuid              ## PRODUCES
   gEfiDevicePathProtocolGuid                  ## PRODUCES
+  gSunxiDisplayModeProtocolGuid               ## CONSUMES
 
 [Pcd]
   gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase
@@ -55,4 +56,4 @@
   gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferFormat
 
 [Depex]
-  TRUE
+  gSunxiDisplayModeProtocolGuid

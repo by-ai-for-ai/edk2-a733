@@ -21,11 +21,17 @@
   IoLib
   CacheMaintenanceLib
   PcdLib
+  A733EdidLib
+  A733HdmiModeLib
 
 [Depex]
   TRUE
 
+[Protocols]
+  gSunxiDisplayModeProtocolGuid               ## PRODUCES
+
 [Pcd]
+  gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferSize
   gOrangePi4ProTokenSpaceGuid.PcdSunxiFramebufferBase
 
 [Guids]
