@@ -61,7 +61,9 @@ case $DISTRO-$FLAVOR in
   # Debian's standard XFCE task, without the office suite it recommends (about 400 MB; "apt install libreoffice" adds it)
   debian-xfce)  DESKTOP="task-xfce-desktop lightdm blueman network-manager-gnome labwc xwayland wlr-randr swaylock libreoffice-core- libreoffice-common-" ;;
   # no desktop: console and SSH. The board answers to <hostname>.local (avahi), security updates install themselves.
-  *-server)     DESKTOP="avahi-daemon libnss-mdns unattended-upgrades cron logrotate man-db bash-completion vim-tiny htop rsync usbutils pciutils" ;;
+  # libpam-systemd, dbus-user-session and polkitd give a login its session and nmcli its permissions; in the desktop images
+  # they come with the desktop.
+  *-server)     DESKTOP="libpam-systemd libnss-systemd dbus-user-session polkitd avahi-daemon libnss-mdns unattended-upgrades cron logrotate man-db bash-completion vim-tiny htop rsync usbutils pciutils file zstd" ;;
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
 [ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target
