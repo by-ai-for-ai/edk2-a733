@@ -65,9 +65,10 @@ case $DISTRO-$FLAVOR in
   *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
 esac
 [ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target
-# A server has no use for glxinfo and QEMU's GTK window: together they bring GTK, LLVM and Mesa (about 400 MB).
+# A server has no use for glxinfo and QEMU's windows (GTK, Spice, OpenGL): together they bring GTK, LLVM and Mesa, about
+# 500 MB. Virtual machines use -nographic or VNC; "apt install qemu-system-gui" brings the window back.
 [ $FLAVOR = server ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
-[ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-block-extra-" || QEMU_LESS=""
+[ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-system-modules-spice- qemu-system-modules-opengl- qemu-block-extra-" || QEMU_LESS=""
 # The installer list holds one entry of about 255 bytes per xz block and may not pass 256 KB; the server image uses the
 # largest block every released installer accepts (64 MiB raw, 32 MiB compressed: MAX_BLOCK_* in InstallOsImage.c).
 [ $FLAVOR = server ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
