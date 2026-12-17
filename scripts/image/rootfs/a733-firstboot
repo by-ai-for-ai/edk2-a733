@@ -77,6 +77,8 @@ if [ -n "$NAME" ] && [ "$(cat /etc/hostname)" = a733 ]; then
   echo "$NAME" > /etc/hostname
   sed -i "s/^127\.0\.1\.1.*/127.0.1.1 $NAME/" /etc/hosts
   hostname "$NAME"
+  # avahi may already be announcing the old name (a733.local); restart it so the board answers to <name>.local at once
+  systemctl try-restart avahi-daemon.service 2>/dev/null || true
 fi
 rfkill unblock all || true
 if [ $ids_ok = 1 ]; then
