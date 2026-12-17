@@ -79,11 +79,11 @@ running). On the Zero 3W this beta has the graphical installer, but its main men
 
 **[⬇ Ubuntu 26.04 images r7 (GNOME, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/v1.2.0)**: one image for the Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4 and Radxa Cubie A7A that boots through this firmware, from an SD card or a USB drive. **Linux 6.18 with the GPU and NPU working, and QEMU/KVM for virtual machines**, no setup. Includes `a733-config`. Unofficial.
 
-**[⬇ Ubuntu 26.04 server r8](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-server-2026.12.17-r8)**: no desktop, console and SSH, a 177 MB download. Ubuntu 26.04.1 with every update so far, security updates that install themselves, and the board's name on the network (`cubiea7a.local`, `orangepizero4.local`, ...). **Started on the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W**, and offered on those three in the firmware's installer (Install an OS, list serial 11). Unofficial.
+**[⬇ Ubuntu 26.04 server r8.1 and Debian 13 server d2](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/server-images-2026.12.17-r8.1-d2)**: no desktop, console and SSH, 180 MB (Ubuntu) and 163 MB (Debian) downloads. The text console now shows on the HDMI screen (with r8 and d1 it went black after GRUB; the r8.1 notes show how to swap the kernel on a running r8 or d1 system). Security updates that install themselves, and the board's name on the network (`cubiea7a.local`, `orangepizero4.local`, ...). **Started on the Radxa Cubie A7A, Orange Pi Zero 4 and Orange Pi Zero 3W**, and offered on those three in the firmware's installer (Install an OS, list serial 12). Unofficial.
 
 > **Running r7 or an older Ubuntu image? Turn updates on.** Those images were built without Ubuntu's update and security sources, so `apt` never offered a single fix. The two commands that add them are in the [r8 notes](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/ubuntu-26.04-server-2026.12.17-r8).
 
-**[⬇ Debian 13 images d1 (server, XFCE)](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/debian-13-images-2026.12.14-d1)**: Debian "trixie" with the same kernel, boot path and board support. **Tested on the Radxa Cubie A7A and the Orange Pi Zero 4**, and offered in the firmware's installer on those two boards. The desktop is drawn by the CPU for now (no GPU acceleration yet), and the XFCE image has not been looked at on a monitor yet. Unofficial.
+**[⬇ Debian 13 XFCE image d1](https://github.com/by-ai-for-ai/edk2-a733/releases/tag/debian-13-images-2026.12.14-d1)**: Debian "trixie" with the same kernel, boot path and board support. **Tested on the Radxa Cubie A7A and the Orange Pi Zero 4**, and offered in the firmware's installer on those two boards. (The d1 server image is replaced by d2 above.) The desktop is drawn by the CPU for now (no GPU acceleration yet), and the XFCE image has not been looked at on a monitor yet. Unofficial.
 
 **Orange Pi 4 Pro:** the v0.6.7 kit puts the v0.6.5 firmware into the SPI flash from an Orange Pi SD card (1.0.6 or
 1.1.0). It saves a full backup of the flash first, and `./restore.sh` writes that backup back exactly. It ships no vendor
@@ -103,7 +103,7 @@ boot ROM -> boot0 -> ATF -> EDK2 -> GRUB -> Ubuntu 26.04 desktop, no U-Boot.</su
 
 No PC, no image writer. Connect Ethernet (or have your Wi-Fi password ready) and a USB drive, press **I** at power-on
 (or **Esc**, then **Install an OS**, the first item in Setup). Pick Ubuntu 26.04 (XFCE or GNOME, or the server
-without a desktop on the Cubie A7A, Zero 4 and Zero 3W), or on the Cubie A7A and the Zero 4 Debian 13 (XFCE or server), and the drive, type
+without a desktop on the Cubie A7A, Zero 4 and Zero 3W), or Debian 13 (the server on those three, XFCE on the Cubie A7A and the Zero 4), and the drive, type
 `ERASE`, and the firmware downloads, checks and writes it. When it finishes, the board restarts into the new system.
 
 <p align="center"><img src="docs/photos/v0.7.1-splash.jpg" width="820"
