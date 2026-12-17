@@ -29,6 +29,9 @@ sudo apt update && sudo apt full-upgrade
 
 What was checked: on an Orange Pi Zero 4 running r7 XFCE from its SD card, 373 updates installed, then a cold power cycle back into a running system; in a virtual machine on the r7 GNOME image, 491 updates, nothing removed, and the login screen service started after a restart. Not checked: the desktop on a monitor after the upgrade. Our PowerVR graphics build in `/usr/local` is not touched by it. The A733 kernel is not touched: it does not come from a package. The Debian 13 images have the right sources.
 
+### Install it from the firmware
+Since list serial 11 (2026-12-17) the firmware's **Install an OS** offers it on the Cubie A7A, Zero 4 and Zero 3W ("Ubuntu 26.04 server (no desktop)"): press **I** at power-on. Tested through the installer on the Orange Pi Zero 4 onto a USB drive, with the installer of firmware v1.2.0 and of v1.3.0-beta.10: 48 pieces checked, the drive read back, 7 min 11 s and 7 min 16 s over Ethernet; the installed system started with its own disk ID and set Wi-Fi up offline from the copy the installer made.
+
 ### Tested
 - **Radxa Cubie A7A** (4 GB, firmware v1.2.0 started from its SPI flash), this image written to an NVMe drive: first start 11.7 s (kernel + userspace), `running` with no failed units, root grown to 457 GB, its own disk ID, `cubiea7a.local` on the first start, Ethernet with DHCP, SSH, network time, `apt update` with nothing to upgrade, a KVM guest started (UEFI), `a733-npu-demo` on the NPU (25 ms per picture, 68 ms on the CPU).
 - **Orange Pi Zero 4** (6 GB, firmware v1.3.0-beta.10, an unreleased build from main), from a USB drive (Start from a drive): `running`, `orangepizero4.local` on the first start, Ethernet, the Wi-Fi chip's firmware fetched on the first start and Wi-Fi scanning, a KVM guest started, `apt update`, Bluetooth up.
@@ -41,7 +44,6 @@ What was checked: on an Orange Pi Zero 4 running r7 XFCE from its SD card, 373 u
 - **Orange Pi 4 Pro: expect it not to start.** A tester reports that images with this kernel do not start Linux on their 4 Pro (firmware v0.6.5).
 - **Bluetooth on the Orange Pi boards does not always start** (the AIC8800 controller does not answer after the attach; the service tries four times, then gives up). Zero 4 from a USB drive: failed on 2 of 4 starts. Zero 3W from a USB drive: failed on the first start (a manual restart failed too) and came up by itself on the second. `sudo systemctl restart a733-bluetooth` sometimes helps; a restart of the board did on the Zero 3W.
 - **AppArmor is not active:** the A733 kernel does not start it. Ubuntu's kernel does.
-- The firmware's **Install an OS** list does not offer this image yet. Write it by hand for now.
 
 ### Write it
 ```
