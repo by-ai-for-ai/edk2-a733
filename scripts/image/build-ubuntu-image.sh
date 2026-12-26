@@ -75,7 +75,7 @@ case $DISTRO-$FLAVOR in
 esac
 # retro = the server system plus RetroArch in a kiosk. cage is the one-window Wayland compositor, libvulkan1 the Vulkan
 # loader (the driver is this image's own Mesa), PipeWire carries the sound to HDMI.
-[ $FLAVOR = retro ] && DESKTOP="$DESKTOP retroarch libretro-core-info cage libvulkan1 pipewire pipewire-pulse wireplumber alsa-utils"
+[ $FLAVOR = retro ] && DESKTOP="$DESKTOP retroarch retroarch-assets libretro-core-info cage libvulkan1 pipewire pipewire-pulse wireplumber alsa-utils"
 # SLIM: images with no desktop (server, retro). Every test below that used to ask "is this the server image?" asks this.
 SLIM=0; case $FLAVOR in server|retro) SLIM=1 ;; esac
 [ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target   # retro: the kiosk is its "desktop"
@@ -218,7 +218,7 @@ if [ $FLAVOR = retro ]; then
   for f in $RS/a733-retro.service $RS/a733-retro.pam $RS/a733-retro-session $RS/defaults.cfg $RS/fixed.cfg \
            $RS/80-a733-retro-usb.rules $RS/a733_powervr_icd.json $RS/README-roms.txt $HERE/retro/cores.conf \
            $RS/journald-a733-retro.conf $RS/60-a733-retro-writeback.conf $RS/a733-hdmi-fallback \
-           $RS/50-a733-retro-volume.conf $HERE/retro/make-fallback-edid.py; do
+           $RS/50-a733-retro-volume.conf $RS/a733-retro-playlists $HERE/retro/make-fallback-edid.py; do
     [ -f $f ] || { echo "missing $f"; exit 1; }; done
   install -m 644 $RS/a733-retro.service $R/etc/systemd/system/a733-retro.service
   install -D -m 644 $RS/a733-retro.pam $R/etc/pam.d/a733-retro
@@ -233,6 +233,7 @@ if [ $FLAVOR = retro ]; then
   install -D -m 644 $RS/README-roms.txt $R/etc/a733-retro/README-roms.txt
   install -D -m 644 $RS/journald-a733-retro.conf $R/etc/systemd/journald.conf.d/a733-retro.conf
   install -m 755 $RS/a733-hdmi-fallback $R/usr/local/sbin/a733-hdmi-fallback
+  install -m 755 $RS/a733-retro-playlists $R/usr/local/bin/a733-retro-playlists
   mkdir -p $R/usr/local/share/a733-retro && python3 $HERE/retro/make-fallback-edid.py $R/usr/local/share/a733-retro/hdmi-fallback.edid
   install -D -m 644 $RS/50-a733-retro-volume.conf $R/etc/wireplumber/wireplumber.conf.d/50-a733-retro-volume.conf
   install -D -m 644 $RS/60-a733-retro-writeback.conf $R/etc/sysctl.d/60-a733-retro-writeback.conf

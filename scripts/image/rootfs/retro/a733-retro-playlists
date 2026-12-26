@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+# a733-retro-playlists - run as the user "retro" each time the RetroArch kiosk starts.
+#
+# Turns the folders under /home/retro/roms into RetroArch playlists, so the menu shows one entry per console with
+# its games listed by name and the right core already chosen, instead of a file browser and a "which core?" question.
+# A folder is recognised by its name (nes, snes, gb, gbc, gba, nds, vb, ws, wsc and a few aliases; see SYSTEMS).
+# Only playlists this script made are rewritten (they carry its marker); favourites, history and playlists the user
+# made in the menu are never touched. No game data is read and nothing is downloaded: names come from file names.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+import json, os, sys
+
+ROMS = os.environ.get('A733_ROMS', '/home/retro/roms')
+OUT = os.environ.get('A733_PLAYLISTS', os.path.expanduser('~/.config/retroarch/playlists'))
+CORES = '/usr/lib/aarch64-linux-gnu/libretro'
+MARK = 'a733-retro-playlists'          # stored in scan_dat_file_path's neighbour field below
+ARCHIVES = ('zip', '7z')
+
+# playlist name (it selects the console's icon in the menu), core, core's display name, file types, folder names
+SYSTEMS = [
+    ('Nintendo - Nintendo Entertainment System', 'nestopia', 'Nintendo - NES / Famicom (Nestopia)',
+     ('nes', 'fds', 'unf', 'unif'), ('nes', 'famicom', 'fds')),
+    ('Nintendo - Super Nintendo Entertainment System', 'bsnes_mercury_balanced',
+     'Nintendo - SNES / SFC (bsnes-mercury Balanced)', ('sfc', 'smc', 'bs', 'st'), ('snes', 'sfc', 'superfamicom')),
+    ('Nintendo - Game Boy', 'gambatte', 'Nintendo - Game Boy / Color (Gambatte)', ('gb', 'dmg'), ('gb', 'gameboy')),
+    ('Nintendo - Game Boy Color', 'gambatte', 'Nintendo - Game Boy / Color (Gambatte)', ('gbc',), ('gbc',)),
+    ('Nintendo - Game Boy Advance', 'mgba', 'Nintendo - Game Boy Advance (mGBA)', ('gba',), ('gba',)),
+    ('Nintendo - Nintendo DS', 'desmume', 'Nintendo - DS (DeSmuME)', ('nds',), ('nds', 'ds')),
+    ('Nintendo - Virtual Boy', 'mednafen_vb', 'Nintendo - Virtual Boy (Beetle VB)', ('vb', 'vboy'),
+     ('vb', 'virtualboy')),
+    ('Bandai - WonderSwan', 'mednafen_wswan', 'Bandai - WonderSwan/Color (Beetle Wonderswan)', ('ws',),
+     ('ws', 'wonderswan')),
+    ('Bandai - WonderSwan Color', 'mednafen_wswan', 'Bandai - WonderSwan/Color (Beetle Wonderswan)', ('wsc',),
+     ('wsc', 'wonderswancolor')),
+]
+
+def games(folder, exts):
+    """Label -> path. A game present both unpacked and zipped is listed once (the unpacked file wins)."""
+    found = {}
+    for root, dirs, files in os.walk(folder):
+        dirs.sort()
+        for name in sorted(files):
+            stem, _, ext = name.rpartition('.')
+            ext = ext.lower()
+            if not stem or name.startswith('.') or ext not in exts + ARCHIVES:
+                continue
+            if stem not in found or ext in exts:
+                found[stem] = os.path.join(root, name)
+    return found
+
+def ours(path):
+    try:
+        return json.load(open(path)).get('a733_generated_by') == MARK
+    except (OSError, ValueError):
+        return False
+
+def main():
+    if not os.path.isdir(ROMS):
+        return 0
+    os.makedirs(OUT, exist_ok=True)
+    by_folder = {f.lower(): f for f in os.listdir(ROMS) if os.path.isdir(os.path.join(ROMS, f))}
+    for name, core, core_name, exts, folders in SYSTEMS:
+        out = os.path.join(OUT, name + '.lpl')
+        core_path = '%s/%s_libretro.so' % (CORES, core)
+        found = {}
+        src = None
+        for f in folders:
+            if f in by_folder:
+                src = os.path.join(ROMS, by_folder[f])
+                found.update(games(src, exts))
+        if os.path.exists(out) and not ours(out):
+            continue                                   # the user's own playlist of that name: leave it
+        if not found or not os.path.exists(core_path):
+            if os.path.exists(out):
+                os.remove(out)                         # the folder was emptied or removed
+            continue
+        items = [{'path': p, 'label': label, 'core_path': 'DETECT', 'core_name': 'DETECT', 'crc32': 'DETECT',
+                  'db_name': name + '.lpl'} for label, p in sorted(found.items(), key=lambda kv: kv[0].lower())]
+        doc = {'version': '1.5', 'default_core_path': core_path, 'default_core_name': core_name,
+               'label_display_mode': 0, 'right_thumbnail_mode': 0, 'left_thumbnail_mode': 0,
+               'thumbnail_match_mode': 0, 'sort_mode': 0, 'a733_generated_by': MARK, 'items': items}
+        tmp = out + '.tmp'
+        with open(tmp, 'w') as fh:
+            json.dump(doc, fh, indent=1)
+        os.replace(tmp, out)
+        print('a733-retro-playlists: %s: %d games' % (name, len(items)))
+    return 0
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -26,6 +26,8 @@ UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland XDG_SEAT=seat0 XDG_VTNR=1
 # '+' = as root: a screen that does not identify itself gets a plain HDMI description, or it would have no sound.
 ExecStartPre=+/usr/local/sbin/a733-hdmi-fallback
+# One playlist per console from the folders in /home/retro/roms (as the user retro; a failure must not stop the menu).
+ExecStartPre=-/usr/local/bin/a733-retro-playlists
 ExecStart=/usr/local/bin/a733-retro-session
 Restart=always
 RestartSec=2
