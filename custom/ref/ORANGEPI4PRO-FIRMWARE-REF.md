@@ -10,6 +10,9 @@ Every line carries one indicator:
 
 Nothing else appears here.
 
+File names under `boot-test/`, `ts-build/` and the capture logs name the maintainer's bench records. They are not part of
+this repository; the values each claim needs are quoted in the text.
+
 ---
 
 ## 1. Build of the 4 Pro firmware
@@ -28,8 +31,9 @@ Released v0.6.5 holds `0x140127d8` there, target FD offset `0x49f64`.
 
 **[FACT]** A build of tag `v0.6.5` (overlay and patches taken from that tag) reproduces the published firmware when:
 - toolchain is Ubuntu 24.04 `aarch64-linux-gnu-gcc 13.3.0` (Ubuntu 26.04 gives GCC 15.2 and entry `0x49c78`);
-- the build runs at path `<build path>` with the platform merged into the EDK2 root (the path is embedded:
-  `strings` of the published FD shows `<build path>/Build/OrangePi4Pro/DEBUG_GCC/...`);
+- the build runs at the same absolute path as the published one, with the platform merged into the EDK2 root (the path is
+  embedded: `strings` of the published FD shows `<path>/Build/OrangePi4Pro/DEBUG_GCC/...`; `SRC_PATH` of
+  `custom/build/build-4pro-fd-repro.sh`);
 - `SOURCE_DATE_EPOCH` fixes `__DATE__`/`__TIME__` (GCC reads it).
 
 Result: entry offset `0x49f64` and branch word `0x140127d8`, identical to the published file. The decompressed FVMAIN
@@ -128,17 +132,19 @@ written `A733_PIN_DEF('D', 22, 0)` or `A733_PIN_NONE`; `Bank` is the ASCII lette
 
 Rule in the header: no voltages in the table; each entry is checked against the board's live pin and PMIC dump.
 
-**[FACT]** Live device tree of the 4 Pro (`live device tree`, `dtc -I fs /proc/device-tree`, vendor kernel
-6.6.98, compatible `xunlong,orangepi-4-pro arm,sun60iw2p1`, SHA-256 `7d304402...`) against the table:
+**[FACT]** Properties read on the running 4 Pro (`/proc/device-tree`, vendor kernel 6.6.98, compatible
+`xunlong,orangepi-4-pro arm,sun60iw2p1`) against the table. Only the properties each entry needs are quoted; the vendor device
+tree itself is not in this repository. In the GPIO cells `0x33` is the main PIO, `0x32` the R_PIO, then bank index, pin, flag.
+The column "Table before" is the board table at commit `f29a5ac`.
 
-| Field | Live value | Table today |
+| Field | Node: property = live value | Table before |
 |---|---|---|
-| `UsbVbus1` | `usb1-vbus gpio = <0x33 1 7 1>`, `enable-active-low` (bank index 1 = B, pin 7) | `('B', 7, 0)` matches |
-| `PciePerst` | `pcie reset-gpios = <0x33 3 0x16 0>` (bank index 3 = D, pin 22) | `('D', 22, 0)` matches |
-| `PcieWake` | `pcie wake-gpios = <0x33 3 0x15 0>` (D21) | `('D', 21, 1)` pin matches |
-| `GmacPhyReset` | `ethernet-phy@1 reset-gpios;` empty | `A733_PIN_NONE` matches |
-| `EnableDc1Sw1` | `ethernet@4500000 phy3v3-supply`, node `axp8191-dc1sw1` exists | `TRUE` matches |
-| Ethernet | `phy-mode = "rgmii"`, `tx-delay = 12`, `rx-delay = 10`, `aw,rgmii-clk-ext`, PHY at MDIO address 1, reg `0x04508000` (glue) | `HasEthernet TRUE` matches |
+| `UsbVbus1` | `/usb1-vbus`: `gpio = <0x33 1 7 1>`, `enable-active-low` (bank index 1 = B, pin 7) | `('B', 7, 0)` matches |
+| `PciePerst` | `/soc@3000000/pcie@6000000`: `reset-gpios = <0x33 3 0x16 0>` (bank index 3 = D, pin 22) | `('D', 22, 0)` matches |
+| `PcieWake` | `/soc@3000000/pcie@6000000`: `wake-gpios = <0x33 3 0x15 0>` (D21) | `('D', 21, 1)` pin matches |
+| `GmacPhyReset` | `/soc@3000000/ethernet@4500000/mdio0@0/ethernet-phy@1`: `reset-gpios;` empty | `A733_PIN_NONE` matches |
+| `EnableDc1Sw1` | `/soc@3000000/ethernet@4500000`: `phy3v3-supply`, node `axp8191-dc1sw1` exists | `TRUE` matches |
+| Ethernet | `/soc@3000000/ethernet@4500000`: `phy-mode = "rgmii"`, `tx-delay = 12`, `rx-delay = 10`, `aw,rgmii-clk-ext`, PHY at MDIO address 1, reg `0x04508000` (glue) | `HasEthernet TRUE` matches |
 | `HasWifiAic8800` | `rfkill/wlan`: `wlan_busnum = 1`, `wlan_regon = <0x32 1 1 0>`, `wlan_power = axp8191-bldo5, axp8191-cldo1` at 1 800 000 uV; `sdmmc@4021000` `device_type = "sdc1"`, `cap-sdio-irq`, `no-sd`, `no-mmc` | `FALSE` |
 | `WifiReset` | `wlan_regon` controller `0x32` (R_PIO), bank index 1 = M, pin 1, flag 0 | `A733_PIN_NONE` |
 | Bluetooth | `rfkill/bt`: `bt_rst_n = <0x32 1 2 1>` (M2); `btlpm`: `bt_wake` M3, `bt_hostwake` M4, `uart_index = 1` | not a table field |
@@ -279,7 +285,7 @@ EDK2 package at sector 32800 of that card after verifying both areas are zero. I
 
 ## 7. Ledger of the armbian-build work (82 commits by the maintainer in 8 branches) and where each item lands
 
-Source: `git log --all --author=Djair` in `<local>/armbian-build` (remote `nicolaudosbrinquedos`), and
+Source: `git log --all --author=Djair` in the maintainer's `armbian-build` fork (`nicolaudosbrinquedos/armbian-build`), and
 `git diff upstream-armbian-build-READONLY/main...djair/opi4pro-all-test`.
 
 | # | Item (commits) | Lands in | Status |
@@ -336,6 +342,9 @@ link to drop and report if it does not, release, program the root port, LTSSM on
 endpoint whose configuration ID is not `0` or `0xFFFFFFFF`); at `ExitBootServices` the NVMe controller gets `CC.SHN = 01`, a bounded wait
 for `CSTS.SHST = 10`, then `CC.EN = 0` and a bounded wait for `CSTS.RDY = 0`.
 
+**[FACT]** The sequence and the shutdown at `ExitBootServices` run only on boards whose table sets `PcieColdStart` (the 4 Pro).
+The other boards that build this driver keep the single link attempt of commit `f29a5ac`: PERST# held for 100 ms, then up to 2 s for the link.
+
 **[TASK N1]** Prove on the board: the SSD enumerates in 10 of 10 cold starts and 10 of 10 warm resets from the firmware, and the
 OS finds the root file system without the kernel endpoint reset. Accept with the serial log of each boot.
 
@@ -361,7 +370,7 @@ at level 1; the firmware does the same (`PcieWake = PD21`, level 1). Matches the
 (`by-ai-for-ai/edk2-a733` issue 6, comment of 2026-12-12); no cause is stated. Treat every firmware write to hardware as a risk
 until it matches what the maintainer's working board does.
 
-Audit, one line per write path (source: this tree, live device tree `live device tree`, vendor BSP in `ktree-clean/bsp`):
+Audit, one line per write path (source: this tree, the live device-tree properties quoted in section 3, vendor BSP sources):
 
 | Path | What the firmware writes | Working board | Result |
 |---|---|---|---|
@@ -373,7 +382,7 @@ Audit, one line per write path (source: this tree, live device tree `live device
 | GMAC glue `0x04508000` | `0x00011145` | read live 2026-12-16 | equal |
 | Wi-Fi AIC8800 (SMHC1, `0x04021000`, pins PG0-PG5 function 2, pull-ups) | 1-bit, 400 kHz; `WL_REG_ON` PM1 low then high | live `sdc1@0`/`sdc1@2` use PG0-PG5; `wlan_regon` PM1; rails bldo5/cldo1 1.8 V on at hand-off | equal; bank I/O voltage register (`PIO+0x40`) is read, never written, by every driver |
 | SoC hand-off | `SYS_CFG 0x03000008` bit 1 cleared (NPU SRAM to NPU) | Orange Pi's U-Boot does the same | equal |
-| SPI-NOR variable store | erase/program only `[0xF00000,0xF82000)` and `[0xFFF000,0x1000000)` | 2026-12-05 backup of the board's SPI (`<local>/spi-backup-2026-12-05.bin`, sha256 `33cd4e18...82eb`): last non-0xFF byte at `0x193FFF`; both windows are all 0xFF | safe; two guards added below |
+| SPI-NOR variable store | erase/program only `[0xF00000,0xF82000)` and `[0xFFF000,0x1000000)` | 2026-12-05 backup of the board's SPI (sha256 `33cd4e18...82eb`): last non-0xFF byte at `0x193FFF`; both windows are all 0xFF | safe; two guards added below |
 | `SunxiRegDumpDxe` | writes pin muxes | not in the DSC/FDF of this build | not built |
 
 **[FACT]** Two guards added to `SunxiNorFvbDxe.c` in this tree: (1) flash access is refused unless the JEDEC capacity byte is at least
@@ -411,6 +420,12 @@ references gets a setting with the VCO inside 1.26-2.25 GHz and a difference of 
 08ca0028 002b0004 466000 465000 800001f0`) and the Display Engine size `0x0437077f` equal the proven constants; the mode choice takes 1080p60 first,
 then the preferred progressive mode, and falls back to VIC 16 when the EDID is missing, interlaced-only or does not fit the 8 MB frame buffer.
 
+**[FACT]** EDID and mode choice run only on boards whose table sets `HdmiModeFromEdid` (the 4 Pro). The Zero 3W, Zero 4 and Cubie A7A keep
+the fixed 1920x1080p60 with the 26 MHz PLL value, no DDC access and no hot-plug wait; the host test proves that the computed registers
+for that mode equal the constants the driver used before.
+
+**[FACT]** `SunxiNorFvbDxe` is in the DSC and FDF of the 4 Pro only (`grep SunxiNorFvbDxe` over the four platforms), so its guards reach no other board.
+
 **[TASK H2]** Serial log of the first boot shows `HDMI: mode 1920x1080 pixel clock 148500 kHz, VIC 16` with the board's TV, then the logo and the
 boot menu on the TV; the owner confirms the picture. Accept with the log line and the owner's confirmation.
 
@@ -418,7 +433,7 @@ boot menu on the TV; the owner confirms the picture. Accept with the log line an
 
 Sources: live read-only inventory of the board booted from the NVMe (`boot-test/live-nvme-inventory-2026-12-16/`), the SD card read read-only
 (`boot-test/sd-collect-2026-12-16/`: journals of three boots, `EFI/BOOT/grub.cfg`, `/etc`), and the serial capture of three boots through
-boot0, ATF, EDK2 r2 and GRUB (`<local>/r2-firmware-test-2026-12-16.log` on the Radxa).
+boot0, ATF, EDK2 r2 and GRUB.
 
 ### 12.1 What runs today (NVMe)
 
@@ -510,6 +525,6 @@ Card: 7.4 GiB, image r7 + V2 layer + `boot0_sdcard.fex` (sector 16) + EDK2 r2 pa
 
 **[FACT]** RDP with Vulkan works on the board (2026-12-16, owner saw the TV desktop in Remmina; PipeWire dump taken in the same session). Three independent causes had to be removed, in this order of discovery: (1) `gnome-remote-desktop` 50.0 rejects a device without `timestampComputeAndGraphics` and without the 8 extensions it lists (`src/grd-hwaccel-vulkan.c`, `src/grd-vk-device.c`, tag 50.0); stock Mesa 26.3.1 hard-codes `timestampComputeAndGraphics = false` and lacks `VK_KHR_zero_initialize_workgroup_memory` for this driver, so the daemon logged `Could not find proper device`; the second device in that log is `lvp` (llvmpipe), skipped as expected. (2) The PowerVR build with the timestamp ioctl in `powervr.ko` (kpatch 0002) and Mesa `mesa/0009..0015` passes the check: `vkenum` on the board shows `timestampComputeAndGraphics=1`, `timestampPeriod=1`, all 8 extensions, `hasRender=1 render=226:129`. (3) With (2) the stream still failed with `error alloc buffers: Invalid argument` (white rectangle). Cause, read in the code and measured: `grd` publishes `ParamBuffers` with `metaType = 1<<SPA_META_SyncTimeline` (512) as MANDATORY when its EGL supports explicit sync (`grd-rdp-pipewire-stream.c` lines 547-553); `mutter` 50.1 publishes the explicit-sync `ParamBuffers` only if `explicit_sync_supported()` (`meta-screen-cast-stream-src.c` lines 1768-1805: `COGL_WINSYS_FEATURE_SYNC_FD` and `drmGetCap(DRM_CAP_SYNCOBJ_TIMELINE) != 0` on its render device's DRM fd); PipeWire 1.6.2 returns `-EINVAL` when a mandatory property is missing on the other side (`spa/pod/filter.h` lines 293-294). On the board the display node `card0` (`sunxi-drm`, the only node with connectors) reported `DRM_CAP_SYNCOBJ=0` and `DRM_CAP_SYNCOBJ_TIMELINE=0` while `card2`/`renderD129` (`powervr`) reported 1/1, and the `mutter` port carried only the fallback `ParamBuffers` (`blocks=1`, no `SyncTimeline`). That `mutter` reads the `card0` fd is inferred from the code; the test of the inference is below. Fix: `sunxi_drm_drv.c` `.driver_features` gained `DRIVER_SYNCOBJ | DRIVER_SYNCOBJ_TIMELINE` (`linux-a733/patches/0032`, BSP commit `c9e2ae23`; `sunxidrm` is built into the `Image`, there is no module). After installing that kernel (Image sha256 `a3b76b60…8246c`, `uname -v` `#3 SMP PREEMPT Wed Dec 16 19:39:27 UTC 2026`): `card0`, `card2`, `renderD129` all report `SYNCOBJ=1 TIMELINE=1`; the `mutter` video port publishes `blocks=3`, `dataType` DmaBuf, `metaType` 512 and a `SyncTimeline` meta; the link `gnome-shell -> gnome-remote-desktop-daemon` is `active` with no error; the daemon logs `[HWAccel.Vulkan] Initialization of Vulkan was successful`.
 
-**[FACT]** What is installed on the board for this, and how to go back: kernel `vmlinuz-618` on the ESP replaced by the Image above, the previous one kept as `vmlinuz-618.before-syncobj` (sha256 `53182d77…cfd0`) and the previous `grub.cfg` as `grub.cfg.before-syncobj` (`boot-test/install-kernel-syncobj.sh`; its GRUB fallback entry was NOT created because the `menuentry` lines of this `grub.cfg` are indented, so the pattern `^menuentry` did not match). Rollback: copy `vmlinuz-618.before-syncobj` over `vmlinuz-618` on the ESP and reboot. `powervr.ko` is the timestamp build (`powervr.ko.prev` is the previous module). The Vulkan driver of `mesa/0001..0015` is in `/usr/local/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so` since 2026-12-16 (sha256 `17e8ba08…09e6`, built by `ts-build/cross.sh` from Mesa 26.3.1 + `mesa/0001..0015`; the previous library is kept as `libvulkan_powervr_mesa.so.prev`, sha256 `2f6d1218…b7d0`; installer `boot-test/install-vulkan-driver.sh`, log `<board>/install-vulkan-driver.log`), and the `gnome-remote-desktop` drop-in is gone (kept as `vk-test.conf.removed`). Rollback: copy the `.prev` library over it and reboot.
+**[FACT]** What is installed on the board for this, and how to go back: kernel `vmlinuz-618` on the ESP replaced by the Image above, the previous one kept as `vmlinuz-618.before-syncobj` (sha256 `53182d77…cfd0`) and the previous `grub.cfg` as `grub.cfg.before-syncobj` (`boot-test/install-kernel-syncobj.sh`; its GRUB fallback entry was NOT created because the `menuentry` lines of this `grub.cfg` are indented, so the pattern `^menuentry` did not match). Rollback: copy `vmlinuz-618.before-syncobj` over `vmlinuz-618` on the ESP and reboot. `powervr.ko` is the timestamp build (`powervr.ko.prev` is the previous module). The Vulkan driver of `mesa/0001..0015` is in `/usr/local/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so` since 2026-12-16 (sha256 `17e8ba08…09e6`, built by `ts-build/cross.sh` from Mesa 26.3.1 + `mesa/0001..0015`; the previous library is kept as `libvulkan_powervr_mesa.so.prev`, sha256 `2f6d1218…b7d0`; installer `boot-test/install-vulkan-driver.sh`), and the `gnome-remote-desktop` drop-in is gone (kept as `vk-test.conf.removed`). Rollback: copy the `.prev` library over it and reboot.
 
 **[FACT]** C13c done and accepted (2026-12-16). After a clean boot with no drop-in: `gdm` active, `systemctl --failed` empty, the `gnome-shell` process maps `/usr/local/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so`, the RDP daemon maps the same library, its service environment is empty, and the maintainer connected Remmina and saw the TV desktop (RDP with Vulkan OK). Cost check made before installing, `vkmark` headless 1280x720, 3 runs per scene, same session, loaded library path and sha256 recorded by `boot-test/bench/vk-bench.sh` (results in `boot-test/bench/results/`): vertex -1.6%, phong -0.7%, texture +0.9%, texture linear +0.5%, desktop +0.2%, clear +2.5%, effect2d 0%, cube +0.8% against the stock library, all inside the run-to-run variation of the stock one; `vkmark` writes no timestamps, so this shows no cost on the common path, not the cost of timestamp users. Not checked: Stremio, Terraria and Cedar with this library.

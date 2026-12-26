@@ -1,6 +1,8 @@
+# cmp-fd.py PUBLISHED_FD OUR_FD: patch the entry branch into our FD and count the bytes that differ.
 import struct, hashlib, sys
-rel=open('kit/edk2-a733-spi-v0.6.7/ORANGEPI4PRO_EFI.fd','rb').read()
-fd=bytearray(open(sys.argv[1],'rb').read())
+if len(sys.argv) != 3: raise SystemExit('usage: cmp-fd.py PUBLISHED_FD OUR_FD')
+rel=open(sys.argv[1],'rb').read()
+fd=bytearray(open(sys.argv[2],'rb').read())
 N=struct.pack('<II',0xd2804a0a,0xd370bd4a); i=fd.find(N,0x40000)
 b=0x14000000|((i-4)>>2)&0x3FFFFFF; fd[4:8]=struct.pack('<I',b)
 d=[k for k in range(len(rel)) if rel[k]!=fd[k]]

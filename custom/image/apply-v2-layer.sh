@@ -2,11 +2,11 @@
 # Orange Pi 4 Pro: apply the V2 layer (kernel 6.18 with the PCIe cold-start patch, config of the NVMe system, boot arguments of the NVMe system,
 # no hardware watchdog in systemd) onto an edk2-a733 Ubuntu r7 image whose ESP and root are mounted.
 # usage: apply-v2-layer.sh ESP_MOUNT ROOT_MOUNT LINUX_A733_WORK_DIR [AIC8800D80_FIRMWARE_DIR]
-# The firmware directory holds the files and hashes of a733-wifi-firmware (SHA256SUMS + hciattach_opi_arm64); default: firmware-aic8800d80 next to the repository.
+# The firmware directory holds the files and hashes of a733-wifi-firmware (SHA256SUMS + hciattach_opi_arm64); default: firmware-aic8800d80 next to this repository.
 # Run as root. Every file it replaces is kept once as <name>.r7. Idempotent.
 set -euo pipefail
 ESP=$1; ROOT=$2; W=$3
-FW=${4:-$WORK_DIR/firmware-aic8800d80}
+FW=${4:-$(cd "$(dirname "$0")/../../.." && pwd)/firmware-aic8800d80}
 KREL=$(cat "$W/out/include/config/kernel.release")
 IMG=$W/out/arch/arm64/boot/Image
 MODS=$W/modules/lib/modules/$KREL
