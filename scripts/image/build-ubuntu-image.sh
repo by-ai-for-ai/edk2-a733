@@ -217,7 +217,8 @@ if [ $FLAVOR = retro ]; then
   RS=$HERE/rootfs/retro
   for f in $RS/a733-retro.service $RS/a733-retro.pam $RS/a733-retro-session $RS/defaults.cfg $RS/fixed.cfg \
            $RS/80-a733-retro-usb.rules $RS/a733_powervr_icd.json $RS/README-roms.txt $HERE/retro/cores.conf \
-           $RS/journald-a733-retro.conf $RS/60-a733-retro-writeback.conf; do
+           $RS/journald-a733-retro.conf $RS/60-a733-retro-writeback.conf $RS/a733-hdmi-fallback \
+           $RS/50-a733-retro-volume.conf $HERE/retro/make-fallback-edid.py; do
     [ -f $f ] || { echo "missing $f"; exit 1; }; done
   install -m 644 $RS/a733-retro.service $R/etc/systemd/system/a733-retro.service
   install -D -m 644 $RS/a733-retro.pam $R/etc/pam.d/a733-retro
@@ -231,6 +232,9 @@ if [ $FLAVOR = retro ]; then
   install -D -m 644 $HERE/retro/cores.conf $R/etc/a733-retro/cores.conf
   install -D -m 644 $RS/README-roms.txt $R/etc/a733-retro/README-roms.txt
   install -D -m 644 $RS/journald-a733-retro.conf $R/etc/systemd/journald.conf.d/a733-retro.conf
+  install -m 755 $RS/a733-hdmi-fallback $R/usr/local/sbin/a733-hdmi-fallback
+  mkdir -p $R/usr/local/share/a733-retro && python3 $HERE/retro/make-fallback-edid.py $R/usr/local/share/a733-retro/hdmi-fallback.edid
+  install -D -m 644 $RS/50-a733-retro-volume.conf $R/etc/wireplumber/wireplumber.conf.d/50-a733-retro-volume.conf
   install -D -m 644 $RS/60-a733-retro-writeback.conf $R/etc/sysctl.d/60-a733-retro-writeback.conf
   # Controller profiles: without them a pad is "not configured" until its buttons are bound by hand.
   JP=$W/joypad-autoconfig.tar.gz

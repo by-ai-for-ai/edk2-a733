@@ -24,6 +24,8 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland XDG_SEAT=seat0 XDG_VTNR=1
+# '+' = as root: a screen that does not identify itself gets a plain HDMI description, or it would have no sound.
+ExecStartPre=+/usr/local/sbin/a733-hdmi-fallback
 ExecStart=/usr/local/bin/a733-retro-session
 Restart=always
 RestartSec=2

@@ -1,0 +1,25 @@
+#!/bin/sh
+# a733-hdmi-fallback - run as root just before the RetroArch kiosk starts.
+#
+# Some screens, HDMI capture devices and long or switched cables answer the identification (EDID) read with nothing.
+# The A733 display driver then treats the screen as DVI: the picture works, but DVI carries no sound.
+# For every connected HDMI output whose identification is empty, this loads a plain "1080p HDMI screen with stereo
+# sound" description instead. A screen that does identify itself is never touched.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+EDID=/usr/local/share/a733-retro/hdmi-fallback.edid
+[ -r "$EDID" ] || exit 0
+mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null || true
+for c in /sys/class/drm/card[0-9]*-HDMI-A-*; do
+  [ -e "$c/status" ] || continue
+  [ "$(cat "$c/status")" = connected ] || continue
+  [ "$(wc -c < "$c/edid")" -gt 0 ] && continue
+  name=${c##*/}; card=${name%%-*}; conn=${name#*-}
+  o=/sys/kernel/debug/dri/${card#card}/$conn/edid_override
+  if [ -w "$o" ] && cat "$EDID" > "$o"; then
+    echo detect > "$c/status" 2>/dev/null || true
+    echo "a733-hdmi-fallback: $name gave no identification; using the built-in 1080p HDMI description (sound on)"
+  else
+    echo "a733-hdmi-fallback: $name gave no identification and the fallback could not be loaded; expect no sound" >&2
+  fi
+done
+exit 0
