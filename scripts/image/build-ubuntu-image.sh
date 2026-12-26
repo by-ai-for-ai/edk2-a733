@@ -84,6 +84,9 @@ SLIM=0; case $FLAVOR in server|retro) SLIM=1 ;; esac
 [ $SLIM = 1 ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
 [ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-system-modules-spice- qemu-system-modules-opengl- qemu-block-extra-" || QEMU_LESS=""
 KVM=1; [ $FLAVOR = retro ] && KVM=0     # a games console has no use for virtual machines: no QEMU in the retro image
+# cron and logrotate recommend a mail program, which brings a whole mail server (exim4: 22 s of the first boot and a
+# listening service nobody asked for on a games console). The trailing minus tells apt to leave these out.
+NO_MTA=; [ $FLAVOR = retro ] && NO_MTA="bsd-mailx- exim4-base- exim4-config- exim4-daemon-light-"
 # The installer list holds one entry of about 255 bytes per xz block and may not pass 256 KB; the server image uses the
 # largest block every released installer accepts (64 MiB raw, 32 MiB compressed: MAX_BLOCK_* in InstallOsImage.c).
 [ $SLIM = 1 ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
@@ -213,7 +216,8 @@ install -D -m 755 $HERE/../../tools/spi-release/flash-spi.sh $R/usr/local/lib/a7
 if [ $FLAVOR = retro ]; then
   RS=$HERE/rootfs/retro
   for f in $RS/a733-retro.service $RS/a733-retro.pam $RS/a733-retro-session $RS/defaults.cfg $RS/fixed.cfg \
-           $RS/80-a733-retro-usb.rules $RS/a733_powervr_icd.json $RS/README-roms.txt $HERE/retro/cores.conf; do
+           $RS/80-a733-retro-usb.rules $RS/a733_powervr_icd.json $RS/README-roms.txt $HERE/retro/cores.conf \
+           $RS/journald-a733-retro.conf $RS/60-a733-retro-writeback.conf; do
     [ -f $f ] || { echo "missing $f"; exit 1; }; done
   install -m 644 $RS/a733-retro.service $R/etc/systemd/system/a733-retro.service
   install -D -m 644 $RS/a733-retro.pam $R/etc/pam.d/a733-retro
@@ -226,6 +230,8 @@ if [ $FLAVOR = retro ]; then
   install -D -m 644 $RS/a733_powervr_icd.json $R/etc/vulkan/icd.d/a733_powervr_icd.json
   install -D -m 644 $HERE/retro/cores.conf $R/etc/a733-retro/cores.conf
   install -D -m 644 $RS/README-roms.txt $R/etc/a733-retro/README-roms.txt
+  install -D -m 644 $RS/journald-a733-retro.conf $R/etc/systemd/journald.conf.d/a733-retro.conf
+  install -D -m 644 $RS/60-a733-retro-writeback.conf $R/etc/sysctl.d/60-a733-retro-writeback.conf
   # Controller profiles: without them a pad is "not configured" until its buttons are bound by hand.
   JP=$W/joypad-autoconfig.tar.gz
   curl -sfL --retry 3 -o $JP https://github.com/libretro/retroarch-joypad-autoconfig/archive/$JOYPAD_COMMIT.tar.gz
@@ -253,7 +259,7 @@ chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get -y full-upgrade              # the base system came from the release suite alone
-  apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
+  apt-get install -y $DESKTOP chrony $NO_MTA   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
   apt-get install -y whiptail python3 curl iputils-ping $GUI_TOOLS   # whiptail, python3, curl: a733-config

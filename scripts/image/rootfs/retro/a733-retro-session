@@ -27,4 +27,5 @@ mkdir -p "$(dirname "$CFG")"
 # First start: the image's defaults. Later starts keep what the user changed in the menu; the short list in
 # /etc/a733-retro/fixed.cfg is applied on top every time (GPU driver, folders, no online updater).
 [ -f "$CFG" ] || cp /etc/a733-retro/defaults.cfg "$CFG"
-exec cage -s -- retroarch --config "$CFG" --appendconfig /etc/a733-retro/fixed.cfg ${RETROARCH_ARGS:-}
+# --verbose: without it RetroArch logs nothing, not even why a core failed to load. The log goes to the journal (in memory).
+exec cage -s -- retroarch --verbose --config "$CFG" --appendconfig /etc/a733-retro/fixed.cfg ${RETROARCH_ARGS:-}
