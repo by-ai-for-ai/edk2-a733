@@ -29,6 +29,9 @@ Restart=always
 RestartSec=2
 TimeoutStopSec=5
 KillMode=control-group
+# RetroArch keeps every zip file open that it looks into while a games folder is listed: a folder of a few thousand
+# zipped games used up the default 1024 open files, after which it could not pass frames to the display (frozen picture).
+LimitNOFILE=65536
 
 [Install]
 WantedBy=graphical.target
