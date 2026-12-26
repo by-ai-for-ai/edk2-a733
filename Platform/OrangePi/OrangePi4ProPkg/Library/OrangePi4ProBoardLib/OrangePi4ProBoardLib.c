@@ -30,7 +30,11 @@ STATIC CONST A733_BOARD_DESC  mOrangePi4Pro = {
   0x00011145,                      // GmacGlue: read live at 0x04508000 under vendor Linux 6.6.98 (RGMII, transmit clock from the PHY, aw,rgmii-clk-ext)
   A733_PIN_NONE,                   // GmacPhyReset: none - vendor DT ethernet-phy@1 reset-gpios is empty
   TRUE,                            // HasWifiAic8800: vendor DT rfkill/wlan wlan_busnum 1 (SMHC1), rails bldo5 + cldo1 at 1.8 V
-  A733_PIN_DEF ('M', 1, 0)         // WifiReset: vendor DT wlan_regon <R_PIO 1 1 0> = PM1, active low
+  A733_PIN_DEF ('M', 1, 0),        // WifiReset: vendor DT wlan_regon <R_PIO 1 1 0> = PM1, active low
+  A733_PIN_NONE,                   // UsbWifiPower: the Wi-Fi is on SDIO
+  A733_PIN_NONE,                   // UsbWifiEnable
+  TRUE,                            // PcieColdStart: booted on this board 2026-12-16 (link up on attempt 0)
+  TRUE                             // HdmiModeFromEdid: booted on this board 2026-12-16 (1366x768 sink, picture confirmed)
 };
 
 CONST A733_BOARD_DESC *

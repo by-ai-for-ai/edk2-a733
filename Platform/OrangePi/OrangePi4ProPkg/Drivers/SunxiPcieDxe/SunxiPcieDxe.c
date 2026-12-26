@@ -278,7 +278,7 @@ NvmeHandOff (
              (UINT64)NVME_BAR0_SIZE
              );
   DEBUG ((DEBUG_ERROR, "PCIE: NVMe registered for NvmExpressDxe: %r\n", Status));
-  if (!EFI_ERROR (Status)) {
+  if (!EFI_ERROR (Status) && A733GetBoardDesc ()->PcieColdStart) {
     gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_NOTIFY, NvmeOnExitBootServices, NULL,
                         &gEfiEventExitBootServicesGuid, &mNvmeExitBsEvent);
   }
@@ -291,12 +291,15 @@ NvmeHandOff (
 // until the link really drops, release PERST#, restart the LTSSM explicitly, wait for the link, then
 // give the SSD time to answer configuration reads (300 ms in the kernel). The initramfs recovery rescans
 // up to five times when the root port has no endpoint: the same bounded retry is done here.
+// Only on boards whose table sets PcieColdStart; every other board keeps the single attempt: PERST# held for
+// 100 ms, released, then up to 2 s for the link.
 //
 #define PCIE_ATTEMPTS        5
 #define PCIE_TPVPERL_US      100000     // PERST# asserted time (kernel msleep(100))
 #define PCIE_DROP_TRIES      50         // wait up to 500 ms for the link to drop under PERST#
 #define PCIE_TRAIN_START_US  200000     // let the training start before trusting the status bits
 #define PCIE_LINK_TRIES      30         // then poll up to 3 s for the link
+#define PCIE_LINK_TRIES_ONE  20         // single attempt: poll up to 2 s
 #define PCIE_SSD_SETTLE_US   300000     // the SSD needs time before it answers configuration reads
 
 STATIC
@@ -347,6 +350,8 @@ PcieLinkUp (
   UINT8                  Cap;
   UINTN                  T;
   UINTN                  Attempt;
+  UINTN                  Attempts  = Board->PcieColdStart ? PCIE_ATTEMPTS : 1;
+  UINTN                  LinkTries = Board->PcieColdStart ? PCIE_LINK_TRIES : PCIE_LINK_TRIES_ONE;
   BOOLEAN                Up;
 
   Cap = (UINT8)MmioRead32 (DBI + 0x34);
@@ -354,25 +359,31 @@ PcieLinkUp (
     Cap = (UINT8)(MmioRead32 (DBI + Cap) >> 8);
   }
 
-  for (Attempt = 0; Attempt < PCIE_ATTEMPTS; Attempt++) {
+  for (Attempt = 0; Attempt < Attempts; Attempt++) {
     // 1. Endpoint reset: LTSSM off, RC mode, PERST# asserted for Tpvperl (asserted since the entry on the first attempt).
     MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);
     MmioOr32 (LTSSM_CTRL, BIT6);                                     // RC (live Linux 0x41)
-    A733GpioSetLevel (&Board->PciePerst, Board->PciePerst.Level);
+    if (Board->PcieColdStart) {
+      A733GpioSetLevel (&Board->PciePerst, Board->PciePerst.Level);
+    }
     gBS->Stall (PCIE_TPVPERL_US);
     // 2. Wait until the link really drops (kernel: 50 x 10 ms); report if it does not.
-    for (T = 0; (T < PCIE_DROP_TRIES) && ((MmioRead32 (LINK_STAT) & 0x3) == 0x3); T++) {
-      gBS->Stall (10000);
-    }
-    if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
-      DEBUG ((DEBUG_ERROR, "PCIE: link still reports up with PERST# asserted (attempt %u)\n", (UINT32)Attempt));
+    if (Board->PcieColdStart) {
+      for (T = 0; (T < PCIE_DROP_TRIES) && ((MmioRead32 (LINK_STAT) & 0x3) == 0x3); T++) {
+        gBS->Stall (10000);
+      }
+      if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
+        DEBUG ((DEBUG_ERROR, "PCIE: link still reports up with PERST# asserted (attempt %u)\n", (UINT32)Attempt));
+      }
     }
     // 3. Release PERST#, program the root port, restart the LTSSM explicitly.
     A733GpioSetLevel (&Board->PciePerst, (UINT8)!Board->PciePerst.Level);
     PcieSetupRoot ();
     MmioOr32 (LTSSM_CTRL, BIT0);
-    gBS->Stall (PCIE_TRAIN_START_US);
-    for (T = 0; T < PCIE_LINK_TRIES; T++) {
+    if (Board->PcieColdStart) {
+      gBS->Stall (PCIE_TRAIN_START_US);
+    }
+    for (T = 0; T < LinkTries; T++) {
       if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
         break;
       }
@@ -386,17 +397,19 @@ PcieLinkUp (
       continue;
     }
     // 4. The SSD needs time before it answers configuration reads, then it must actually answer.
-    gBS->Stall (PCIE_SSD_SETTLE_US);
+    if (Board->PcieColdStart) {
+      gBS->Stall (PCIE_SSD_SETTLE_US);
+    }
     AtuOutbound (0, 0x4 /* CFG0 */, CFG_WIN, 0x01000000 /* bus 1 dev 0 fn 0 */, 0x01000000);
     V = MmioRead32 (CFG_WIN);
     DEBUG ((DEBUG_ERROR, "PCIE: bus1 dev0: id=%08x class=%08x bar0=%08x\n",
             V, MmioRead32 (CFG_WIN + 0x08), MmioRead32 (CFG_WIN + 0x10)));
-    if ((V != 0) && (V != 0xFFFFFFFF)) {
+    if (!Board->PcieColdStart || ((V != 0) && (V != 0xFFFFFFFF))) {
       NvmeHandOff ();
       return TRUE;
     }
   }
-  DEBUG ((DEBUG_ERROR, "PCIE: no endpoint after %u attempts\n", (UINT32)PCIE_ATTEMPTS));
+  DEBUG ((DEBUG_ERROR, "PCIE: no endpoint after %u attempt(s)\n", (UINT32)Attempts));
   return FALSE;
 }
 

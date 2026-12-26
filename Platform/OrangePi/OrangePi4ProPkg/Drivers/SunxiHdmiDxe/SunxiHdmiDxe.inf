@@ -13,6 +13,7 @@
 [Packages]
   MdePkg/MdePkg.dec
   Platform/OrangePi/OrangePi4ProPkg/OrangePi4ProPkg.dec
+  Silicon/Allwinner/A733Pkg/A733Pkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
@@ -23,6 +24,7 @@
   PcdLib
   A733EdidLib
   A733HdmiModeLib
+  A733BoardLib
 
 [Depex]
   TRUE

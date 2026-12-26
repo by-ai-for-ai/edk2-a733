@@ -1,9 +1,11 @@
 // Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 /** @file
-  SunxiHdmiDxe - Allwinner A733 HDMI bring-up. The mode comes from the sink's EDID (read over the DesignWare DDC
-  master): 1920x1080p60 when the sink lists it, else its preferred progressive mode, else CEA 1920x1080p60 (VIC 16)
-  when no EDID can be read. The top-PHY PLL, the Synopsys PHY, the frame composer, TCON-TV and the Display Engine are
-  all programmed from that mode (A733HdmiModeLib, host-tested: for 1080p60 every value equals the proven constants).
+  SunxiHdmiDxe - Allwinner A733 HDMI bring-up. On boards whose table sets HdmiModeFromEdid the mode comes from the
+  sink's EDID (read over the DesignWare DDC master): 1920x1080p60 when the sink lists it, else its preferred
+  progressive mode, else CEA 1920x1080p60 (VIC 16) when no EDID can be read. Every other board gets the fixed
+  1920x1080p60, with no DDC access. The top-PHY PLL, the Synopsys PHY, the frame composer, TCON-TV and the Display
+  Engine are all programmed from that mode (A733HdmiModeLib, host-tested: for 1080p60 every value equals the proven
+  constants).
 
   No Display Engine, no framebuffer: this proves clocks, TCON-TOP1 routing,
   the top-PHY PLL (pixel clock), the Synopsys PHY and TCON-TV timing.
@@ -24,6 +26,7 @@
 #include <Guid/EventGroup.h>
 #include <Library/A733EdidLib.h>
 #include <Library/A733HdmiModeLib.h>
+#include <Library/A733BoardLib.h>
 #include <Protocol/SunxiDisplayMode.h>
 
 #define CCU          0x02002000UL
@@ -408,6 +411,7 @@ SunxiHdmiDxeEntry (
 {
   UINTN                        I;
   BOOLEAN                      Lock;
+  BOOLEAN                      FromEdid;
   A733_DISPLAY_TIMING          Mode;
   A733_HDMI_PLL                Pll;
   A733_HDMI_PHY                Phy;
@@ -454,8 +458,11 @@ SunxiHdmiDxeEntry (
           MmioRead32 (PCK + 0x1008), MmioRead32 (PCK + 0xA008), MmioRead32 (CCU + 0x168c),
           MmioRead32 (TCON_TOP1 + 0x20)));
 
-  // 4b. The mode: the sink's EDID, else CEA 1080p60. The frame buffer of the GOP follows it.
-  if (ReadSinkEdid ()) {
+  // 4b. The mode: the sink's EDID where the board table asks for it, else CEA 1080p60. The GOP follows it.
+  FromEdid = A733GetBoardDesc ()->HdmiModeFromEdid;
+  if (!FromEdid) {
+    A733HdmiFallbackTiming (&Mode);
+  } else if (ReadSinkEdid ()) {
     A733HdmiChooseMode (&mEdidInfo, (UINT32)PcdGet64 (PcdSunxiFramebufferSize), &Mode);
   } else {
     DEBUG ((DEBUG_ERROR, "HDMI: no EDID, using CEA 1920x1080p60\n"));
@@ -466,7 +473,8 @@ SunxiHdmiDxeEntry (
   ClockKhz = Mode.PixelClockHz / 1000;
   Vic      = A733HdmiVicFor (&Mode);
   XoCtrl   = MmioRead32 (RTC_CCU + 0x160);
-  RefKhz   = A733HdmiXoRefKhz (XoCtrl);
+  // The fixed mode keeps the 26 MHz PLL value it always had; only the mode-driven path follows XO_CTRL.
+  RefKhz   = FromEdid ? A733HdmiXoRefKhz (XoCtrl) : 26000;
   DEBUG ((DEBUG_ERROR, "HDMI: mode %ux%u pixel clock %u kHz, VIC %u, hsync %c vsync %c, DCXO %u kHz (XO_CTRL %08x)\n",
           mW, mH, ClockKhz, (UINT32)Vic, Mode.HSyncPositive ? '+' : '-', Mode.VSyncPositive ? '+' : '-', RefKhz, XoCtrl));
   if (!A733HdmiSelectPll (RefKhz, ClockKhz, &Pll) || !A733HdmiSelectPhy (ClockKhz, &Phy)) {
