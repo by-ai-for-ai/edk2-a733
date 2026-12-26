@@ -1,6 +1,7 @@
 #!/bin/bash
 # build-ubuntu-image.sh <gnome|xfce|server>          Ubuntu 26.04 (default)
 # DISTRO=debian build-ubuntu-image.sh <xfce|server>   Debian 13 "trixie", same kernel, boot path and board support
+# [DISTRO=debian] build-ubuntu-image.sh retro         a console: boots straight into RetroArch (see step 3b)
 #
 # Builds the unofficial Ubuntu 26.04 (resolute) image for every A733 board that runs edk2-a733:
 # Orange Pi 4 Pro, Orange Pi Zero 3W, Orange Pi Zero 4, Radxa Cubie A7A. EDK2 -> GRUB -> Linux 6.18 (linux-a733).
@@ -25,7 +26,7 @@
 #
 # Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 set -euo pipefail
-FLAVOR=${1:?usage: [DISTRO=debian] build-ubuntu-image.sh <gnome|xfce|server>}
+FLAVOR=${1:?usage: [DISTRO=debian] build-ubuntu-image.sh <gnome|xfce|server|retro>}
 DISTRO=${DISTRO:-ubuntu}
 KVER=6.18.65-a733
 # 0xa7330005 marks an image that takes its root from the disk GRUB booted from. The edk2-a733 installer replaces it
@@ -54,6 +55,12 @@ GPU_FW=rogue_36.56.104.183_v1.fw
 GPU_FW_SHA=1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2
 NPU_PIP="ai-edge-litert==2.4.1 numpy==2.5.5 pillow==13.0.0"   # the versions tested with libteflon on the boards
 CORAL_COMMIT=104342d2d3480b3e66203073dac24f4e2dbb4c41    # google-coral/test_data, pinned
+# Retro image: RetroArch's controller profiles (libretro/retroarch-joypad-autoconfig, MIT), pinned by commit and SHA-256.
+# RETRO_LICENCE_GATE=0 and RETRO_EXTRA_CORES="pkg ..." are for forks: see scripts/image/retro/cores.conf.
+JOYPAD_COMMIT=054056810fc306ab307498511d0c2971cadd7420
+JOYPAD_SHA=2d146eb5e4f0d6d39a6046bda8e2161e82b1493577591d44fadde5ebd350818e
+RETRO_LICENCE_GATE=${RETRO_LICENCE_GATE:-1}
+RETRO_EXTRA_CORES=${RETRO_EXTRA_CORES:-}
 
 case $DISTRO-$FLAVOR in
   ubuntu-gnome) DESKTOP="ubuntu-desktop-minimal gdm3" ;;
@@ -63,18 +70,28 @@ case $DISTRO-$FLAVOR in
   # no desktop: console and SSH. The board answers to <hostname>.local (avahi), security updates install themselves.
   # libpam-systemd, dbus-user-session and polkitd give a login its session and nmcli its permissions; in the desktop images
   # they come with the desktop.
-  *-server)     DESKTOP="libpam-systemd libnss-systemd dbus-user-session polkitd avahi-daemon libnss-mdns unattended-upgrades cron logrotate man-db bash-completion vim-tiny htop rsync usbutils pciutils file zstd" ;;
-  *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server; debian: xfce server)"; exit 1 ;;
+  *-server|*-retro) DESKTOP="libpam-systemd libnss-systemd dbus-user-session polkitd avahi-daemon libnss-mdns unattended-upgrades cron logrotate man-db bash-completion vim-tiny htop rsync usbutils pciutils file zstd" ;;
+  *) echo "no such image: $DISTRO $FLAVOR (ubuntu: gnome xfce server retro; debian: xfce server retro)"; exit 1 ;;
 esac
-[ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target
+# retro = the server system plus RetroArch in a kiosk. cage is the one-window Wayland compositor, libvulkan1 the Vulkan
+# loader (the driver is this image's own Mesa), PipeWire carries the sound to HDMI.
+[ $FLAVOR = retro ] && DESKTOP="$DESKTOP retroarch libretro-core-info cage libvulkan1 pipewire pipewire-pulse wireplumber alsa-utils"
+# SLIM: images with no desktop (server, retro). Every test below that used to ask "is this the server image?" asks this.
+SLIM=0; case $FLAVOR in server|retro) SLIM=1 ;; esac
+[ $FLAVOR = server ] && BOOT_TARGET=multi-user.target || BOOT_TARGET=graphical.target   # retro: the kiosk is its "desktop"
 # A server has no use for glxinfo and QEMU's windows (GTK, Spice, OpenGL): together they bring GTK, LLVM and Mesa, about
 # 500 MB. Virtual machines use -nographic or VNC; "apt install qemu-system-gui" brings the window back.
-[ $FLAVOR = server ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
+[ $SLIM = 1 ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
 [ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-system-modules-spice- qemu-system-modules-opengl- qemu-block-extra-" || QEMU_LESS=""
+KVM=1; [ $FLAVOR = retro ] && KVM=0     # a games console has no use for virtual machines: no QEMU in the retro image
 # The installer list holds one entry of about 255 bytes per xz block and may not pass 256 KB; the server image uses the
 # largest block every released installer accepts (64 MiB raw, 32 MiB compressed: MAX_BLOCK_* in InstallOsImage.c).
-[ $FLAVOR = server ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
-[ $FLAVOR = server ] && EXTRA_ARGS="" || EXTRA_ARGS="quiet splash plymouth.ignore-serial-consoles"
+[ $SLIM = 1 ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
+case $FLAVOR in
+  server) EXTRA_ARGS="" ;;
+  retro)  EXTRA_ARGS="quiet" ;;      # no boot text over the picture; there is no splash package to show instead
+  *)      EXTRA_ARGS="quiet splash plymouth.ignore-serial-consoles" ;;
+esac
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 if [ "$(uname -m)" != aarch64 ] && ! grep -qs '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64; then
   echo "not arm64 and no qemu-aarch64 binfmt with the F flag: install qemu-user-static"; exit 1
@@ -193,6 +210,31 @@ printf 'aic8800_fdrv\n' > $R/etc/modules-load.d/aic8800.conf
 # a733-config: SPI firmware status/backup/update (Orange Pi 4 Pro only; refuses other boards by compatible)
 install -m 755 $HERE/../../tools/a733-config/a733-config $R/usr/local/sbin/a733-config
 install -D -m 755 $HERE/../../tools/spi-release/flash-spi.sh $R/usr/local/lib/a733-config/flash-spi.sh
+if [ $FLAVOR = retro ]; then
+  RS=$HERE/rootfs/retro
+  for f in $RS/a733-retro.service $RS/a733-retro.pam $RS/a733-retro-session $RS/defaults.cfg $RS/fixed.cfg \
+           $RS/80-a733-retro-usb.rules $RS/a733_powervr_icd.json $RS/README-roms.txt $HERE/retro/cores.conf; do
+    [ -f $f ] || { echo "missing $f"; exit 1; }; done
+  install -m 644 $RS/a733-retro.service $R/etc/systemd/system/a733-retro.service
+  install -D -m 644 $RS/a733-retro.pam $R/etc/pam.d/a733-retro
+  install -m 755 $RS/a733-retro-session $R/usr/local/bin/a733-retro-session
+  install -D -m 644 $RS/defaults.cfg $R/etc/a733-retro/defaults.cfg
+  install -m 644 $RS/fixed.cfg $R/etc/a733-retro/fixed.cfg
+  install -m 644 $RS/80-a733-retro-usb.rules $R/etc/udev/rules.d/80-a733-retro-usb.rules
+  # The Mesa tarball registers no Vulkan driver (on the desktop images the distribution's own Vulkan package does,
+  # and its file then loads this Mesa). This image has no such package, so it names the PowerVR driver itself.
+  install -D -m 644 $RS/a733_powervr_icd.json $R/etc/vulkan/icd.d/a733_powervr_icd.json
+  install -D -m 644 $HERE/retro/cores.conf $R/etc/a733-retro/cores.conf
+  install -D -m 644 $RS/README-roms.txt $R/etc/a733-retro/README-roms.txt
+  # Controller profiles: without them a pad is "not configured" until its buttons are bound by hand.
+  JP=$W/joypad-autoconfig.tar.gz
+  curl -sfL --retry 3 -o $JP https://github.com/libretro/retroarch-joypad-autoconfig/archive/$JOYPAD_COMMIT.tar.gz
+  echo "$JOYPAD_SHA  $JP" | sha256sum -c --quiet || { echo "controller profiles: checksum mismatch"; exit 1; }
+  AC=$R/usr/local/share/a733-retro/autoconfig; rm -rf $AC; mkdir -p $AC
+  tar -C $AC --strip-components=1 -xzf $JP retroarch-joypad-autoconfig-$JOYPAD_COMMIT/udev retroarch-joypad-autoconfig-$JOYPAD_COMMIT/COPYING
+  [ "$(ls $AC/udev/*.cfg | wc -l)" -gt 300 ] || { echo "controller profiles: too few unpacked"; exit 1; }
+  rm -f $JP
+fi
 cat > $R/etc/apt/preferences.d/no-generic-kernel <<'EOF'
 # The A733 boards need the linux-a733 kernel shipped in this image (the distribution's kernel lacks their drivers).
 Package: linux-image-* linux-modules-* linux-generic* linux-headers-* linux-image linux-virtual* flash-kernel
@@ -243,13 +285,22 @@ chroot $R bash -euxc "
   echo $LOGIN:$LOGIN | chpasswd; chage -d 0 $LOGIN          # must change at first login
   # Virtual machines: edk2-a733 v1.1+ starts Linux at EL2, so KVM works. QEMU for arm64 guests, its UEFI firmware
   # (qemu-efi-aarch64 = AAVMF), and the kvm group for the user (an SSH login does not get the desktop's ACL on /dev/kvm).
-  apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils $QEMU_LESS
-  usermod -aG kvm $LOGIN
+  if [ $KVM = 1 ]; then
+    apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils $QEMU_LESS
+    usermod -aG kvm $LOGIN
+  fi
   systemctl enable a733-board-init.service a733-bluetooth.service a733-firstboot.service a733-wifi-firmware.service
   systemctl set-default $BOOT_TARGET
   apt-get clean; rm -rf /var/lib/apt/lists/*
   rm -f /etc/ssh/ssh_host_*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id
 "
+if [ $FLAVOR = retro ]; then
+  echo "== 3b. retro: cores (licence gate $RETRO_LICENCE_GATE), kiosk user, library check"
+  CORES=$(sed -e 's/#.*//' -e 's/|.*//' $HERE/retro/cores.conf | tr -s ' \n' ' ')
+  install -m 755 $HERE/retro/setup-in-chroot.sh $R/tmp/a733-retro-setup.sh
+  chroot $R env LOGIN=$LOGIN CORES="$CORES $RETRO_EXTRA_CORES" RETRO_LICENCE_GATE=$RETRO_LICENCE_GATE bash -eu /tmp/a733-retro-setup.sh
+  rm -f $R/tmp/a733-retro-setup.sh
+fi
 umount -R $R/dev $R/proc $R/sys $R/run; trap - EXIT
 # mmdebstrap copies the build machine's resolv.conf (needed until here); NetworkManager writes the real one at boot.
 rm -f $R/etc/resolv.conf; echo "# Written by NetworkManager when a connection comes up" > $R/etc/resolv.conf

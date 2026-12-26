@@ -1,0 +1,7 @@
+# Retro image: a USB stick or card reader shows up read-only under /media/usb-<name>, so games on it can be opened from
+# RetroArch's file browser ("Load Content" -> "/" -> media). Mounted on first access, released a minute after last use.
+# The system's own disk is never touched: only partitions on USB transport, and never one that is already mounted.
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", \
+  RUN+="/usr/bin/systemd-mount --no-block --automount=yes --timeout-idle-sec=60 --collect -o ro,nosuid,nodev,noexec $devnode /media/usb-%k"
+ACTION=="remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_BUS}=="usb", \
+  RUN+="/usr/bin/systemd-umount /media/usb-%k"

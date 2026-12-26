@@ -1,0 +1,30 @@
+#!/bin/sh
+# a733-retro-session - started by a733-retro.service as the user "retro": find the display and the GPU, then run
+# RetroArch full screen in cage.
+#
+# The A733 has three DRM devices and their numbers are not fixed: the display controller (the only one with
+# connectors), the PowerVR GPU, and the NPU (etnaviv), which also offers a render node. wlroots would take the first
+# render node it sees, which can be the NPU, so both are picked here by what they are.
+# Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
+set -u
+CARD=""; RENDER=""
+for c in /sys/class/drm/card[0-9]*; do
+  [ -e "$c" ] || continue
+  case "$c" in *-*) continue ;; esac
+  if ls -d "$c"-* >/dev/null 2>&1; then CARD=/dev/dri/${c##*/}; break; fi
+done
+for r in /sys/class/drm/renderD*; do
+  [ -e "$r/device/driver" ] || continue
+  if [ "$(basename "$(readlink -f "$r/device/driver")")" = powervr ]; then RENDER=/dev/dri/${r##*/}; break; fi
+done
+[ -n "$CARD" ] && export WLR_DRM_DEVICES="$CARD"
+[ -n "$RENDER" ] && export WLR_RENDER_DRM_DEVICE="$RENDER"
+export WLR_RENDERER=gles2
+echo "a733-retro-session: display ${CARD:-not found}, GPU render node ${RENDER:-not found}"
+
+CFG=$HOME/.config/retroarch/retroarch.cfg
+mkdir -p "$(dirname "$CFG")"
+# First start: the image's defaults. Later starts keep what the user changed in the menu; the short list in
+# /etc/a733-retro/fixed.cfg is applied on top every time (GPU driver, folders, no online updater).
+[ -f "$CFG" ] || cp /etc/a733-retro/defaults.cfg "$CFG"
+exec cage -s -- retroarch --config "$CFG" --appendconfig /etc/a733-retro/fixed.cfg ${RETROARCH_ARGS:-}

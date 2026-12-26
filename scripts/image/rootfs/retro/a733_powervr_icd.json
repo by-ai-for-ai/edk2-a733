@@ -1,0 +1,7 @@
+{
+    "file_format_version": "1.0.1",
+    "ICD": {
+        "library_path": "/usr/local/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so",
+        "api_version": "1.2.0"
+    }
+}
