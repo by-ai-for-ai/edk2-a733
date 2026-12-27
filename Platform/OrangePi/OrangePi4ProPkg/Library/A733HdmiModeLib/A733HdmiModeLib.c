@@ -7,49 +7,22 @@
 
 #include <Library/A733HdmiModeLib.h>
 
-typedef struct {
-  UINT32    ClockKhz;
-  UINT32    Value;
-  UINT32    Ldo;
-  UINT32    Pattern0;
-  UINT32    Pattern1;
-} PLL_ROW;
+//
+// A733 User Manual V1.00, table 4-2, PLL_HDMI.
+//
+#define PLL_VCO_MIN_KHZ   1260000
+#define PLL_VCO_MAX_KHZ   2520000
+#define PLL_M_MAX         2
+#define PLL_P_MAX         128
+#define PLL_N_MAX         255          // 8-bit field
+#define PLL_MAX_ERROR     200          // 1/200 = 0.5 percent, the HDMI pixel clock tolerance
 
 //
-// phy_top.c, sun60i_phypll_26m / sun60i_phypll_24m. The 85.5 MHz row of the 26 MHz table is the one added by the
-// project's U-Boot series patch 0012 (measured on the board with the BSP driver: 0xE819AA02).
+// Register image: enables in the top byte as read live, (P - 1) << 16, (N - 1) << 8, (M - 1) << 1.
 //
-STATIC CONST PLL_ROW  mPll26[] = {
-  { 13500, 0xE8673500, 0x00035000, 0x00000000, 0x30000000 },
-  { 27000, 0xE8595C00, 0x00035000, 0x80000000, 0x30000000 },
-  { 54000, 0xE80C1A00, 0x00035000, 0x80000000, 0x30000000 },
-  { 65000, 0xE8235A00, 0x00035000, 0x80000000, 0x30000000 },
-  { 74250, 0xE81F5A00, 0x00035000, 0x80000000, 0x30000000 },
-  { 85500, 0xE819AA02, 0x00035000, 0x00000000, 0x30000000 },
-  { 108000, 0xE80C3500, 0x00035000, 0x00000000, 0x30000000 },
-  { 148500, 0xE80F5A00, 0x00035000, 0x80000000, 0x30000000 },
-  { 185625, 0xE80F5A00, 0x00035000, 0x80000000, 0x30000000 },
-  { 297000, 0xE807B602, 0x00035000, 0x00000000, 0x30000000 },
-  { 371250, 0xE807B602, 0x00035000, 0x00000000, 0x30000000 },
-  { 594000, 0xE803B602, 0x00035000, 0x00000000, 0x30000000 },
-};
-
-STATIC CONST PLL_ROW  mPll24[] = {
-  { 13500, 0xE85F3500, 0x00035000, 0x00000000, 0x30000000 },
-  { 27000, 0xE8576200, 0x00035000, 0x80000000, 0x30000000 },
-  { 54000, 0xE82B6200, 0x00035000, 0x80000000, 0x30000000 },
-  { 65000, 0xE8246200, 0x00035000, 0x80000000, 0x30000000 },
-  { 74250, 0xE81F6200, 0x00035000, 0x80000000, 0x30000000 },
-  { 148500, 0xE80F6200, 0x00035000, 0x80000000, 0x30000000 },
-  { 185625, 0xE80F6200, 0x00035000, 0x80000000, 0x30000000 },
-  { 297000, 0xE8076200, 0x00035000, 0x00000000, 0x30000000 },
-  { 371250, 0xE8076200, 0x00035000, 0x00000000, 0x30000000 },
-  { 594000, 0xE8036200, 0x00035000, 0x00000000, 0x30000000 },
-};
-
-#define PLLVCO_MIN_KHZ  1260000
-#define PLLVCO_MAX_KHZ  2250000
-#define PLL_N_MAX       255
+#define PLL_VALUE(n, m, p)  (0xE8000000 | (((p) - 1) << 16) | (((n) - 1) << 8) | (((m) - 1) << 1))
+#define PLL_LDO             0x00035000
+#define PLL_PATTERN1        0x30000000
 
 STATIC
 UINT64
@@ -77,100 +50,6 @@ A733HdmiXoRefKhz (
   }
 }
 
-//
-// _top_phy_pll_auto_cal of the vendor driver: smallest difference to the exact clock over M1 in 1..2, N in 1..255,
-// P0 in 1..128 with the VCO in 1.26..2.25 GHz; among the equals prefer M1 = 1, then the highest VCO (first found).
-//
-STATIC
-BOOLEAN
-PllAutoCal (
-  IN  UINT32         RefKhz,
-  IN  UINT32         ClockKhz,
-  OUT A733_HDMI_PLL  *Pll
-  )
-{
-  UINT64  Min;
-  UINT64  Vco;
-  UINT64  Diff;
-  UINT64  BestVco;
-  UINT32  M;
-  UINT32  N;
-  UINT32  P;
-  UINT32  BestM;
-  UINT32  BestN;
-  UINT32  BestP;
-  BOOLEAN HasM1;
-  BOOLEAN Found;
-  UINT32  Pass;
-
-  Min = ~(UINT64)0;
-  for (M = 1; M <= 2; M++) {
-    for (N = 1; N <= PLL_N_MAX; N++) {
-      Vco = ((UINT64)RefKhz * N) / M;
-      if ((Vco < PLLVCO_MIN_KHZ) || (Vco > PLLVCO_MAX_KHZ)) {
-        continue;
-      }
-      for (P = 1; P <= 128; P++) {
-        Diff = Diff64 (Vco / P, ClockKhz);
-        if (Diff < Min) {
-          Min = Diff;
-        }
-      }
-    }
-  }
-  if (Min == ~(UINT64)0) {
-    return FALSE;
-  }
-
-  //
-  // The vendor driver keeps the first five equal results, then prefers M1 = 1 and the highest RefKhz*N. Walking in the
-  // same order and keeping the first strictly better candidate gives the same pick as long as fewer than six results tie.
-  //
-  HasM1 = FALSE;
-  for (Pass = 0; Pass < 2; Pass++) {
-    BestVco = 0;
-    BestM   = 0;
-    BestN   = 0;
-    BestP   = 0;
-    Found   = FALSE;
-    for (M = 1; M <= 2; M++) {
-      if ((Pass == 1) && HasM1 && (M != 1)) {
-        continue;
-      }
-      for (N = 1; N <= PLL_N_MAX; N++) {
-        Vco = ((UINT64)RefKhz * N) / M;
-        if ((Vco < PLLVCO_MIN_KHZ) || (Vco > PLLVCO_MAX_KHZ)) {
-          continue;
-        }
-        for (P = 1; P <= 128; P++) {
-          if (Diff64 (Vco / P, ClockKhz) != Min) {
-            continue;
-          }
-          if (Pass == 0) {
-            if (M == 1) {
-              HasM1 = TRUE;
-            }
-          } else if (((UINT64)RefKhz * N) > BestVco) {
-            BestVco = (UINT64)RefKhz * N;
-            BestM   = M;
-            BestN   = N;
-            BestP   = P;
-            Found   = TRUE;
-          }
-        }
-      }
-    }
-    if ((Pass == 1) && Found) {
-      Pll->Value    = 0xE8000000 | ((BestM - 1) << 1) | ((BestN - 1) << 8) | ((BestP - 1) << 16);
-      Pll->Ldo      = 0x00035000;
-      Pll->Pattern0 = 0x00000000;
-      Pll->Pattern1 = 0x30000000;
-      return TRUE;
-    }
-  }
-  return FALSE;
-}
-
 BOOLEAN
 EFIAPI
 A733HdmiSelectPll (
@@ -179,131 +58,86 @@ A733HdmiSelectPll (
   OUT A733_HDMI_PLL  *Pll
   )
 {
-  CONST PLL_ROW  *Table;
-  UINTN          Size;
-  UINTN          I;
-  UINTN          Index;
+  UINT32  M;
+  UINT32  P;
+  UINT32  N;
+  UINT32  Div;
+  UINT32  BestDiv;
+  UINT64  Vco;
+  UINT64  Err;
+  UINT64  BestErr;
 
-  if (Pll == NULL) {
+  if ((Pll == NULL) || (RefKhz == 0) || (ClockKhz == 0)) {
     return FALSE;
   }
 
-  Table = NULL;
-  Size  = 0;
-  if (RefKhz == 26000) {
-    Table = mPll26;
-    Size  = ARRAY_SIZE (mPll26);
-  } else if (RefKhz == 24000) {
-    Table = mPll24;
-    Size  = ARRAY_SIZE (mPll24);
-  }
+  Pll->Ldo      = PLL_LDO;
+  Pll->Pattern1 = PLL_PATTERN1;
 
-  // 1. a table row within 0.1 percent of the clock
-  for (I = 0; I < Size; I++) {
-    if (Diff64 (ClockKhz, Table[I].ClockKhz) <= (ClockKhz / 1000)) {
-      Pll->Value    = Table[I].Value;
-      Pll->Ldo      = Table[I].Ldo;
-      Pll->Pattern0 = Table[I].Pattern0;
-      Pll->Pattern1 = Table[I].Pattern1;
-      return TRUE;
-    }
-  }
-
-  // 2. the exact clock
-  if (PllAutoCal (RefKhz, ClockKhz, Pll)) {
+  //
+  // 148.5 MHz from 26 MHz: the setting read live from the board. It is fractional (Pattern0), so the integer solver
+  // below cannot produce it. Exact match only: no other clock may take it.
+  //
+  if ((RefKhz == 26000) && (ClockKhz == 148500)) {
+    Pll->Value    = PLL_VALUE (91, 1, 16);
+    Pll->Pattern0 = 0x80000000;
     return TRUE;
   }
 
-  // 3. last resort, as the vendor driver: the nearest row
-  if (Size == 0) {
-    return FALSE;
-  }
-  Index = 0;
-  if (ClockKhz > Table[Size - 1].ClockKhz) {
-    Index = Size - 1;
-  } else {
-    for (I = 0; I + 1 < Size; I++) {
-      if ((ClockKhz > Table[I].ClockKhz) && (ClockKhz < Table[I + 1].ClockKhz)) {
-        Index = ((Table[I + 1].ClockKhz - ClockKhz) > (ClockKhz - Table[I].ClockKhz)) ? I : I + 1;
-        break;
+  //
+  // Solve  clock = ref * N / (M * P)  for N at every divider pair, with ref * N / M inside the VCO range.
+  // The error of a candidate is |ref * N - clock * M * P| / (M * P); fractions are compared by cross-multiplying.
+  // On equal errors the first candidate stays: M = 1 before M = 2 (faster phase comparison), then the largest P,
+  // which is the highest VCO.
+  //
+  BestDiv = 0;
+  BestErr = 0;
+  for (M = 1; M <= PLL_M_MAX; M++) {
+    for (P = PLL_P_MAX; P >= 1; P--) {
+      Div = M * P;
+      N   = (UINT32)(((UINT64)ClockKhz * Div + RefKhz / 2) / RefKhz);
+      if ((N == 0) || (N > PLL_N_MAX)) {
+        continue;
+      }
+      Vco = (UINT64)RefKhz * N / M;
+      if ((Vco < PLL_VCO_MIN_KHZ) || (Vco > PLL_VCO_MAX_KHZ)) {
+        continue;
+      }
+      Err = Diff64 ((UINT64)RefKhz * N, (UINT64)ClockKhz * Div);
+      if ((BestDiv == 0) || (Err * BestDiv < BestErr * Div)) {
+        BestDiv    = Div;
+        BestErr    = Err;
+        Pll->Value = PLL_VALUE (N, M, P);
       }
     }
   }
-  Pll->Value    = Table[Index].Value;
-  Pll->Ldo      = Table[Index].Ldo;
-  Pll->Pattern0 = Table[Index].Pattern0;
-  Pll->Pattern1 = Table[Index].Pattern1;
-  return TRUE;
+  Pll->Pattern0 = 0;
+  return (BOOLEAN)((BestDiv != 0) && (BestErr * PLL_MAX_ERROR <= (UINT64)ClockKhz * BestDiv));
 }
 
 //
-// phy_snps.c sun60i_mpll_rep0[], 8-bit column (opmode pll cfg, pll curr gmp ctrl, pll div ctrl).
+// Synopsys PHY values for 8-bit colour: registers 0x06, 0x10, 0x11 (PLL) and 0x19, 0x0E, 0x09 (output drive).
+// Register values from the vendor BSP (phy_snps.c), kept as data. They are the same over a band of pixel clocks, so
+// each row holds up to MaxKhz; the limit lies midway between the last clock known for a band and the first of the next.
 //
-typedef struct {
-  UINT32    ClockKhz;
-  UINT16    D1;
-  UINT16    D2;
-  UINT16    D3;
-} MPLL_ROW;
-
-STATIC CONST MPLL_ROW  mMpll[] = {
-  { 25175, 0x0003, 0x0283, 0x0628 },
-  { 27000, 0x0003, 0x0283, 0x0628 },
-  { 33750, 0x0003, 0x0283, 0x0628 },
-  { 35500, 0x0003, 0x0283, 0x0628 },
-  { 36000, 0x0003, 0x0285, 0x0228 },
-  { 40000, 0x0003, 0x0285, 0x0228 },
-  { 44900, 0x0003, 0x0285, 0x0228 },
-  { 49500, 0x0002, 0x1183, 0x0614 },
-  { 50000, 0x0002, 0x1183, 0x0614 },
-  { 50350, 0x0002, 0x1183, 0x0614 },
-  { 54000, 0x0002, 0x1183, 0x0694 },
-  { 56250, 0x0002, 0x1183, 0x0614 },
-  { 59400, 0x0002, 0x1183, 0x0614 },
-  { 65000, 0x0002, 0x1183, 0x0614 },
-  { 68250, 0x0002, 0x1183, 0x0614 },
-  { 71000, 0x0002, 0x1183, 0x0614 },
-  { 72000, 0x0002, 0x1142, 0x0214 },
-  { 73250, 0x0002, 0x1142, 0x0214 },
-  { 74250, 0x0002, 0x1142, 0x0214 },
-  { 82500, 0x0002, 0x1142, 0x0214 },
-  { 90000, 0x0002, 0x1142, 0x0214 },
-  { 99000, 0x0001, 0x20C0, 0x060A },
-  { 100700, 0x0001, 0x20C0, 0x060A },
-  { 108000, 0x0001, 0x20C0, 0x060A },
-  { 118000, 0x0001, 0x20C0, 0x060A },
-  { 144000, 0x0001, 0x2080, 0x020A },
-  { 148500, 0x0001, 0x2080, 0x020A },
-  { 165000, 0x0001, 0x2080, 0x020A },
-  { 180000, 0x0001, 0x2080, 0x020A },
-  { 185625, 0x0000, 0x3040, 0x0605 },
-  { 198000, 0x0000, 0x3040, 0x0605 },
-  { 216000, 0x0000, 0x3040, 0x0605 },
-  { 237600, 0x0000, 0x3040, 0x0605 },
-  { 288000, 0x0000, 0x3041, 0x0205 },
-  { 297000, 0x0000, 0x3041, 0x0205 },
-  { 330000, 0x0000, 0x3041, 0x0205 },
-  { 360000, 0x0640, 0x3041, 0x0205 },
-  { 371250, 0x0640, 0x3041, 0x0205 },
-  { 396000, 0x0640, 0x3041, 0x0205 },
-  { 432000, 0x0640, 0x3041, 0x0205 },
-  { 495000, 0x0640, 0x3080, 0x0005 },
-  { 505250, 0x0640, 0x3080, 0x0005 },
-  { 552750, 0x0640, 0x3080, 0x0005 },
-  { 594000, 0x0640, 0x3080, 0x0005 },
-};
-
 STATIC CONST struct {
-  UINT32    Min;
-  UINT32    Max;
-  UINT16    D1;
-  UINT16    D2;
-  UINT16    D3;
-} mDrive[] = {
-  { 25000, 165000, 0x0007, 0x8160, 0x8188 },
-  { 165000, 340000, 0x0004, 0x8040, 0x8E85 },
-  { 340000, 600000, 0x0000, 0x80C0, 0x82F6 },
+  UINT32    MaxKhz;
+  UINT16    Mpll[3];
+} mPhyPll[] = {
+  {  35750, { 0x0003, 0x0283, 0x0628 } },
+  {  47200, { 0x0003, 0x0285, 0x0228 } },
+  {  52175, { 0x0002, 0x1183, 0x0614 } },
+  {  55125, { 0x0002, 0x1183, 0x0694 } },
+  {  71500, { 0x0002, 0x1183, 0x0614 } },
+  {  94500, { 0x0002, 0x1142, 0x0214 } },
+  { 131000, { 0x0001, 0x20C0, 0x060A } },
+  { 182812, { 0x0001, 0x2080, 0x020A } },
+  { 262800, { 0x0000, 0x3040, 0x0605 } },
+  { 340000, { 0x0000, 0x3041, 0x0205 } },
 };
+
+#define PHY_MIN_KHZ         25000
+#define PHY_DRIVE_STEP_KHZ  165000
 
 BOOLEAN
 EFIAPI
@@ -312,46 +146,21 @@ A733HdmiSelectPhy (
   OUT A733_HDMI_PHY  *Phy
   )
 {
-  UINTN   I;
-  UINTN   Row;
-  UINTN   Size;
+  STATIC CONST UINT16  DriveLow[3]  = { 0x0007, 0x8160, 0x8188 };   // read live at 148.5 MHz
+  STATIC CONST UINT16  DriveHigh[3] = { 0x0004, 0x8040, 0x8E85 };
+  UINTN                Row;
+  UINTN                I;
 
-  if (Phy == NULL) {
+  if ((Phy == NULL) || (ClockKhz < PHY_MIN_KHZ)) {
     return FALSE;
   }
 
-  Size = ARRAY_SIZE (mMpll);
-  Row  = 0;
-  if (ClockKhz < mMpll[0].ClockKhz) {
-    Row = 0;
-  } else if (ClockKhz > mMpll[Size - 1].ClockKhz) {
-    Row = Size - 1;
-  } else {
-    for (I = 0; I < Size; I++) {
-      if (ClockKhz == mMpll[I].ClockKhz) {
-        Row = I;
-        break;
+  for (Row = 0; Row < ARRAY_SIZE (mPhyPll); Row++) {
+    if (ClockKhz <= mPhyPll[Row].MaxKhz) {
+      for (I = 0; I < 3; I++) {
+        Phy->Mpll[I]  = mPhyPll[Row].Mpll[I];
+        Phy->Drive[I] = (ClockKhz < PHY_DRIVE_STEP_KHZ) ? DriveLow[I] : DriveHigh[I];
       }
-    }
-    if (I == Size) {
-      for (I = 0; I + 1 < Size; I++) {
-        if ((ClockKhz < mMpll[I].ClockKhz) || (ClockKhz > mMpll[I + 1].ClockKhz)) {
-          continue;
-        }
-        Row = ((ClockKhz - mMpll[I].ClockKhz) > (mMpll[I + 1].ClockKhz - ClockKhz)) ? I + 1 : I;
-        break;
-      }
-    }
-  }
-  Phy->Mpll[0] = mMpll[Row].D1;
-  Phy->Mpll[1] = mMpll[Row].D2;
-  Phy->Mpll[2] = mMpll[Row].D3;
-
-  for (I = 0; I < ARRAY_SIZE (mDrive); I++) {
-    if ((ClockKhz >= mDrive[I].Min) && (ClockKhz < mDrive[I].Max)) {
-      Phy->Drive[0] = mDrive[I].D1;
-      Phy->Drive[1] = mDrive[I].D2;
-      Phy->Drive[2] = mDrive[I].D3;
       return TRUE;
     }
   }
@@ -498,6 +307,12 @@ A733HdmiFcRegs (
   return N;
 }
 
+//
+// Read live at 1080p60: start delay 31 lines, with 45 blanking lines.
+//
+#define TCON_LIVE_DELAY   31
+#define TCON_LIVE_VBLANK  45
+
 VOID
 EFIAPI
 A733HdmiTconRegs (
@@ -516,16 +331,13 @@ A733HdmiTconRegs (
   Hbp = (UINT32)Timing->HBlank - Timing->HSyncOffset - Timing->HSyncWidth;
   Vbp = (UINT32)Timing->VBlank - Timing->VSyncOffset - Timing->VSyncWidth;
 
-  Delay = (Vt > (UINT32)Timing->VActive + 5) ? (Vt - Timing->VActive - 5) : 0;
-  if (Delay > 31) {
-    Delay = 31;
-  }
+  Delay = MIN (((UINT32)Timing->VBlank * TCON_LIVE_DELAY) / TCON_LIVE_VBLANK, TCON_LIVE_DELAY);
 
   Tcon->IoPol     = (Timing->VSyncPositive ? BIT24 : 0) | (Timing->HSyncPositive ? BIT25 : 0) | BIT26;
-  Tcon->Basic4    = Vt * 2;
-  Tcon->Basic0    = ((UINT32)(Timing->HActive - 1) << 16) | (UINT32)(Timing->VActive - 1);
+  Tcon->Basic1    = Vt * 2;
+  Tcon->Basic2    = ((UINT32)(Timing->HActive - 1) << 16) | (UINT32)(Timing->VActive - 1);
   Tcon->Basic3    = ((Ht - 1) << 16) | (Timing->HSyncWidth + Hbp - 1);
-  Tcon->Basic4B   = ((Vt * 2) << 16) | (Timing->VSyncWidth + Vbp - 1);
+  Tcon->Basic4    = ((Vt * 2) << 16) | (Timing->VSyncWidth + Vbp - 1);
   Tcon->Basic5    = ((UINT32)(Timing->HSyncWidth - 1) << 16) | (UINT32)(Timing->VSyncWidth - 1);
   Tcon->FillStart = (Vt + 1) << 12;
   Tcon->FillEnd   = Vt << 12;

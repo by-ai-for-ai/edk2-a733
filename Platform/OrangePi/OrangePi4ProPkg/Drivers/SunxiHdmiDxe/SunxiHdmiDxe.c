@@ -14,7 +14,8 @@
   Linux driving the same monitor at 1080p60 (scripts/disp_dump*.py), or (b) a
   register/value fact from the vendor BSP (sunxi_hdmi.c, phy_top.c [26 MHz
   DCXO table], phy_snps.c [sun60i 148.5 MHz rows], dw_phy.c), or (c) an
-  upstream A733 CCU register name. No vendor (GPL) code is copied.
+  upstream A733 CCU register name, or (d) computed by A733HdmiModeLib, whose
+  header names the source of each part. No vendor (GPL) code is copied.
   All waits are bounded; failures are logged and the driver returns.
 **/
 #include <Uefi.h>
@@ -423,7 +424,8 @@ SunxiHdmiDxeEntry (
   UINT32                       RefKhz;
   UINT32                       XoCtrl;
   EFI_HANDLE                   ModeHandle;
-  STATIC SUNXI_DISPLAY_MODE_PROTOCOL  ModeProtocol;
+  SUNXI_DISPLAY_MODE_PROTOCOL  *ModeProtocol;
+  EFI_STATUS                   Status;
 
   // 1. Power domains: DE (pd1) and HDMI/VO1 (pd10).
   PpuOn (1);
@@ -484,8 +486,10 @@ SunxiHdmiDxeEntry (
     mH       = Mode.VActive;
     ClockKhz = Mode.PixelClockHz / 1000;
     Vic      = 16;
-    A733HdmiSelectPll (RefKhz, ClockKhz, &Pll);
-    A733HdmiSelectPhy (ClockKhz, &Phy);
+    if (!A733HdmiSelectPll (RefKhz, ClockKhz, &Pll) || !A733HdmiSelectPhy (ClockKhz, &Phy)) {
+      DEBUG ((DEBUG_ERROR, "HDMI: no PLL/PHY setting for 1080p60 at %u kHz reference either, giving up\n", RefKhz));
+      return EFI_DEVICE_ERROR;
+    }
   }
   A733HdmiTconRegs (&Mode, &Tcon);
   FcCount = A733HdmiFcRegs (&Mode, Vic, Fc, A733_HDMI_FC_MAX_REGS);
@@ -494,11 +498,20 @@ SunxiHdmiDxeEntry (
           Phy.Drive[0], Phy.Drive[1], Phy.Drive[2]));
 
   // The GOP driver publishes the frame buffer with this size; install it before anything below can fail.
-  ModeProtocol.Width  = mW;
-  ModeProtocol.Height = mH;
-  ModeProtocol.Pitch  = mW * 4;
-  ModeHandle          = NULL;
-  gBS->InstallProtocolInterface (&ModeHandle, &gSunxiDisplayModeProtocolGuid, EFI_NATIVE_INTERFACE, &ModeProtocol);
+  // In pool memory: it stays valid when this driver returns an error and its image is unloaded.
+  Status = gBS->AllocatePool (EfiBootServicesData, sizeof (*ModeProtocol), (VOID **)&ModeProtocol);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+  ModeProtocol->Width  = mW;
+  ModeProtocol->Height = mH;
+  ModeProtocol->Pitch  = mW * 4;
+  ModeHandle           = NULL;
+  Status = gBS->InstallProtocolInterface (&ModeHandle, &gSunxiDisplayModeProtocolGuid, EFI_NATIVE_INTERFACE, ModeProtocol);
+  if (EFI_ERROR (Status)) {
+    gBS->FreePool (ModeProtocol);
+    return Status;
+  }
 
   // 5. DW: PHY standby, then video path config (live values).
   Wr8Mask (MC_PHYRSTZ, BIT0, TRUE);
@@ -528,7 +541,7 @@ SunxiHdmiDxeEntry (
   DEBUG ((DEBUG_ERROR, "HDMI: TOPPHY lock=%u r00=%08x r20=%08x r24=%08x (1080p60 at 26 MHz: 00000017/E80F5A00/00000080)\n",
           Lock, MmioRead32 (TPHY), MmioRead32 (TPHY + 0x20), MmioRead32 (TPHY + 0x24)));
   if (!Lock) {
-    return EFI_SUCCESS;   // stay loaded: the display-mode protocol points into this image
+    return EFI_DEVICE_ERROR;
   }
 
   // 7. Synopsys PHY over the DW PHY I2C master (sun60i, 8-bit; 148.5 MHz = 06:0001 10:2080 11:020A 19:0007 0E:8160 09:8188).
@@ -544,7 +557,7 @@ SunxiHdmiDxeEntry (
   if (!(PhyI2cWrite (0x06, Phy.Mpll[0]) && PhyI2cWrite (0x10, Phy.Mpll[1]) && PhyI2cWrite (0x11, Phy.Mpll[2]) &&
         PhyI2cWrite (0x19, Phy.Drive[0]) && PhyI2cWrite (0x0E, Phy.Drive[1]) && PhyI2cWrite (0x09, Phy.Drive[2])))
   {
-    return EFI_SUCCESS;   // stay loaded: the display-mode protocol points into this image
+    return EFI_DEVICE_ERROR;
   }
   Wr8Mask (PHY_CONF0, BIT2 | BIT1, TRUE);          // ENHPDRXSENSE, SELDATAENPOL (live 0x2e)
   Wr8Mask (PHY_CONF0, BIT4, FALSE);                // PDDQ off
@@ -559,10 +572,10 @@ SunxiHdmiDxeEntry (
   MmioWrite32 (TCON_TV + 0x000, 0x80000000);
   MmioWrite32 (TCON_TV + 0x088, Tcon.IoPol);
   MmioWrite32 (TCON_TV + 0x08c, 0x0fffffff);
-  MmioWrite32 (TCON_TV + 0x098, Tcon.Basic4);
-  MmioWrite32 (TCON_TV + 0x09c, Tcon.Basic0);
+  MmioWrite32 (TCON_TV + 0x098, Tcon.Basic1);
+  MmioWrite32 (TCON_TV + 0x09c, Tcon.Basic2);
   MmioWrite32 (TCON_TV + 0x0a0, Tcon.Basic3);
-  MmioWrite32 (TCON_TV + 0x0a4, Tcon.Basic4B);
+  MmioWrite32 (TCON_TV + 0x0a4, Tcon.Basic4);
   MmioWrite32 (TCON_TV + 0x0a8, Tcon.Basic5);
   MmioWrite32 (TCON_TV + 0x304, Tcon.FillStart);
   MmioWrite32 (TCON_TV + 0x308, Tcon.FillEnd);

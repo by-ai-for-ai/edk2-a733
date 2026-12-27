@@ -2,10 +2,19 @@
   Display-mode arithmetic for the Allwinner A733 HDMI path (Synopsys DesignWare TX + Allwinner top PHY + TCON-TV).
 
   Pure logic: no register access, no protocols, so it builds and is tested on a development host.
-  Every table and formula is ported from the vendor BSP the board runs (sunxi_device/hardware/lowlevel_hdmi20/
-  phy_top.c, phy_snps.c, dw_fc.c, lowlevel_tcon/tcon_tv_reg.c) and from the U-Boot series patch 0012
-  ("calculate the PLL for clocks not in the table"). The Allwinner top-PHY PLL table is a fixed list of clocks:
-  a clock outside it must be calculated, never rounded to the nearest entry.
+
+  Where each part comes from:
+  - Top-PHY PLL limits (VCO 1.26 to 2.52 GHz, pre-divider 1 or 2, post-divider 1 to 128): A733 User Manual V1.00,
+    table 4-2, PLL_HDMI. The manual gives no register layout for this PLL: the field positions are a register fact from
+    the vendor BSP (phy_top.c), and two settings read live from a board (148.5 and 85.5 MHz) agree with them.
+  - The PLL solver: written for this library from output = reference * N / (M * P). It uses no vendor table or search.
+  - Synopsys PHY values: register values from the vendor BSP (phy_snps.c), kept as data. The 148.5 MHz row was also read
+    live. The division into clock bands is ours.
+  - Frame composer: register offsets and bits of the Synopsys DesignWare HDMI TX, as named in mainline Linux
+    (drivers/gpu/drm/bridge/synopsys/dw-hdmi.h); AVI fields from CEA-861; fixed values read live at 1080p60.
+  - TCON-TV: A733 User Manual V1.00, chapter 15.2 (register list and the 2D progressive table), checked against the
+    values read live at 1080p60. What the manual leaves open (start delay, fill lines) is said at A733HdmiTconRegs.
+  - Reference clock: A733 User Manual V1.00, XO_CTRL0_REG, DCXO_ST.
 
   Copyright (c) 2026, carpi-os contributors.
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -45,10 +54,10 @@ typedef struct {
 ///
 typedef struct {
   UINT32    IoPol;       ///< +0x088
-  UINT32    Basic4;      ///< +0x098 vertical total * 2
-  UINT32    Basic0;      ///< +0x09C active size
+  UINT32    Basic1;      ///< +0x098 vertical total * 2
+  UINT32    Basic2;      ///< +0x09C active size
   UINT32    Basic3;      ///< +0x0A0 HT / HBP
-  UINT32    Basic4B;     ///< +0x0A4 VT * 2 / VBP
+  UINT32    Basic4;      ///< +0x0A4 VT * 2 / VBP
   UINT32    Basic5;      ///< +0x0A8 HSPW / VSPW
   UINT32    FillStart;   ///< +0x304
   UINT32    FillEnd;     ///< +0x308
@@ -58,7 +67,7 @@ typedef struct {
 #define A733_HDMI_FC_MAX_REGS    40
 
 /**
-  Reference clock in kHz from XO_CTRL_REG (RTC 0x07090160) bits 15:14: 0 and 3 = 24 MHz, 1 = 19.2 MHz, 2 = 26 MHz.
+  Reference clock in kHz from XO_CTRL0_REG (RTC 0x07090160) bits 15:14: 0 and 3 = 24 MHz, 1 = 19.2 MHz, 2 = 26 MHz.
 **/
 UINT32
 EFIAPI
@@ -67,8 +76,9 @@ A733HdmiXoRefKhz (
   );
 
 /**
-  Select the top-PHY PLL for a pixel (TMDS, 8 bit) clock in kHz: a table row within 0.1 percent, else the exact
-  N/M1/P0 search of the vendor driver, else the nearest table row. TRUE when a setting was produced.
+  Top-PHY PLL setting for a pixel (TMDS, 8 bit) clock in kHz: the N/M/P with the smallest error whose VCO is in range.
+  148.5 MHz from 26 MHz is the one exception, the fractional setting read live from the board. FALSE when no setting is
+  within 0.5 percent; Pll is then not to be used.
 **/
 BOOLEAN
 EFIAPI
@@ -79,8 +89,8 @@ A733HdmiSelectPll (
   );
 
 /**
-  Synopsys PHY mpll (nearest row of the 8-bit table) and drive (by TMDS clock range) values. FALSE when the drive
-  table has no range for the clock (below 25 MHz or above 600 MHz).
+  Synopsys PHY PLL and output-drive values for the clock band that holds ClockKhz, 8-bit colour. FALSE below 25 MHz or
+  above 340 MHz.
 **/
 BOOLEAN
 EFIAPI
@@ -110,6 +120,15 @@ A733HdmiFcRegs (
   IN  UINTN                      MaxRegs
   );
 
+/**
+  TCON-TV registers for a progressive timing.
+
+  START_DELAY: the manual gives the field and its unit (lines) but no rule for the value. The value read live at 1080p60
+  is 31 of 45 blanking lines; other modes get the same share of their own blanking, never more than 31.
+
+  Fill lines: the manual says the 2D modes need none. The live 1080p60 values are the lines Vt + 1 and Vt, from bit 12 up;
+  the same relation is kept for other modes. The upper half of +0x0A4 (Vt * 2) is also a live value the manual omits.
+**/
 VOID
 EFIAPI
 A733HdmiTconRegs (

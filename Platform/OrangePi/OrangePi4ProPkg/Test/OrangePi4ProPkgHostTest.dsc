@@ -22,6 +22,8 @@
 
 [LibraryClasses]
   A733EdidLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733EdidLib/A733EdidLib.inf
+  A733HdmiModeLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733HdmiModeLib/A733HdmiModeLib.inf
 
 [Components]
   Platform/OrangePi/OrangePi4ProPkg/Test/UnitTest/A733EdidLib/A733EdidLibHostTest.inf
+  Platform/OrangePi/OrangePi4ProPkg/Test/UnitTest/A733HdmiModeLib/A733HdmiModeLibHostTest.inf
