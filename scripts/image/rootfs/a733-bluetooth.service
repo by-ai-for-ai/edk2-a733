@@ -2,6 +2,10 @@
 Description=AIC8800 Bluetooth on ttyS1 (Orange Pi 4 Pro, Orange Pi Zero 3W)
 # Only boards whose AIC8800 Bluetooth is on UART1 (PG6-PG9). The Radxa Cubie A7A's AIC8800 is a USB device.
 ConditionPathExists=/proc/device-tree/compatible
+# hciattach_opi is fetched on first network contact (a733-wifi-firmware). Until it is there, do not start at all:
+# each start attempt power-cycles the AIC8800 (a733-bt-reset), and on an Orange Pi 4 Pro 12 GB the board froze
+# hard after the third such cycle (edk2-a733 issue #6, robin-fleming, 2026-12-26).
+ConditionPathExists=/usr/local/bin/hciattach_opi
 After=a733-board-init.service systemd-modules-load.service
 Before=bluetooth.service
 Wants=bluetooth.service
