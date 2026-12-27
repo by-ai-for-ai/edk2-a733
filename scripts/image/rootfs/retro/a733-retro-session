@@ -27,5 +27,12 @@ mkdir -p "$(dirname "$CFG")"
 # First start: the image's defaults. Later starts keep what the user changed in the menu; the short list in
 # /etc/a733-retro/fixed.cfg is applied on top every time (GPU driver, folders, no online updater).
 [ -f "$CFG" ] || cp /etc/a733-retro/defaults.cfg "$CFG"
+# The console's own front end, A733 Arcade, when it is installed: it lists the games and starts RetroArch for the one
+# that is chosen. A733_FRONTEND=retroarch (in /etc/a733-retro/session.env) goes back to RetroArch's own menu.
+[ -r /etc/a733-retro/session.env ] && . /etc/a733-retro/session.env
+if [ "${A733_FRONTEND:-arcade}" = arcade ] && [ -x /usr/local/bin/a733-arcade ]; then
+  export A733_RA_CONFIG="$CFG" SDL_VIDEODRIVER=wayland
+  exec cage -s -- /usr/local/bin/a733-arcade
+fi
 # --verbose: without it RetroArch logs nothing, not even why a core failed to load. The log goes to the journal (in memory).
 exec cage -s -- retroarch --verbose --config "$CFG" --appendconfig /etc/a733-retro/fixed.cfg ${RETROARCH_ARGS:-}
