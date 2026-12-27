@@ -19,6 +19,11 @@
   No PMIC writes: the 1.8 V pcie rail (AXP bldo1) is already on at hand-off.
   Every wait is bounded; any failure logs and returns without hanging boot.
 
+  Hand-over to the OS (ExitBootServices): the drive is shut down, then the
+  controller goes back into reset with PERST# asserted, so the OS trains the
+  link itself from a known state - see PcieOnExitBootServices(). The slot
+  power, the combo PHY and its reference clocks stay on.
+
   Sources: alexcaoys/allwinner-bsp (linux-6.18.y) drivers/pcie + drivers/phy,
   upstream "clk: sunxi-ng: Add support for Allwinner A733 CCU" v2, sun6i-rtc A733.
 **/
@@ -27,7 +32,12 @@
 #include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
+#include <Guid/EventGroup.h>
 #include <Library/A733BoardLib.h>
+
+STATIC BOOLEAN  mControllerUp;     // clocks on, resets released, the controller answered: its registers may be written
+STATIC BOOLEAN  mNvmeRegistered;   // the drive's registers are mapped at NVME_BAR0
+STATIC BOOLEAN  mHandedOver;       // ExitBootServices can be signalled more than once
 
 #define CCU                 0x02002000UL
 #define CCU_PCIE_AUX        (CCU + 0x1380)   // 24M /1, gate b31
@@ -243,6 +253,70 @@ NvmeHandOff (
              (UINT64)NVME_BAR0_SIZE
              );
   DEBUG ((DEBUG_ERROR, "PCIE: NVMe registered for NvmExpressDxe: %r\n", Status));
+  mNvmeRegistered = TRUE;
+}
+
+/**
+  ExitBootServices: give the OS a PCIe port in a known state.
+
+  Until now the firmware left the link trained and the drive enabled. Our own Linux 6.18 accepts that ("pcie is
+  already link up"), but a kernel whose PCIe driver starts from the reset state does not: 99spider found that the
+  NVMe interrupts never arrive there and the system hangs when the nvme driver loads (issue #6). So:
+
+    1. NVMe: normal shutdown notification, wait for the drive to say it is done, then disable the controller and
+       switch its memory decode and bus mastering off. A drive that was only reset would count an unsafe shutdown.
+       (The idea of shutting the drive down here is from Djair Guilherme's pull request #7; this is a new
+       implementation.)
+    2. Controller: PERST# asserted, link training stopped, outbound windows closed, controller resets asserted,
+       controller clocks gated. This sequence is 99spider's, from his patch in issue #6, contributed under
+       BSD-2-Clause-Patent.
+
+  The slot power, the combo PHY, the serdes reference clock and the RTC DCXO gates stay as they are.
+
+  This is right for an OS that brings PCIe up itself from the device tree. An OS that relies on the firmware's
+  PCIe configuration (ACPI with a firmware-configured ECAM) would lose the drive here; there is no such boot path
+  in this tree yet, and when one arrives this handler has to be skipped for it.
+**/
+STATIC
+VOID
+EFIAPI
+PcieOnExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
+  UINT32                 Cc;
+  UINTN                  T;
+
+  if (mHandedOver || !mControllerUp) {
+    return;
+  }
+  mHandedOver = TRUE;
+
+  if (mNvmeRegistered && ((MmioRead32 (LINK_STAT) & 0x3) == 0x3)) {
+    Cc = MmioRead32 (NVME_BAR0 + 0x14);
+    if ((Cc != 0xFFFFFFFF) && ((Cc & BIT0) != 0)) {
+      MmioWrite32 (NVME_BAR0 + 0x14, (Cc & ~(UINT32)(3 << 14)) | (1 << 14));     // CC.SHN = normal shutdown
+      for (T = 0; (T < 2000) && (((MmioRead32 (NVME_BAR0 + 0x1c) >> 2) & 3) != 2); T++) {
+        gBS->Stall (1000);                                                        // CSTS.SHST = complete, up to 2 s
+      }
+      MmioWrite32 (NVME_BAR0 + 0x14, Cc & ~(UINT32)((3 << 14) | BIT0));           // CC.EN = 0
+      for (T = 0; (T < 500) && ((MmioRead32 (NVME_BAR0 + 0x1c) & BIT0) != 0); T++) {
+        gBS->Stall (1000);                                                        // CSTS.RDY = 0, up to 500 ms
+      }
+    }
+    MmioAnd32 (CFG_WIN + 0x04, ~(UINT32)(BIT1 | BIT2));                           // drive: memory decode, bus master off
+  }
+
+  A733GpioSetLevel (&Board->PciePerst, Board->PciePerst.Level);                   // assert PERST#
+  MmioAnd32 (LTSSM_CTRL, ~(UINT32)BIT0);                                          // stop link training
+  MmioWrite32 (ATU_OB (0, 0x04), 0);                                              // close both outbound windows
+  MmioWrite32 (ATU_OB (1, 0x04), 0);
+  gBS->Stall (10000);
+  MmioAnd32 (CCU_PCIE_BGR, ~(UINT32)(BIT16 | BIT17));                             // assert the controller resets
+  MmioAnd32 (CCU_PCIE_AUX, ~(UINT32)BIT31);                                       // gate the controller clocks
+  MmioAnd32 (CCU_PCIE_AXI_SLV, ~(UINT32)BIT31);
 }
 
 STATIC
@@ -318,6 +392,8 @@ SunxiPcieDxeEntry (
   )
 {
   UINT32                 Id;
+  EFI_STATUS             Status;
+  EFI_EVENT              Event;
   CONST A733_BOARD_DESC  *Board = A733GetBoardDesc ();
 
   // 1. Slot power + PERST# asserted + WAKE#.
@@ -348,6 +424,22 @@ SunxiPcieDxeEntry (
   if ((Id == 0) || (Id == 0xFFFFFFFF)) {
     return EFI_DEVICE_ERROR;
   }
-  // 4 + 5. Link, then NVMe.
-  return PcieLinkUp () ? EFI_SUCCESS : EFI_NOT_FOUND;
+  // From here on the controller is running, so it is handed over in reset whether or not a drive answers.
+  mControllerUp = TRUE;
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_NOTIFY,
+                  PcieOnExitBootServices,
+                  NULL,
+                  &gEfiEventExitBootServicesGuid,
+                  &Event
+                  );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "PCIE: no ExitBootServices event (%r): the OS gets the link as the firmware leaves it\n", Status));
+  }
+  // 4 + 5. Link, then NVMe. An empty slot is not an error: the image must stay loaded for the event above.
+  if (!PcieLinkUp ()) {
+    DEBUG ((DEBUG_ERROR, "PCIE: no link (empty slot?)\n"));
+  }
+  return EFI_SUCCESS;
 }
