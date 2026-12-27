@@ -94,10 +94,10 @@ Chrome (
   }
 
   GfxChip (S, MARGIN + 34, 76, 68, 256);
-  GfxText (S, &gByaiFontDisplay, MARGIN + 92, 38, "A733 EDK2", BYAI_WHITE);
+  GfxText (S, &gByaiFontDisplay, MARGIN + 92, 38, C->Title != NULL ? C->Title : "A733 EDK2", BYAI_WHITE);
   RightText (S, &gByaiFontBody, S->W - MARGIN, 44, C->Board, BYAI_CYAN_HI);
-  X = S->W - MARGIN - GfxTextWidth (&gByaiFontMono, C->Version) - GfxTextWidth (&gByaiFontMono, "firmware ");
-  X = GfxText (S, &gByaiFontMono, X, 82, "firmware ", BYAI_TEAL);
+  X = S->W - MARGIN - GfxTextWidth (&gByaiFontMono, C->Version) - GfxTextWidth (&gByaiFontMono, (C->VersionWord != NULL ? C->VersionWord : "firmware "));
+  X = GfxText (S, &gByaiFontMono, X, 82, (C->VersionWord != NULL ? C->VersionWord : "firmware "), BYAI_TEAL);
   GfxText (S, &gByaiFontMono, X, 82, C->Version, BYAI_MAGENTA);
 
   GfxGlowLineH (S, MARGIN, 132, S->W - 2 * MARGIN, BYAI_CYAN, BYAI_MAGENTA);

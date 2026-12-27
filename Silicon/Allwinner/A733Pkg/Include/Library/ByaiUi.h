@@ -19,6 +19,8 @@ typedef struct {
   INT32           ArtW;
   INT32           ArtH;
   CONST UINT32    *Base;        // the finished background, one pixel per screen pixel (optional; see UiBuildBase)
+  CONST CHAR8     *Title;       // header title (NULL: "A733 EDK2"); A733 Arcade uses the same screens
+  CONST CHAR8     *VersionWord; // the word before Version (NULL: "firmware ")
 } BYAI_UI_CHROME;
 
 typedef struct {

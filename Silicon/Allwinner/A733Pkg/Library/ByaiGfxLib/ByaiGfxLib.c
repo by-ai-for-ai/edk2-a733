@@ -118,6 +118,10 @@ ByaiGfxOpen (
   CONST CHAR16                           *Version;
   UINTN                                  I;
 
+  // The firmware uses the library's own header title and version word (callers pass a struct from the stack).
+  Chrome->Title       = NULL;
+  Chrome->VersionWord = NULL;
+
   if (mSurface.Px == NULL) {
     if (EFI_ERROR (gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&mGop)) &&
         EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&mGop)))
