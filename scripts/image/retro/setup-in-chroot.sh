@@ -57,6 +57,28 @@ for d in roms bios saves states screenshots; do install -d -o retro -g retro -m 
 install -o retro -g retro -m 644 /etc/a733-retro/README-roms.txt /home/retro/roms/README.txt
 install -d -m 755 /media
 
+echo "-- A733 Arcade (the console's own front end)"
+# Built here from the source the image builder put in /usr/local/src/a733-arcade (it stays in the image: BSD-2-Clause-
+# Patent, a few hundred lines). The compiler and the SDL headers are needed only for these few seconds, so exactly the
+# packages this step adds are removed again; "apt autoremove" is not used, it could take more than this step brought.
+SRC=/usr/local/src/a733-arcade
+if [ -d $SRC/tools/arcade ]; then
+  apt-get install -y --no-install-recommends libsdl2-2.0-0 libegl1 libgles2      # what the program needs to run
+  dpkg-query -W -f='${Package}\n' | sort > /tmp/pkgs.before
+  apt-get install -y --no-install-recommends gcc libc6-dev make pkg-config libsdl2-dev
+  make -C $SRC/tools/arcade a733-arcade
+  install -m 755 $SRC/tools/arcade/a733-arcade /usr/local/bin/a733-arcade
+  make -C $SRC/tools/arcade clean
+  dpkg-query -W -f='${Package}\n' | sort > /tmp/pkgs.after
+  apt-get purge -y $(comm -13 /tmp/pkgs.before /tmp/pkgs.after)
+  rm -f /tmp/pkgs.before /tmp/pkgs.after
+  ldd /usr/local/bin/a733-arcade | grep 'not found' && { echo "a733-arcade: missing libraries"; exit 1; } || true
+  for l in libEGL.so.1 libGLESv2.so.2; do ldconfig -p | grep -q "$l" || { echo "a733-arcade: $l is gone after the clean-up"; exit 1; }; done
+  echo "   a733-arcade $(sed -n 's/.*A733_ARCADE_VERSION *"\(.*\)".*/\1/p' $SRC/tools/arcade/arcade.h) installed"
+else
+  echo "   no source in $SRC: the kiosk starts RetroArch's own menu"
+fi
+
 echo "-- what is in this image"
 D=/usr/share/doc/a733-retro; install -d $D
 { echo "Emulator cores in this image, from $(. /etc/os-release; echo "$PRETTY_NAME")'s package archive."
@@ -71,6 +93,7 @@ D=/usr/share/doc/a733-retro; install -d $D
   echo
   echo "RetroArch $(dpkg-query -W -f='${Version}' retroarch) (GPL-3.0-or-later), cage $(dpkg-query -W -f='${Version}' cage) (MIT)."
   echo "Controller profiles: libretro/retroarch-joypad-autoconfig (MIT), /usr/local/share/a733-retro/autoconfig/COPYING."
+  [ -x /usr/local/bin/a733-arcade ] && echo "A733 Arcade front end (BSD-2-Clause-Patent), source in /usr/local/src/a733-arcade."
 } > $D/CORES.txt
 cat $D/CORES.txt
 

@@ -313,6 +313,14 @@ chroot $R bash -euxc "
 if [ $FLAVOR = retro ]; then
   echo "== 3b. retro: cores (licence gate $RETRO_LICENCE_GATE), kiosk user, library check"
   CORES=$(sed -e 's/#.*//' -e 's/|.*//' $HERE/retro/cores.conf | tr -s ' \n' ' ')
+  # A733 Arcade's source: the front end and the firmware UI library it draws with. Built inside the image (step 3b).
+  TOP=$(cd $HERE/../.. && pwd); AS=$R/usr/local/src/a733-arcade
+  rm -rf $AS; mkdir -p $AS/tools $AS/Silicon/Allwinner/A733Pkg/Library $AS/Silicon/Allwinner/A733Pkg/Include
+  cp -r $TOP/tools/arcade $AS/tools/
+  cp -r $TOP/Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib $AS/Silicon/Allwinner/A733Pkg/Library/
+  cp -r $TOP/Silicon/Allwinner/A733Pkg/Include/Library $AS/Silicon/Allwinner/A733Pkg/Include/
+  rm -f $AS/tools/arcade/a733-arcade $AS/tools/arcade/test_render
+  cp $TOP/LICENSE $AS/
   install -m 755 $HERE/retro/setup-in-chroot.sh $R/tmp/a733-retro-setup.sh
   chroot $R env LOGIN=$LOGIN CORES="$CORES $RETRO_EXTRA_CORES" RETRO_LICENCE_GATE=$RETRO_LICENCE_GATE bash -eu /tmp/a733-retro-setup.sh
   rm -f $R/tmp/a733-retro-setup.sh
