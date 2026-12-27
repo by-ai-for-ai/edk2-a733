@@ -84,9 +84,11 @@ SLIM=0; case $FLAVOR in server|retro) SLIM=1 ;; esac
 [ $SLIM = 1 ] && GUI_TOOLS="" || GUI_TOOLS=mesa-utils         # mesa-utils = glxinfo -B, to see the GPU in use
 [ $FLAVOR = server ] && QEMU_LESS="qemu-system-gui- qemu-system-modules-spice- qemu-system-modules-opengl- qemu-block-extra-" || QEMU_LESS=""
 KVM=1; [ $FLAVOR = retro ] && KVM=0     # a games console has no use for virtual machines: no QEMU in the retro image
-# cron and logrotate recommend a mail program, which brings a whole mail server (exim4: 22 s of the first boot and a
-# listening service nobody asked for on a games console). The trailing minus tells apt to leave these out.
-NO_MTA=; [ $FLAVOR = retro ] && NO_MTA="bsd-mailx- exim4-base- exim4-config- exim4-daemon-light-"
+# cron, logrotate and unattended-upgrades recommend "a mail server or a mail program". Left to itself apt installs
+# exim4 (22 s of the first boot and a listening service on a games console); with exim4 excluded it picked sendmail
+# instead. So on the retro image these three go in first WITHOUT their recommendations; apt does not come back for
+# the recommendations of a package that is already installed.
+NO_MTA_FIRST=; [ $FLAVOR = retro ] && NO_MTA_FIRST="cron logrotate unattended-upgrades"
 # The installer list holds one entry of about 255 bytes per xz block and may not pass 256 KB; the server image uses the
 # largest block every released installer accepts (64 MiB raw, 32 MiB compressed: MAX_BLOCK_* in InstallOsImage.c).
 [ $SLIM = 1 ] && XZ_BLOCK=64MiB || XZ_BLOCK=24MiB
@@ -264,7 +266,8 @@ chroot $R bash -euxc "
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get -y full-upgrade              # the base system came from the release suite alone
-  apt-get install -y $DESKTOP chrony $NO_MTA   # no RTC battery: the clock must come from NTP
+  [ -z \"$NO_MTA_FIRST\" ] || apt-get install -y --no-install-recommends $NO_MTA_FIRST
+  apt-get install -y $DESKTOP chrony   # no RTC battery: the clock must come from NTP
   # 4 GB boards running a desktop had no swap at all (OOM killed the session under load): compressed swap in RAM.
   apt-get install -y systemd-zram-generator
   apt-get install -y whiptail python3 curl iputils-ping $GUI_TOOLS   # whiptail, python3, curl: a733-config
