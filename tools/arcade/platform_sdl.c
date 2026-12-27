@@ -49,12 +49,13 @@ static void Present (void) {
 }
 
 static void OpenControllers (void) {
-  for (int i = 0; i < SDL_NumJoysticks (); i++)
+  for (int i = 0; i < SDL_NumJoysticks (); i++) {
     if (SDL_GameControllerFromInstanceID (SDL_JoystickGetDeviceInstanceID (i))) continue;   // already open
     if (SDL_IsGameController (i)) {
       SDL_GameController *c = SDL_GameControllerOpen (i);
       if (c) fprintf (stderr, "a733-arcade: controller %d: %s\n", i, SDL_GameControllerName (c));
     } else fprintf (stderr, "a733-arcade: joystick %d (%s) has no button layout SDL knows: not used\n", i, SDL_JoystickNameForIndex (i));
+  }
 }
 
 static ARCADE_KEY FromButton (Uint8 b) {
