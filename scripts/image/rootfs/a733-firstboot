@@ -81,6 +81,15 @@ if [ -n "$NAME" ] && [ "$(cat /etc/hostname)" = a733 ]; then
   systemctl try-restart avahi-daemon.service 2>/dev/null || true
 fi
 rfkill unblock all || true
+# Hardware watchdog: only where its reset is proven to restart the board (see 60-a733-watchdog.conf).
+if grep -qx xunlong,orangepi-4-pro <<<"$COMPAT" && [ -f /usr/local/share/a733/60-a733-watchdog.conf ]; then
+  install -D -m 644 /usr/local/share/a733/60-a733-watchdog.conf /etc/systemd/system.conf.d/60-a733-watchdog.conf
+  systemctl daemon-reexec || true
+  echo "a733-firstboot: hardware watchdog armed (Orange Pi 4 Pro)"
+else
+  echo "a733-firstboot: hardware watchdog left off on this board"
+fi
+
 if [ $ids_ok = 1 ]; then
   systemctl disable a733-firstboot.service
 else

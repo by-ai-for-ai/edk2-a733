@@ -200,7 +200,9 @@ install -m 755 $HERE/rootfs/a733-esp-generator $R/etc/systemd/system-generators/
 cp $HERE/rootfs/*.service $R/etc/systemd/system/
 cp $HERE/rootfs/70-a733-no-acl.rules $R/etc/udev/rules.d/
 install -m 644 $HERE/rootfs/61-a733-gpu-name.rules $R/etc/udev/rules.d/61-a733-gpu-name.rules
-mkdir -p $R/etc/systemd/system.conf.d && install -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/etc/systemd/system.conf.d/60-a733-watchdog.conf
+# The hardware watchdog is NOT armed in the image: a733-firstboot switches it on only on boards where a watchdog reset
+# is known to restart the board (see the comment in 60-a733-watchdog.conf).
+install -D -m 644 $HERE/rootfs/60-a733-watchdog.conf $R/usr/local/share/a733/60-a733-watchdog.conf
 mkdir -p $R/etc/X11/xorg.conf.d && install -m 644 $HERE/rootfs/20-a733-display.conf $R/etc/X11/xorg.conf.d/20-a733-display.conf
 if [ $FLAVOR = xfce ]; then
   # Xorg (login screen, and the X11 session as the fallback) draws with the CPU: glamor on zink is 10 to 30 times slower.
