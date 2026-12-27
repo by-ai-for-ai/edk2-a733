@@ -1180,30 +1180,22 @@ FvbHeaderValid (
          (Vs->Format == VARIABLE_STORE_FORMATTED) && (Vs->State == VARIABLE_STORE_HEALTHY);
 }
 
+#define FVB_HEADER_SIZE  (sizeof (EFI_FIRMWARE_VOLUME_HEADER) + sizeof (EFI_FV_BLOCK_MAP_ENTRY) + \
+                          sizeof (VARIABLE_STORE_HEADER))
+
 /**
-  Erase the whole NV window and write a fresh FV header + empty variable store.
+  The FV header + empty variable store header that FvbFormat writes at the start of the window.
 **/
 STATIC
-EFI_STATUS
-FvbFormat (
-  VOID
+VOID
+FvbBuildHeader (
+  OUT UINT8  *Hdr
   )
 {
-  UINT8                       Hdr[sizeof (EFI_FIRMWARE_VOLUME_HEADER) + sizeof (EFI_FV_BLOCK_MAP_ENTRY) +
-                                  sizeof (VARIABLE_STORE_HEADER)];
   EFI_FIRMWARE_VOLUME_HEADER  *Fv;
   VARIABLE_STORE_HEADER       *Vs;
-  EFI_LBA                     Lba;
-  EFI_STATUS                  Status;
 
-  for (Lba = 0; Lba < FVB_NUM_BLOCKS; Lba++) {
-    Status = FvbEraseOne (Lba);
-    if (EFI_ERROR (Status)) {
-      return Status;
-    }
-  }
-
-  ZeroMem (Hdr, sizeof (Hdr));
+  ZeroMem (Hdr, FVB_HEADER_SIZE);
   Fv = (EFI_FIRMWARE_VOLUME_HEADER *)Hdr;
   CopyGuid (&Fv->FileSystemGuid, &gEfiSystemNvDataFvGuid);
   Fv->FvLength                = FVB_LENGTH;
@@ -1222,7 +1214,84 @@ FvbFormat (
   Vs->Size   = PcdGet32 (PcdFlashNvStorageVariableSize) - Fv->HeaderLength;
   Vs->Format = VARIABLE_STORE_FORMATTED;
   Vs->State  = VARIABLE_STORE_HEALTHY;
+}
 
+/**
+  TRUE when a non-blank window without a valid header is provably this firmware's own, left by a power loss:
+
+  - our header, partly programmed, in an otherwise blank window. Programming only clears bits, so every bit of the
+    finished header that is 1 must still be 1; or
+  - the fault-tolerant-write working block, or its copy at the start of the spare area, carries its signature, or the
+    spare area starts with a copy of our variable volume: only our variable stack writes those.
+**/
+STATIC
+BOOLEAN
+FvbWindowIsOurs (
+  VOID
+  )
+{
+  UINT8                       Hdr[FVB_HEADER_SIZE];
+  UINT8                       *Working;
+  UINT8                       *Spare;
+  EFI_FIRMWARE_VOLUME_HEADER  *Fv;
+  UINTN                       I;
+
+  Working = mShadow + PcdGet32 (PcdFlashNvStorageVariableSize);
+  Spare   = Working + PcdGet32 (PcdFlashNvStorageFtwWorkingSize);
+  Fv      = (EFI_FIRMWARE_VOLUME_HEADER *)Spare;
+  if (CompareGuid ((EFI_GUID *)Working, &gEdkiiWorkingBlockSignatureGuid) ||
+      CompareGuid ((EFI_GUID *)Spare, &gEdkiiWorkingBlockSignatureGuid) ||
+      ((Fv->Signature == EFI_FVH_SIGNATURE) && CompareGuid (&Fv->FileSystemGuid, &gEfiSystemNvDataFvGuid)))
+  {
+    return TRUE;
+  }
+  FvbBuildHeader (Hdr);
+  for (I = 0; I < sizeof (Hdr); I++) {
+    if ((mShadow[I] & Hdr[I]) != Hdr[I]) {
+      return FALSE;
+    }
+  }
+  for ( ; I < FVB_LENGTH; I++) {
+    if (mShadow[I] != 0xFF) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+/**
+  Erase the whole NV window and write a fresh FV header + empty variable store.
+
+  The fault-tolerant-write working block goes last: until then its signature marks the window as ours, so a format
+  that loses power half way is finished on the next boot.
+**/
+STATIC
+EFI_STATUS
+FvbFormat (
+  VOID
+  )
+{
+  UINT8       Hdr[FVB_HEADER_SIZE];
+  EFI_LBA     Lba;
+  EFI_LBA     Working;
+  EFI_STATUS  Status;
+
+  Working = PcdGet32 (PcdFlashNvStorageVariableSize) / FVB_BLOCK_SIZE;
+  for (Lba = 0; Lba < FVB_NUM_BLOCKS; Lba++) {
+    if (Lba == Working) {
+      continue;
+    }
+    Status = FvbEraseOne (Lba);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+  Status = FvbEraseOne (Working);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  FvbBuildHeader (Hdr);
   return FvbProgram (0, Hdr, sizeof (Hdr));
 }
 
@@ -1344,16 +1413,17 @@ SunxiNorFvbDxeEntry (
   if (FvbHeaderValid ()) {
     DEBUG ((DEBUG_ERROR, "NORFVB: header valid, no format\n"));
   } else {
-    // The window is ours alone (guarded; blank in the factory image), so an
-    // invalid header means blank or our own interrupted format: reformat.
-    if (mFlashOk && !Blank) {
-      // Never erase what is not provably ours: a non-blank window without a valid header could be another
-      // program's data. The variables stay in RAM for this boot; erase the window by hand to get them back.
-      DEBUG ((DEBUG_ERROR, "NORFVB: window is not blank and has no valid header, refusing to format\n"));
+    // Format a blank window, and our own after a power loss. Never erase what is not provably ours: anything else
+    // could be another program's data. The variables then stay in RAM until the window is erased by hand.
+    if (mFlashOk && !Blank && !FvbWindowIsOurs ()) {
+      DEBUG ((DEBUG_ERROR, "NORFVB: flash %06x-%06x holds data that is not ours: left alone, not formatted\n",
+              NOR_NV_START, NOR_NV_END - 1));
       mFlashOk = FALSE;
       SetMem (mShadow, FVB_LENGTH, 0xFF);
     }
-    DEBUG ((DEBUG_ERROR, "NORFVB: %a -> formatting\n", Blank ? "blank" : "INVALID header"));
+    if (mFlashOk) {
+      DEBUG ((DEBUG_ERROR, "NORFVB: %a -> formatting\n", Blank ? "blank" : "our own, interrupted by a power loss"));
+    }
     Status = FvbFormat ();
     if (EFI_ERROR (Status)) {
       DEBUG ((DEBUG_ERROR, "NORFVB: format failed (%r)\n", Status));
