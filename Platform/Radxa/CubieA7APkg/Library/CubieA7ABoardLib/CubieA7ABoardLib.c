@@ -33,9 +33,11 @@ STATIC CONST A733_BOARD_DESC  mCubieA7A = {
   FALSE,             // HasWifiAic8800: no SDIO chip here; the Wi-Fi module is on USB (below)
   A733_PIN_NONE,     // WifiReset
   A733_PIN_DEF ('M', 0, 1),  // UsbWifiPower: PM0 USB_WIFI_PWR switches 3.3 V to the FCU760K (schematic p13; DT wifi_power_en)
-  A733_PIN_DEF ('M', 1, 1)   // UsbWifiEnable: PM1 WL-REG-ON = the module's CHIP_EN (DT wifi_chip_en). Both were left
+  A733_PIN_DEF ('M', 1, 1),  // UsbWifiEnable: PM1 WL-REG-ON = the module's CHIP_EN (DT wifi_chip_en). Both were left
                              //                undriven by the firmware until 2026-12-12: the module was off and
                              //                nothing showed on hub port 4. With them on it enumerates there.
+  TRUE               // Usb3Gen1Only: Radxa specifies the USB 3 port for 5 Gb/s. At 10 Gb/s a UAS drive failed writes under
+                     //               Linux and stalled the firmware's start for 35 minutes (issue #12)
 };
 
 CONST A733_BOARD_DESC *
