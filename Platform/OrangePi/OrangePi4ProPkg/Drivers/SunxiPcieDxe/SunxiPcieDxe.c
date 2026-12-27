@@ -8,7 +8,7 @@
   in the order the vendor Linux drivers use (verified register-for-register
   against a live Linux dump, 2026-11-28):
 
-    1. M.2 slot 3.3 V (PL3), PERST# asserted (PD22), WAKE# (PD21)
+    1. slot power where the board table names a pin (none on the Orange Pi 4 Pro), PERST# asserted, WAKE#
     2. clocks/resets: RTC DCXO serdes gates, serdes-phy 100 MHz, pcie-aux,
        pcie-axi-slv 400 MHz, PCIE_PWRUP/PCIE resets (upstream A733 CCU names)
     3. combo-phy1 PCIe mode (vendor sunxi-cadence-combophy.c, transcribed)
@@ -289,8 +289,9 @@ NvmeHandOff (
 // a previous stage may have left the link up and the SSD wedged, and is_link_up can read "up" for a
 // while after PERST# is asserted. So the link state decides nothing at the start: assert PERST#, wait
 // until the link really drops, release PERST#, restart the LTSSM explicitly, wait for the link, then
-// give the SSD time to answer configuration reads (300 ms in the kernel). The initramfs recovery rescans
-// up to five times when the root port has no endpoint: the same bounded retry is done here.
+// give the SSD time to answer configuration reads (300 ms in the kernel). A link that comes up with no
+// endpoint answering behind it is retried, up to five attempts. A link that never comes up is not: the slot is
+// taken as empty. In every start logged so far with a drive fitted, the link came up on the first attempt.
 // Only on boards whose table sets PcieColdStart; every other board keeps the single attempt: PERST# held for
 // 100 ms, released, then up to 2 s for the link.
 //
@@ -298,8 +299,7 @@ NvmeHandOff (
 #define PCIE_TPVPERL_US      100000     // PERST# asserted time (kernel msleep(100))
 #define PCIE_DROP_TRIES      50         // wait up to 500 ms for the link to drop under PERST#
 #define PCIE_TRAIN_START_US  200000     // let the training start before trusting the status bits
-#define PCIE_LINK_TRIES      30         // then poll up to 3 s for the link
-#define PCIE_LINK_TRIES_ONE  20         // single attempt: poll up to 2 s
+#define PCIE_LINK_TRIES      20         // then poll up to 2 s for the link
 #define PCIE_SSD_SETTLE_US   300000     // the SSD needs time before it answers configuration reads
 
 STATIC
@@ -350,8 +350,7 @@ PcieLinkUp (
   UINT8                  Cap;
   UINTN                  T;
   UINTN                  Attempt;
-  UINTN                  Attempts  = Board->PcieColdStart ? PCIE_ATTEMPTS : 1;
-  UINTN                  LinkTries = Board->PcieColdStart ? PCIE_LINK_TRIES : PCIE_LINK_TRIES_ONE;
+  UINTN                  Attempts = Board->PcieColdStart ? PCIE_ATTEMPTS : 1;
   BOOLEAN                Up;
 
   Cap = (UINT8)MmioRead32 (DBI + 0x34);
@@ -383,7 +382,7 @@ PcieLinkUp (
     if (Board->PcieColdStart) {
       gBS->Stall (PCIE_TRAIN_START_US);
     }
-    for (T = 0; T < LinkTries; T++) {
+    for (T = 0; T < PCIE_LINK_TRIES; T++) {
       if ((MmioRead32 (LINK_STAT) & 0x3) == 0x3) {
         break;
       }
@@ -394,7 +393,7 @@ PcieLinkUp (
             (UINT32)Attempt, Up ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
             MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
     if (!Up) {
-      continue;
+      return FALSE;                                                  // empty slot: no retry
     }
     // 4. The SSD needs time before it answers configuration reads, then it must actually answer.
     if (Board->PcieColdStart) {
@@ -409,7 +408,7 @@ PcieLinkUp (
       return TRUE;
     }
   }
-  DEBUG ((DEBUG_ERROR, "PCIE: no endpoint after %u attempt(s)\n", (UINT32)Attempts));
+  DEBUG ((DEBUG_ERROR, "PCIE: link up but no endpoint answered in %u attempt(s)\n", (UINT32)Attempts));
   return FALSE;
 }
 
