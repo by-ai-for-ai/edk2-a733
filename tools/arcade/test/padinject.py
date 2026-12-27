@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # padinject.py BTN[*N] ... : press buttons on a virtual Xbox pad (uinput, same USB ids as the real Series pad so SDL
 # uses the same button layout). BTNs: a b x y start select up down left right; "sleep:S" waits. Run as root on the board.
+# Test tool: not installed in the image. Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 import fcntl, os, struct, sys, time
 EV_KEY, EV_ABS = 1, 3
 B={'a':0x130,'b':0x131,'x':0x133,'y':0x134,'tl':0x136,'tr':0x137,'select':0x13a,'start':0x13b,'mode':0x13c,'thumbl':0x13d,'thumbr':0x13e}

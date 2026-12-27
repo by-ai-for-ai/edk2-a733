@@ -319,7 +319,7 @@ if [ $FLAVOR = retro ]; then
   cp -r $TOP/tools/arcade $AS/tools/
   cp -r $TOP/Silicon/Allwinner/A733Pkg/Library/ByaiGfxLib $AS/Silicon/Allwinner/A733Pkg/Library/
   cp -r $TOP/Silicon/Allwinner/A733Pkg/Include/Library $AS/Silicon/Allwinner/A733Pkg/Include/
-  rm -f $AS/tools/arcade/a733-arcade $AS/tools/arcade/test_render
+  rm -rf $AS/tools/arcade/a733-arcade $AS/tools/arcade/test_render $AS/tools/arcade/test   # no built files, no test tools
   cp $TOP/LICENSE $AS/
   install -m 755 $HERE/retro/setup-in-chroot.sh $R/tmp/a733-retro-setup.sh
   chroot $R env LOGIN=$LOGIN CORES="$CORES $RETRO_EXTRA_CORES" RETRO_LICENCE_GATE=$RETRO_LICENCE_GATE bash -eu /tmp/a733-retro-setup.sh

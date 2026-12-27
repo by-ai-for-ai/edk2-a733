@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # keyinject.py KEY[*N] ... : press keys on a virtual keyboard (uinput). KEYs: up down left right enter esc x tab f1; "sleep:S" waits.
+# Test tool: not installed in the image. Copyright (c) 2026, by-ai-for-ai. SPDX-License-Identifier: BSD-2-Clause-Patent
 import fcntl, os, struct, sys, time
 K={'up':103,'down':108,'left':105,'right':106,'enter':28,'esc':1,'x':45,'tab':15,'f1':59,'backspace':14}
 fd=os.open('/dev/uinput',os.O_WRONLY|os.O_NONBLOCK)
