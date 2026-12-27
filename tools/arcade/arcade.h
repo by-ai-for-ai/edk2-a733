@@ -11,7 +11,7 @@
 
 #include <Library/ByaiUi.h>
 
-#define A733_ARCADE_VERSION  "0.1"
+#define A733_ARCADE_VERSION  "0.2"
 
 typedef enum {
   KEY_NONE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT,   // Left/Right: previous/next letter in a game list

@@ -37,5 +37,24 @@ int main (int argc, char **argv) {
   // wrap-around and letter jumps must never leave the list
   Press (KEY_OK, 1, &a); for (int i = 0; i < 500; i++) { Press (i % 3 ? KEY_LEFT : KEY_UP, 1, &a); Press (KEY_RIGHT, i % 5, &a); }
   ArcadeDraw (&S); printf ("stress: survived 500 mixed moves\n");
+  // 0.2: favourites. Mark two games in the first console, one in the second; the Favourites list appears first on
+  // the home screen; a game started from it runs on its own console's core; unmarking the last one closes the list.
+  char favs[512]; snprintf (favs, sizeof favs, "%s/favourites", argv[1]); remove (favs);
+  ArcadeInit (argv[2], "/nonexistent", state, "Radxa Cubie A7A", A733_ARCADE_VERSION);
+  Press (KEY_OK, 1, &a); Press (KEY_FAVOURITE, 1, &a); Press (KEY_DOWN, 2, &a); Press (KEY_FAVOURITE, 1, &a);
+  ArcadeDraw (&S); Save (argv[1], "5-games-with-favourites");
+  Press (KEY_BACK, 1, &a); Press (KEY_DOWN, 1, &a); Press (KEY_OK, 1, &a); Press (KEY_DOWN, 1, &a); Press (KEY_FAVOURITE, 1, &a);
+  Press (KEY_BACK, 1, &a); ArcadeDraw (&S); Save (argv[1], "6-home-with-favourites");
+  ArcadeInit (argv[2], "/nonexistent", state, "Radxa Cubie A7A", A733_ARCADE_VERSION);    // as after a restart
+  Press (KEY_OK, 1, &a); ArcadeDraw (&S); Save (argv[1], "7-favourites-list");
+  Press (KEY_OK, 1, &a);
+  printf ("OK in Favourites -> run: %s | %s\n", a.RunConsole ? a.RunConsole->Core : "(none)", a.RunGame ? a.RunGame->Label : "");
+  if (a.RunGame) { ArcadeGameEnded (a.RunConsole, a.RunGame); ArcadeInit (argv[2], "/nonexistent", state, "Radxa Cubie A7A", A733_ARCADE_VERSION); }
+  ArcadeDraw (&S); Save (argv[1], "8-back-in-favourites-after-game");
+  for (int i = 0; i < 3; i++) Press (KEY_FAVOURITE, 1, &a);
+  ArcadeDraw (&S); Save (argv[1], "9-home-after-unmarking-all");
+  Press (KEY_MENU, 1, &a); Press (KEY_DOWN, 1, &a); ArcadeDraw (&S); Save (argv[1], "10-about-no-downloader");
+  FILE *ff = fopen (favs, "r"); int left = 0; if (ff) { int c; while ((c = fgetc (ff)) != EOF) if (c == '\n') left++; fclose (ff); }
+  printf ("favourites left in the file: %d\n", left);
   return 0;
 }
