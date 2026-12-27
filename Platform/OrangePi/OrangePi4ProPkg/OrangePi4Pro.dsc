@@ -1,10 +1,9 @@
 ## @file
-#  Orange Pi 4 Pro (Allwinner A733): the shared A733 stack of the Zero 4 (GMAC0 Ethernet, USB network adapters,
-#  NetworkPkg IPv4/DHCP/HTTP, AIC8800 Wi-Fi, CE TRNG, OS installer) plus what only this board has: the 16 MB SPI-NOR
-#  holding persistent UEFI variables (SunxiNorFvbDxe), PCIe/NVMe, no USB-C DisplayPort.
-##
-## @file
 #  Orange Pi 4 Pro (Allwinner A733) Platform Description
+#
+#  The shared A733 stack of the Zero 4 (GMAC0 Ethernet, USB network adapters, NetworkPkg IPv4/DHCP/HTTP, AIC8800
+#  Wi-Fi, CE TRNG, OS installer) plus what only this board has: the 16 MB SPI-NOR holding persistent UEFI variables
+#  (SunxiNorFvbDxe), PCIe/NVMe, no USB-C DisplayPort.
 #
 #  Produces a minimal UEFI firmware image (UEFI Shell + boot manager).
 #  Intended to be loaded as BL33 by TF-A on the A733.

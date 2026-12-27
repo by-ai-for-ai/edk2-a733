@@ -2,7 +2,7 @@
   Orange Pi 4 Pro board description.
 
   Every value below is what the hardware-tested drivers hardcoded up to v0.6.5
-  (PCIe slot PL3/PD22/PD21, USB1 VBUS PB7 active-low, DC1SW1 for the YT8531 PHY),
+  (PCIe slot PD22/PD21, USB1 VBUS PB7 active-low, DC1SW1 for the YT8531 PHY),
   cross-checked against the vendor DT (orangepi-xunlong linux-orangepi
   orange-pi-6.6-sun60iw2, sun60i-a733-orangepi-4-pro.dts).
 
