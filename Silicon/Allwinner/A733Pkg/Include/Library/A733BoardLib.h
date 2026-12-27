@@ -52,6 +52,10 @@ typedef struct {
   // Level = the level that means "on". NONE on boards without one.
   A733_PIN     UsbWifiPower;    ///< the module's supply switch (Cubie A7A PM0: 3.3 V to the FCU760K)
   A733_PIN     UsbWifiEnable;   ///< the module's chip-enable (Cubie A7A PM1), driven after the supply
+
+  // USB 3 (SunxiUsbDxe). TRUE = hold the USB 3 port at 5 Gb/s (Gen 1). The controller can do 10 Gb/s, but a board whose
+  // port is only built for 5 Gb/s then fails transfers with a 10 Gb/s device (Cubie A7A: Radxa specifies 5 Gb/s).
+  BOOLEAN      Usb3Gen1Only;
 } A733_BOARD_DESC;
 
 /**

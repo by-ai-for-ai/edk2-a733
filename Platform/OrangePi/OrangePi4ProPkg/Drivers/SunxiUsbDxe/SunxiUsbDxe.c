@@ -856,6 +856,23 @@ Combo0UsbPhyInit (
 #define DWC3_GFLADJ        (DWC3_BASE + 0xC630)   // live 0x0a87f020
 #define DWC3_LLUCTL        (DWC3_BASE + 0xD024)   // live 0x408b8080 (b30 INV_SYNC_HDR)
 
+//
+// Boards whose USB 3 port is only built for 5 Gb/s: tell the DesignWare USB 3.1 link layer to stay at Gen 1
+// (LLUCTL bit 10, "force Gen 1"). Linux sets the same bit for maximum-speed = "super-speed"; read on a Cubie A7A
+// under that device tree, LLUCTL is 0x408b8480 against 0x408b8080 without it. Called wherever the globals are
+// (re)programmed, before the xHCI driver runs the port.
+//
+STATIC
+VOID
+Dwc3LimitSpeed (
+  VOID
+  )
+{
+  if (A733GetBoardDesc ()->Usb3Gen1Only) {
+    MmioOr32 (DWC3_LLUCTL, BIT10);
+  }
+}
+
 STATIC
 VOID
 Dwc3ProgramGlobals (
@@ -871,6 +888,7 @@ Dwc3ProgramGlobals (
   MmioWrite32 (DWC3_GUCTL1, 0x81001988);
   MmioWrite32 (DWC3_GFLADJ, 0x0a87f020);
   MmioOr32 (DWC3_LLUCTL, BIT30);              // aw,inv-sync-hdr-quirk
+  Dwc3LimitSpeed ();
 }
 
 STATIC
@@ -941,6 +959,7 @@ Dwc3HostInit (
     Dwc3ShowGlobals ("restored");
   } else {
     MmioOr32 (DWC3_LLUCTL, BIT30);
+    Dwc3LimitSpeed ();
   }
   return ((MmioRead32 (Op) & BIT1) == 0) && ((MmioRead32 (Op + 4) & BIT11) == 0);
 }
