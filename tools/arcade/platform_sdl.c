@@ -22,8 +22,8 @@
 #include <unistd.h>
 #include "arcade.h"
 
-#define W  1920
-#define H  1080
+#define SCR_W  1920
+#define SCR_H  1080
 #define REPEAT_FIRST_MS  380
 #define REPEAT_NEXT_MS   75
 
@@ -41,10 +41,11 @@ static const char *Env (const char *Name, const char *Default) {
 
 static void Present (void) {
   ArcadeDraw (&mSurf);
-  SDL_UpdateTexture (mTex, NULL, mSurf.Px, W * 4);
+  SDL_UpdateTexture (mTex, NULL, mSurf.Px, SCR_W * 4);
   SDL_RenderClear (mRen);
   SDL_RenderCopy (mRen, mTex, NULL, NULL);
   SDL_RenderPresent (mRen);
+  if (getenv ("A733_DEBUG")) { const uint32_t *px = mSurf.Px; fprintf (stderr, "a733-arcade: presented, pixel(100,100)=%08x pixel(960,540)=%08x\n", px[100*SCR_W+100], px[540*SCR_W+960]); }
 }
 
 static void OpenControllers (void) {
@@ -126,17 +127,25 @@ int main (void) {
   FILE *f = fopen ("/proc/device-tree/model", "r");
   if (f) { size_t n = fread (mBoard, 1, sizeof mBoard - 1, f); mBoard[n] = 0; fclose (f); }
 
+  // A kiosk window has no title bar, so SDL need not load libdecor and, through its plugin, all of GTK.
+  SDL_SetHint ("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0");
+  // Left to choose, SDL tries desktop OpenGL first, and on the A733's PowerVR GPU that never returns: the program
+  // sits there with a black screen (Cubie A7A, 2026-12-27). GLES 2 works, and so does the software renderer.
+  // SDL_RENDER_DRIVER in the environment still wins.
+  if (!getenv ("SDL_RENDER_DRIVER")) SDL_SetHint (SDL_HINT_RENDER_DRIVER, "opengles2");
   if (SDL_Init (SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf (stderr, "a733-arcade: SDL: %s\n", SDL_GetError ()); return 1; }
-  mWin = SDL_CreateWindow ("A733 Arcade", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H, SDL_WINDOW_FULLSCREEN_DESKTOP);
+  mWin = SDL_CreateWindow ("A733 Arcade", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCR_W, SCR_H, SDL_WINDOW_FULLSCREEN_DESKTOP);
   if (!mWin) { fprintf (stderr, "a733-arcade: window: %s\n", SDL_GetError ()); return 1; }
   mRen = SDL_CreateRenderer (mWin, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-  if (!mRen) mRen = SDL_CreateRenderer (mWin, -1, SDL_RENDERER_SOFTWARE);
+  if (!mRen) { SDL_SetHint (SDL_HINT_RENDER_DRIVER, "software"); mRen = SDL_CreateRenderer (mWin, -1, SDL_RENDERER_SOFTWARE); }
   if (!mRen) { fprintf (stderr, "a733-arcade: renderer: %s\n", SDL_GetError ()); return 1; }
-  SDL_RenderSetLogicalSize (mRen, W, H);               // any screen size: scaled, proportions kept
+  { SDL_RendererInfo ri; int ww = 0, wh = 0; SDL_GetRendererInfo (mRen, &ri); SDL_GetWindowSize (mWin, &ww, &wh);
+    fprintf (stderr, "a733-arcade %s: video %s, renderer %s, window %dx%d\n", A733_ARCADE_VERSION, SDL_GetCurrentVideoDriver (), ri.name, ww, wh); }
+  SDL_RenderSetLogicalSize (mRen, SCR_W, SCR_H);               // any screen size: scaled, proportions kept
   SDL_SetHint (SDL_HINT_RENDER_SCALE_QUALITY, "1");
-  mTex = SDL_CreateTexture (mRen, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, W, H);
+  mTex = SDL_CreateTexture (mRen, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, SCR_W, SCR_H);
   SDL_ShowCursor (SDL_DISABLE);
-  mSurf.W = W; mSurf.H = H; mSurf.Px = malloc ((size_t)W * H * 4); GfxDirtyReset (&mSurf);
+  mSurf.W = SCR_W; mSurf.H = SCR_H; mSurf.Px = malloc ((size_t)SCR_W * SCR_H * 4); GfxDirtyReset (&mSurf);
   OpenControllers ();
   ArcadeInit (mRoms, mCores, mState, mBoard, A733_ARCADE_VERSION);
   Present ();
@@ -148,7 +157,7 @@ int main (void) {
       switch (e.type) {
         case SDL_QUIT: return 0;
         case SDL_CONTROLLERDEVICEADDED: OpenControllers (); break;
-        case SDL_WINDOWEVENT: redraw = 1; break;
+        case SDL_WINDOWEVENT: redraw = 1; if (getenv ("A733_DEBUG")) fprintf (stderr, "a733-arcade: window event %d (%d, %d)\n", e.window.event, e.window.data1, e.window.data2); break;
         case SDL_CONTROLLERBUTTONDOWN:
           key = FromButton (e.cbutton.button);
           if (key >= KEY_UP && key <= KEY_RIGHT) { held = key; next = SDL_GetTicks () + REPEAT_FIRST_MS; }
