@@ -290,12 +290,13 @@ NvmeHandOff (
 // while after PERST# is asserted. So the link state decides nothing at the start: assert PERST#, wait
 // until the link really drops, release PERST#, restart the LTSSM explicitly, wait for the link, then
 // give the SSD time to answer configuration reads (300 ms in the kernel). A link that comes up with no
-// endpoint answering behind it is retried, up to five attempts. A link that never comes up is not: the slot is
-// taken as empty. In every start logged so far with a drive fitted, the link came up on the first attempt.
+// endpoint answering behind it is retried, up to five attempts. A link that does not come up gets one more
+// PERST# cycle, for a slow or wedged drive; after the second the slot is taken as empty.
 // Only on boards whose table sets PcieColdStart; every other board keeps the single attempt: PERST# held for
 // 100 ms, released, then up to 2 s for the link.
 //
 #define PCIE_ATTEMPTS        5
+#define PCIE_MAX_DOWN        2          // attempts without a link before the slot is taken as empty
 #define PCIE_TPVPERL_US      100000     // PERST# asserted time (kernel msleep(100))
 #define PCIE_DROP_TRIES      50         // wait up to 500 ms for the link to drop under PERST#
 #define PCIE_TRAIN_START_US  200000     // let the training start before trusting the status bits
@@ -351,6 +352,7 @@ PcieLinkUp (
   UINTN                  T;
   UINTN                  Attempt;
   UINTN                  Attempts = Board->PcieColdStart ? PCIE_ATTEMPTS : 1;
+  UINTN                  Downs    = 0;
   BOOLEAN                Up;
 
   Cap = (UINT8)MmioRead32 (DBI + 0x34);
@@ -393,7 +395,11 @@ PcieLinkUp (
             (UINT32)Attempt, Up ? "UP" : "DOWN", (UINT32)T, MmioRead32 (LINK_STAT),
             MmioRead32 (LTSSM_CTRL), (Cap != 0) ? MmioRead32 (DBI + Cap + 0x10) : 0));
     if (!Up) {
-      return FALSE;                                                  // empty slot: no retry
+      if (++Downs >= PCIE_MAX_DOWN) {
+        DEBUG ((DEBUG_ERROR, "PCIE: no link after %u PERST# cycles, slot taken as empty\n", (UINT32)Downs));
+        return FALSE;
+      }
+      continue;
     }
     // 4. The SSD needs time before it answers configuration reads, then it must actually answer.
     if (Board->PcieColdStart) {
