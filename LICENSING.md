@@ -18,7 +18,8 @@ sequences obtained this way say so in their header and name the source file:
 
 - `Drivers/SunxiUsbDxe/Combo0UsbTables.h` and `SunxiUsbDxe.c`: USB3 combo-PHY register/value tables
 - `Drivers/SunxiPcieDxe/SunxiPcieDxe.c`: PCIe combo-PHY and root-complex bring-up sequence
-- `Drivers/SunxiHdmiDxe/SunxiHdmiDxe.c`: HDMI PHY/PLL values (mostly measured live on the board)
+- `Drivers/SunxiHdmiDxe/SunxiHdmiDxe.c`: HDMI PHY/PLL values (mostly measured live on the board), DDC register layout and timing
+- `Library/A733HdmiModeLib/A733HdmiModeLib.c`: HDMI PLL register layout (`phy_top.c`) and Synopsys PHY register values (`phy_snps.c`); the PLL solver is our own
 - `Drivers/SunxiRegDumpDxe/SunxiRegDumpDxe.c`: a diagnostic driver, same PCIe sequence
 
 Register values are facts about the hardware; we document their origin so readers can judge for themselves.

@@ -193,3 +193,13 @@ Sources (facts only, no code copied):
 - A7A GPU clock: upstream DT assigns none -> gpu0 ran at pll-gpu 840 MHz on dcdc4 800 mV (vendor table: 600 MHz @ 800 mV,
   800 @ 840, 1008 @ 960). Fixed in linux-a733 sun60i-a733-cubie-a7a-bya.dts (600 MHz from pll-peri0-600m, as 4 Pro/Zero 3W).
   RULE for every new board tree: check clk_summary for gpu0 and npu against the rail voltage before calling it done.
+
+## Orange Pi 4 Pro, read on a second board (2026-12-16, vendor Linux 6.6.98 unless said otherwise)
+- PCIe slot power: the slot's 3.3 V is the always-on AXP8191 dcdc1 (live DT `pcie3v3-supply`). The working board drives no
+  slot-power GPIO; in the vendor DT PL3 appears only as an S-UART pin. PERST# PD22 and WAKE# PD21 as in the table above.
+- Ethernet: glue register 0x04508000 = 0x00011145, the same value as the Zero 4. The PHY has no reset GPIO.
+- Wi-Fi/BT AIC8800D80: SMHC1 on PG0-PG5 (function 2), WL_REG_ON = PM1, BT reset PM2, rails bldo5 + cldo1 at 1.8 V, on at
+  hand-off.
+- SPI-NOR: JEDEC ID 20 41 18 (16 MB).
+- SD boot: a card needs boot0 at sector 16. With zeros there the boot ROM uses the boot0 in the SPI-NOR.
+- HDMI, firmware: a sink with only 1366x768 (85.5 MHz, 26 MHz reference) showed a picture with PLL 0xE819AA02.

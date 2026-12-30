@@ -35,10 +35,9 @@
 #include <Library/UefiRuntimeLib.h>
 #include <Protocol/FirmwareVolumeBlock.h>
 #include <Protocol/DevicePath.h>
-#include <Guid/SystemNvDataGuid.h>
-#include <Guid/VariableFormat.h>
 #include <Guid/NvVarStoreFormatted.h>
 #include <Guid/EventGroup.h>
+#include "NvWindow.h"
 
 //
 // SPI0 controller base (DTB: spi@2540000, "allwinner,sunxi-spi-v1.3").
@@ -1153,77 +1152,63 @@ STATIC EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  mFvb = {
   NULL
 };
 
+STATIC NV_WINDOW  mNvWindow = {
+  NULL,                                  // Base: filled in at entry
+  FVB_BLOCK_SIZE,
+  FVB_NUM_BLOCKS,
+  FixedPcdGet32 (PcdFlashNvStorageVariableSize),
+  FixedPcdGet32 (PcdFlashNvStorageFtwWorkingSize),
+  FVB_ATTRIBUTES,
+  FvbEraseOne,
+  FvbProgram
+};
+
 /**
-  TRUE when the shadow holds a store this driver formatted (same checks as
-  VirtNorFlashDxe ValidateFvHeader + the variable driver's own asserts).
+  Make the window usable: restore the variables from the spare area, format, or fall back to RAM only.
 **/
 STATIC
-BOOLEAN
-FvbHeaderValid (
+VOID
+FvbPrepareWindow (
   VOID
   )
 {
-  EFI_FIRMWARE_VOLUME_HEADER  *Fv;
-  VARIABLE_STORE_HEADER       *Vs;
+  NV_WINDOW_STATE  State;
+  EFI_STATUS       Status;
 
-  Fv = (EFI_FIRMWARE_VOLUME_HEADER *)mShadow;
-  if ((Fv->Signature != EFI_FVH_SIGNATURE) || (Fv->Revision != EFI_FVH_REVISION) ||
-      (Fv->FvLength != FVB_LENGTH) || !CompareGuid (&Fv->FileSystemGuid, &gEfiSystemNvDataFvGuid) ||
-      (Fv->HeaderLength != sizeof (EFI_FIRMWARE_VOLUME_HEADER) + sizeof (EFI_FV_BLOCK_MAP_ENTRY)) ||
-      (CalculateSum16 ((UINT16 *)Fv, Fv->HeaderLength) != 0))
-  {
-    return FALSE;
+  State = NvWindowClassify (&mNvWindow);
+  if (State == NvWindowGood) {
+    DEBUG ((DEBUG_ERROR, "NORFVB: header valid, no format\n"));
+    return;
   }
-  Vs = (VARIABLE_STORE_HEADER *)(mShadow + Fv->HeaderLength);
-  return CompareGuid (&Vs->Signature, &gEfiAuthenticatedVariableGuid) &&
-         (Vs->Size == PcdGet32 (PcdFlashNvStorageVariableSize) - Fv->HeaderLength) &&
-         (Vs->Format == VARIABLE_STORE_FORMATTED) && (Vs->State == VARIABLE_STORE_HEALTHY);
-}
-
-/**
-  Erase the whole NV window and write a fresh FV header + empty variable store.
-**/
-STATIC
-EFI_STATUS
-FvbFormat (
-  VOID
-  )
-{
-  UINT8                       Hdr[sizeof (EFI_FIRMWARE_VOLUME_HEADER) + sizeof (EFI_FV_BLOCK_MAP_ENTRY) +
-                                  sizeof (VARIABLE_STORE_HEADER)];
-  EFI_FIRMWARE_VOLUME_HEADER  *Fv;
-  VARIABLE_STORE_HEADER       *Vs;
-  EFI_LBA                     Lba;
-  EFI_STATUS                  Status;
-
-  for (Lba = 0; Lba < FVB_NUM_BLOCKS; Lba++) {
-    Status = FvbEraseOne (Lba);
+  if (State == NvWindowRestore) {
+    DEBUG ((DEBUG_ERROR, "NORFVB: volume header lost, complete copy in the spare area -> restoring\n"));
+    Status = NvWindowDoRestore (&mNvWindow);
+    DEBUG ((DEBUG_ERROR, "NORFVB: restore: %r\n", Status));
     if (EFI_ERROR (Status)) {
-      return Status;
+      // The copy in flash stays for the next start; use it from RAM in this one.
+      mFlashOk = FALSE;
+      NvWindowDoRestore (&mNvWindow);
     }
+    return;
   }
-
-  ZeroMem (Hdr, sizeof (Hdr));
-  Fv = (EFI_FIRMWARE_VOLUME_HEADER *)Hdr;
-  CopyGuid (&Fv->FileSystemGuid, &gEfiSystemNvDataFvGuid);
-  Fv->FvLength                = FVB_LENGTH;
-  Fv->Signature               = EFI_FVH_SIGNATURE;
-  Fv->Attributes              = FVB_ATTRIBUTES;
-  Fv->HeaderLength            = sizeof (EFI_FIRMWARE_VOLUME_HEADER) + sizeof (EFI_FV_BLOCK_MAP_ENTRY);
-  Fv->Revision                = EFI_FVH_REVISION;
-  Fv->BlockMap[0].NumBlocks   = FVB_NUM_BLOCKS;
-  Fv->BlockMap[0].Length      = FVB_BLOCK_SIZE;
-  Fv->BlockMap[1].NumBlocks   = 0;
-  Fv->BlockMap[1].Length      = 0;
-  Fv->Checksum                = CalculateCheckSum16 ((UINT16 *)Fv, Fv->HeaderLength);
-
-  Vs = (VARIABLE_STORE_HEADER *)(Hdr + Fv->HeaderLength);
-  CopyGuid (&Vs->Signature, &gEfiAuthenticatedVariableGuid);
-  Vs->Size   = PcdGet32 (PcdFlashNvStorageVariableSize) - Fv->HeaderLength;
-  Vs->Format = VARIABLE_STORE_FORMATTED;
-  Vs->State  = VARIABLE_STORE_HEALTHY;
-
-  return FvbProgram (0, Hdr, sizeof (Hdr));
+  if (State == NvWindowFormat) {
+    if (mFlashOk) {
+      DEBUG ((DEBUG_ERROR, "NORFVB: blank, or our own with no copy to restore -> formatting\n"));
+    }
+    Status = NvWindowDoFormat (&mNvWindow);
+    if (!EFI_ERROR (Status)) {
+      return;
+    }
+    DEBUG ((DEBUG_ERROR, "NORFVB: format failed (%r)\n", Status));
+  } else {
+    // Never erase what is not provably ours: it could be another program's data. The variables stay in RAM until
+    // the window is erased by hand.
+    DEBUG ((DEBUG_ERROR, "NORFVB: flash %06x-%06x holds data that is not ours: left alone, not formatted\n",
+            NOR_NV_START, NOR_NV_END - 1));
+  }
+  mFlashOk = FALSE;
+  SetMem (mShadow, FVB_LENGTH, 0xFF);
+  NvWindowDoFormat (&mNvWindow);         // RAM only
 }
 
 STATIC
@@ -1284,6 +1269,12 @@ NorBringUp (
   if ((Id[0] == 0x00) || (Id[0] == 0xFF)) {
     return FALSE;
   }
+  // The guard windows sit at 0xF00000 and 0xFFF000: only valid on a flash of at least 16 MB (JEDEC capacity
+  // byte 0x18 = 2^24). On a smaller part the 24-bit address wraps and an erase would land on the boot code.
+  if (Id[2] < 0x18) {
+    DEBUG ((DEBUG_ERROR, "NORFVB: JEDEC capacity %02x is below 16 MB, not touching the flash\n", Id[2]));
+    return FALSE;
+  }
   // Winbond-style layout (verified): BP2..0 = SR1[4:2], CMP = SR2[6], WPS = SR3[2].
   if (((Sr1 & 0x1C) != 0) || ((Sr2 & BIT6) != 0) || ((Sr3 & BIT2) != 0)) {
     DEBUG ((DEBUG_ERROR, "NORFVB: flash is write-protected, not touching it\n"));
@@ -1301,11 +1292,11 @@ SunxiNorFvbDxeEntry (
 {
   EFI_HANDLE  Handle;
   UINTN       Off;
-  BOOLEAN     Blank;
   EFI_STATUS  Status;
 
   mShadowPhys = FixedPcdGet64 (PcdFlashNvStorageVariableBase64);
   mShadow     = (UINT8 *)(UINTN)mShadowPhys;
+  mNvWindow.Base = mShadow;
   ASSERT (FixedPcdGet64 (PcdFlashNvStorageFtwWorkingBase64) == mShadowPhys + PcdGet32 (PcdFlashNvStorageVariableSize));
   ASSERT (FixedPcdGet64 (PcdFlashNvStorageFtwSpareBase64) ==
           FixedPcdGet64 (PcdFlashNvStorageFtwWorkingBase64) + PcdGet32 (PcdFlashNvStorageFtwWorkingSize));
@@ -1316,7 +1307,6 @@ SunxiNorFvbDxeEntry (
   mFlashOk = NorBringUp ();
 
   // Load the whole window into the shadow.
-  Blank = TRUE;
   if (mFlashOk) {
     for (Off = 0; Off < FVB_LENGTH; Off += 64) {
       if (EFI_ERROR (NorRead ((UINT32)(NOR_NV_START + Off), mShadow + Off, 64))) {
@@ -1328,29 +1318,7 @@ SunxiNorFvbDxeEntry (
   if (!mFlashOk) {
     SetMem (mShadow, FVB_LENGTH, 0xFF);
   }
-  for (Off = 0; Off < FVB_LENGTH; Off++) {
-    if (mShadow[Off] != 0xFF) {
-      Blank = FALSE;
-      break;
-    }
-  }
-
-  if (FvbHeaderValid ()) {
-    DEBUG ((DEBUG_ERROR, "NORFVB: header valid, no format\n"));
-  } else {
-    // The window is ours alone (guarded; blank in the factory image), so an
-    // invalid header means blank or our own interrupted format: reformat.
-    DEBUG ((DEBUG_ERROR, "NORFVB: %a -> formatting\n", Blank ? "blank" : "INVALID header"));
-    Status = FvbFormat ();
-    if (EFI_ERROR (Status)) {
-      DEBUG ((DEBUG_ERROR, "NORFVB: format failed (%r)\n", Status));
-      mFlashOk = FALSE;
-      SetMem (mShadow, FVB_LENGTH, 0xFF);
-      FvbFormat ();                      // RAM-only
-    } else if (mFlashOk) {
-      DEBUG ((DEBUG_ERROR, "NORFVB: formatted\n"));
-    }
-  }
+  FvbPrepareWindow ();
   if (!mFlashOk) {
     DEBUG ((DEBUG_ERROR, "NORFVB: DEGRADED RAM-ONLY\n"));
   }

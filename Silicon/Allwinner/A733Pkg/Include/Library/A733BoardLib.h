@@ -52,6 +52,13 @@ typedef struct {
   // Level = the level that means "on". NONE on boards without one.
   A733_PIN     UsbWifiPower;    ///< the module's supply switch (Cubie A7A PM0: 3.3 V to the FCU760K)
   A733_PIN     UsbWifiEnable;   ///< the module's chip-enable (Cubie A7A PM1), driven after the supply
+
+  // Behaviour switched on per board, after it was proven on that board. The fields come last, so a board table that
+  // does not name them keeps the shared default (FALSE).
+  BOOLEAN      PcieColdStart;     ///< SunxiPcieDxe: TRUE = wait for the link to drop under PERST#, settle and retry, and
+                                  ///< shut the NVMe controller down at ExitBootServices. FALSE = one link attempt.
+  BOOLEAN      HdmiModeFromEdid;  ///< SunxiHdmiDxe: TRUE = read the sink's EDID and choose the mode from it.
+                                  ///< FALSE = fixed CEA 1920x1080p60, no DDC access and no hot-plug wait.
 } A733_BOARD_DESC;
 
 /**

@@ -31,4 +31,5 @@
 
 [BuildOptions]
   # XZ Embedded is written for its own style; keep its sources untouched.
-  GCC:*_*_*_CC_FLAGS = -Wno-unused-parameter -Wno-implicit-fallthrough
+  # -ffreestanding: GCC's <stdint.h>/<stddef.h> must not include_next the build machine's libc headers.
+  GCC:*_*_*_CC_FLAGS = -Wno-unused-parameter -Wno-implicit-fallthrough -ffreestanding

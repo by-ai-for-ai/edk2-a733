@@ -81,6 +81,8 @@
   SerialPortLib|Silicon/Allwinner/A733Pkg/Library/A733UartLib/A733UartLib.inf
   TimerLib|Silicon/Allwinner/A733Pkg/Library/A733TimerLib/A733TimerLib.inf
   A733GpioLib|Silicon/Allwinner/A733Pkg/Library/A733GpioLib/A733GpioLib.inf
+  A733EdidLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733EdidLib/A733EdidLib.inf
+  A733HdmiModeLib|Platform/OrangePi/OrangePi4ProPkg/Library/A733HdmiModeLib/A733HdmiModeLib.inf
   A733BoardLib|Platform/Radxa/CubieA7APkg/Library/CubieA7ABoardLib/CubieA7ABoardLib.inf
 
   #
