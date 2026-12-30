@@ -27,3 +27,4 @@
 [Components]
   Platform/OrangePi/OrangePi4ProPkg/Test/UnitTest/A733EdidLib/A733EdidLibHostTest.inf
   Platform/OrangePi/OrangePi4ProPkg/Test/UnitTest/A733HdmiModeLib/A733HdmiModeLibHostTest.inf
+  Platform/OrangePi/OrangePi4ProPkg/Test/UnitTest/SunxiNorFvbDxe/NvWindowHostTest.inf

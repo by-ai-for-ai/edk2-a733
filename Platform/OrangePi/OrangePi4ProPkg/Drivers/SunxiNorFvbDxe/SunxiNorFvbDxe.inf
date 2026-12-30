@@ -16,6 +16,8 @@
 
 [Sources]
   SunxiNorFvbDxe.c
+  NvWindow.c
+  NvWindow.h
 
 [Packages]
   MdePkg/MdePkg.dec

@@ -1,0 +1,31 @@
+## @file
+#  Host-based unit tests for the power-loss recovery of SunxiNorFvbDxe.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = NvWindowHostTest
+  FILE_GUID      = B0C6D1A7-3F58-4E92-9D24-5A8E71F03C6B
+  MODULE_TYPE    = HOST_APPLICATION
+  VERSION_STRING = 1.0
+
+[Sources]
+  TestNvWindow.c
+  ../../../Drivers/SunxiNorFvbDxe/NvWindow.c
+  ../../../Drivers/SunxiNorFvbDxe/NvWindow.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  UnitTestLib
+
+[Guids]
+  gEfiSystemNvDataFvGuid
+  gEfiAuthenticatedVariableGuid
+  gEdkiiWorkingBlockSignatureGuid
